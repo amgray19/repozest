@@ -1,0 +1,104 @@
+import AppKit
+import RepoCleanerCore
+import SwiftUI
+
+nonisolated extension NSColor {
+    convenience init(hex: Int) {
+        self.init(srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+    }
+}
+
+extension Color {
+    /// The accent as a filled surface; white text passes 4.5:1 on it (tested in Palette).
+    static let brand = Color(nsColor: NSColor(hex: Palette.brandFill))
+    /// The accent as words and symbols, lifted in dark mode to pass 4.5:1.
+    static let brandText = Color(nsColor: NSColor(name: nil) { @Sendable appearance in
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(hex: Palette.brandTextDark) : NSColor(hex: Palette.brandTextLight)
+    })
+}
+
+extension View {
+    /// A filled action in brand teal. Plain controls keep the user's system accent, so labels never sit in dark teal on dark gray.
+    func prominent() -> some View { buttonStyle(.borderedProminent).tint(.brand) }
+
+    /// The content surface: a quiet raised panel. Liquid Glass stays on the toolbar and sidebar.
+    func card() -> some View {
+        padding(18)
+            .background(.background.secondary, in: .rect(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.separator.opacity(0.5), lineWidth: 1))
+    }
+}
+
+struct StatusStyle {
+    let symbol: String, color: Color, title: String, detail: String
+}
+
+extension Repo {
+    var summary: String {
+        let a = info.analysis
+        return "\(plural(a.trailers, "AI co-author trailer", "AI co-author trailers")) to remove and \(plural(a.toClaim, "commit", "commits")) to credit to you."
+    }
+
+    func style(included: Bool) -> StatusStyle {
+        switch status {
+        case .inspecting:
+            StatusStyle(symbol: "magnifyingglass", color: .secondary, title: "Checking history", detail: "Reading commits and trailers.")
+        case .ready where info.isClean:
+            StatusStyle(symbol: "checkmark.seal.fill", color: .green, title: "Already clean",
+                        detail: "Every commit from you or your AI tools is yours, and no AI co-author trailers remain.")
+        case .ready where info.dirty:
+            StatusStyle(symbol: "exclamationmark.triangle.fill", color: .orange, title: "Uncommitted changes",
+                        detail: "Choose what happens to them below. " + summary)
+        case .ready:
+            included ? StatusStyle(symbol: "sparkles", color: .brandText, title: "Ready to clean", detail: summary)
+                     : StatusStyle(symbol: "minus.circle", color: .secondary, title: "Not in the next run", detail: summary)
+        case .working(let step):
+            StatusStyle(symbol: "arrow.triangle.2.circlepath", color: .brandText, title: step, detail: "Keep RepoCleaner open until this finishes.")
+        case .done(let s):
+            StatusStyle(symbol: "checkmark.circle.fill", color: .green, title: s,
+                        detail: info.origin.isEmpty ? "There's no origin remote, so nothing was pushed." : "The clean history is on the remote.")
+        case .skipped(let s):
+            StatusStyle(symbol: "forward.end.circle", color: .secondary, title: s, detail: "The clean history is only on this Mac. Push it when you're ready.")
+        case .tooLarge:
+            StatusStyle(symbol: "externaldrive.badge.xmark", color: .red, title: "A file is too large for GitHub",
+                        detail: "GitHub rejects files over 100 MB. Strip files over 95 MB from the history, then push again.")
+        case .protected:
+            StatusStyle(symbol: "lock.fill", color: .red, title: "Branch protection blocked the push",
+                        detail: "Allow force pushes for this repository on GitHub, push again, then turn protection back on.")
+        case .auth:
+            StatusStyle(symbol: "person.crop.circle.badge.exclamationmark", color: .red, title: "Git couldn't sign in to GitHub",
+                        detail: "Run gh auth login in Terminal or add an SSH key, then push again.")
+        case .failed(let m):
+            StatusStyle(symbol: "xmark.octagon.fill", color: .red, title: "Push failed", detail: m)
+        case .error(let m):
+            StatusStyle(symbol: "xmark.octagon.fill", color: .red, title: "Stopped", detail: m)
+        }
+    }
+}
+
+struct Pill: View {
+    let text: String, color: Color
+    var body: some View {
+        Text(text).font(.caption.weight(.semibold)).foregroundStyle(color)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(color.opacity(0.14), in: .capsule)
+    }
+}
+
+extension AuthorSummary.Role {
+    var tag: (text: String, color: Color) {
+        switch self {
+        case .you: ("You", .brandText)
+        case .alias: ("Your other address", .blue)
+        case .ai: ("AI, becomes you", .purple)
+        case .kept: ("Keeps credit", .secondary)
+        }
+    }
+}
+
+func backupDate(_ name: String) -> Date? {
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "en_US_POSIX")
+    f.dateFormat = "yyyyMMddHHmmss"
+    return f.date(from: String(name.dropFirst("backup-".count).prefix(14)))
+}

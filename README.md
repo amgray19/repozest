@@ -1,0 +1,31 @@
+# RepoCleaner
+
+A Mac app that cleans up Git history after working with AI coding tools. For each repository you choose, it:
+
+1. Backs the repository up to a folder you pick.
+2. Credits commits from you (any of your email addresses) and from AI coding agents (Claude Code, GitHub Copilot, Cursor, Aider, Jules, Gemini Code Assist, Devin) to your Git identity.
+3. Removes `Co-authored-by` trailers that name an AI tool or you.
+4. Verifies the result, then force-pushes every branch and tag.
+
+Commits and co-author trailers from other people are never changed.
+
+## Before you use it
+
+Rewriting history changes every commit hash. Anyone else with a clone has to re-clone, and open pull requests may break. Use it on repositories you own. Check whether your employer or the project you contribute to requires disclosing AI assistance before you remove it.
+
+RepoCleaner refuses to rewrite a repository with uncommitted changes, refuses to force-push over remote commits you haven't pulled, and never rewrites without a finished backup.
+
+## Requirements
+
+macOS 26 and Apple's Command Line Tools (`xcode-select --install`), which provide Git and Python 3. [git-filter-repo](https://github.com/newren/git-filter-repo) is bundled. Pushing uses the Git credentials you already have (an SSH key, or a login saved by `gh auth login` or Git Credential Manager).
+
+## Build
+
+```
+swift test                 # engine tests, using real throwaway repositories
+scripts/build.sh           # test, build, assemble, and install to /Applications
+```
+
+## License
+
+MIT. Bundled git-filter-repo is MIT licensed; see `Resources/Licenses`.

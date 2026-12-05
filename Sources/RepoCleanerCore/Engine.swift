@@ -1,0 +1,261 @@
+import Foundation
+
+public struct Inspection: Sendable, Equatable {
+    public var origin = ""
+    public var dirty = false
+    public var analysis = Analysis()
+    public var latestBackup: String?
+    public var isClean: Bool { analysis.trailers == 0 && analysis.toClaim == 0 }
+    public init() {}
+}
+
+public enum PushResult: Equatable, Sendable {
+    case ok, tooLarge, protected, auth, failed(String)
+
+    /// Rejections that retrying cannot fix; nil means try again.
+    public static func classify(_ out: String) -> PushResult? {
+        if out.contains("exceeds GitHub's file size limit") { return .tooLarge }
+        if out.contains("protected branch hook declined") { return .protected }
+        let auth = ["Authentication failed", "Permission denied (publickey)", "could not read Username",
+                    "terminal prompts disabled", "Host key verification failed", "Repository not found"]
+        return auth.contains(where: out.contains) ? .auth : nil
+    }
+}
+
+public struct SetupItem: Identifiable, Sendable, Equatable {
+    public enum Kind: Sendable { case tools, identity, backups }
+    public let id: String
+    public let kind: Kind
+    public let title: String
+    public let detail: String
+    public let ok: Bool
+}
+
+public struct Engine: Sendable {
+    public var backupBase: String?
+    public var filterRepo: String
+    public var rules: Rules
+    public var retryDelay: Duration
+    public let log: Log
+
+    public init(backupBase: String?, filterRepo: String, rules: Rules, retryDelay: Duration = .seconds(3), log: @escaping Log) {
+        self.backupBase = backupBase; self.filterRepo = filterRepo; self.rules = rules; self.retryDelay = retryDelay; self.log = log
+    }
+
+    /// Query that must succeed.
+    private func git(_ repo: String, _ args: [String]) async throws -> String {
+        let r = try await Tool.run("git", args, in: repo)
+        guard r.code == 0 else { throw Failure("git \(args.first ?? "") failed (exit \(r.code)) in \((repo as NSString).lastPathComponent)") }
+        return r.out.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Streamed command that must succeed.
+    private func must(_ tool: String, _ args: [String], in repo: String? = nil, env: [String: String] = [:], shown: String? = nil) async throws {
+        log("$ \(shown ?? "\(tool) \(redact(args.joined(separator: " ")))")\n")
+        let r = try await Tool.run(tool, args, in: repo, env: env, log: log)
+        guard r.code == 0 else { throw Failure("\(shown ?? tool) failed (exit \(r.code)). The console has the details.") }
+    }
+
+    // MARK: Identity
+
+    public static func identity() async -> Identity {
+        func get(_ k: String) async -> String {
+            ((try? await Tool.run("git", ["config", "--global", k]))?.out ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return await Identity(name: get("user.name"), email: get("user.email"))
+    }
+
+    public static func save(_ id: Identity) async throws {
+        for (k, v) in [("user.name", id.name), ("user.email", id.email)] {
+            guard try await Tool.run("git", ["config", "--global", k, v.trimmingCharacters(in: .whitespaces)]).code == 0 else {
+                throw Failure("Could not save \(k) to your Git config.")
+            }
+        }
+    }
+
+    // MARK: Finding and inspecting
+
+    /// Git repositories under `base`, not descending into a repo or into folders that never hold one.
+    public static func findRepos(under base: URL, maxDepth: Int = 4, hidden: Bool = false) -> [String] {
+        let fm = FileManager.default
+        if fm.fileExists(atPath: base.appendingPathComponent(".git").path) { return [base.path] }
+        // Hidden caches and tool installs are full of third-party clones.
+        let skip: Set<String> = ["Library", "Applications", "node_modules", "venv", "Pods", "DerivedData", "build", "dist", "vendor",
+                                 ".Trash", ".cache", ".npm", ".nvm", ".cargo", ".rustup", ".pyenv", ".gradle", ".m2", ".cocoapods",
+                                 ".venv", ".build", ".local", ".oh-my-zsh", ".vscode", ".cursor", ".docker", ".expo", ".swiftpm", "plugins"]
+        let options: FileManager.DirectoryEnumerationOptions = hidden ? [.skipsPackageDescendants] : [.skipsHiddenFiles, .skipsPackageDescendants]
+        guard let e = fm.enumerator(at: base, includingPropertiesForKeys: [.isDirectoryKey], options: options) else { return [] }
+        var found: [String] = []
+        while let url = e.nextObject() as? URL {
+            guard (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
+            if skip.contains(url.lastPathComponent) { e.skipDescendants(); continue }
+            if fm.fileExists(atPath: url.appendingPathComponent(".git").path) { found.append(url.path); e.skipDescendants() }
+            else if e.level >= maxDepth { e.skipDescendants() }
+        }
+        return found.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    public func root(of path: String) async -> String? {
+        try? await git(path, ["rev-parse", "--show-toplevel"])
+    }
+
+    public func origin(_ repo: String) async -> String {
+        (try? await git(repo, ["config", "--get", "remote.origin.url"])) ?? ""
+    }
+
+    public func commits(_ repo: String) async throws -> [Commit] {
+        let out = try await git(repo, ["log", "--all", "--format=%x1e%an%x1f%ae%x1f%cn%x1f%ce%x1f%B"])
+        return out.split(separator: "\u{1e}").compactMap { record in
+            let f = record.split(separator: "\u{1f}", maxSplits: 4, omittingEmptySubsequences: false).map(String.init)
+            return f.count == 5 ? Commit(authorName: f[0], authorEmail: f[1], committerName: f[2], committerEmail: f[3], message: f[4]) : nil
+        }
+    }
+
+    /// `withStatus: false` is for repos the user has not chosen yet: `git status` can run the repo's own
+    /// filter programs, while log, config and rev-parse run none.
+    public func inspect(_ repo: String, withStatus: Bool = true) async throws -> Inspection {
+        var i = Inspection()
+        i.analysis = rules.analyze(try await commits(repo))
+        i.dirty = withStatus ? !(try await git(repo, ["--no-optional-locks", "status", "--porcelain"])).isEmpty : false
+        i.origin = await origin(repo)
+        i.latestBackup = latestBackup(repo)
+        return i
+    }
+
+    // MARK: Backups
+
+    /// Why backups can't run right now, or nil when they can.
+    public var backupProblem: String? {
+        guard let base = backupBase, !base.isEmpty else { return "Choose a backup folder in Settings." }
+        let parts = URL(fileURLWithPath: base).pathComponents
+        if parts.count > 2, parts[1] == "Volumes" {
+            let volume = "/Volumes/\(parts[2])"
+            let mounted = (FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil) ?? []).contains { $0.path == volume }
+            if !mounted { return "\(parts[2]) is not connected. Connect it in Finder (Go > Connect to Server), then try again." }
+        }
+        return nil
+    }
+
+    public func latestBackup(_ repo: String) -> String? {
+        guard let base = backupBase, !base.isEmpty else { return nil }
+        let items = (try? FileManager.default.contentsOfDirectory(atPath: "\(base)/\((repo as NSString).lastPathComponent)")) ?? []
+        return items.filter { !$0.hasPrefix(".") && !$0.hasSuffix(".partial") }.max()
+    }
+
+    @discardableResult
+    public func backup(_ repo: String) async throws -> String {
+        if let problem = backupProblem { throw Failure(problem) }
+        // A linked worktree or submodule keeps its history elsewhere, so copying the folder would back up nothing.
+        let common = try await git(repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
+        let own = URL(fileURLWithPath: repo).appendingPathComponent(".git").resolvingSymlinksInPath().path
+        let trees = try await git(repo, ["worktree", "list", "--porcelain"]).components(separatedBy: "\n").filter { $0.hasPrefix("worktree ") }
+        guard URL(fileURLWithPath: common).resolvingSymlinksInPath().path == own, trees.count == 1 else {
+            throw Failure("This is a linked worktree or submodule, or has extra worktrees (git worktree list). Remove them first.")
+        }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyyMMddHHmmss"
+        let parent = "\(backupBase!)/\((repo as NSString).lastPathComponent)"
+        var dest = "\(parent)/backup-\(f.string(from: Date()))"
+        while FileManager.default.fileExists(atPath: dest) { dest += "-1" }
+        let partial = dest + ".partial"   // renamed only after rsync succeeds
+        try FileManager.default.createDirectory(atPath: partial, withIntermediateDirectories: true)
+        try await must("rsync", ["-a", "--exclude=.venv", "--exclude=venv", "--exclude=node_modules", repo + "/", partial + "/"])
+        try FileManager.default.moveItem(atPath: partial, toPath: dest)
+        log("Backup saved: \(dest)\n")
+        return dest
+    }
+
+    // MARK: Changing history
+
+    public func commitAll(_ repo: String) async throws {
+        try await must("git", ["add", "-A"], in: repo)
+        try await must("git", ["commit", "-m", "Save uncommitted changes before history cleanup"], in: repo)
+    }
+
+    /// A force-push silently discards remote commits we never pulled, so refuse up front.
+    public func checkRemoteNotAhead(_ repo: String) async throws {
+        guard await !origin(repo).isEmpty else { return }
+        try await must("git", ["fetch", "--prune", "--tags", "origin"], in: repo)
+        let refs = try await git(repo, ["for-each-ref", "--format=%(refname:lstrip=3)", "refs/remotes/origin"])
+        for b in refs.split(separator: "\n").map(String.init) where b != "HEAD" {
+            // Remote-only branches are fine: filter-repo turns them into local branches and rewrites them.
+            guard try await Tool.run("git", ["show-ref", "--verify", "--quiet", "refs/heads/\(b)"], in: repo).code == 0 else { continue }
+            if try await Tool.run("git", ["merge-base", "--is-ancestor", "refs/remotes/origin/\(b)", "refs/heads/\(b)"], in: repo).code != 0 {
+                throw Failure("origin/\(b) has commits your local \(b) doesn't. Pull or reconcile them first.")
+            }
+        }
+    }
+
+    private func runFilterRepo(_ repo: String, _ args: [String], env: [String: String] = [:], shown: String) async throws {
+        // filter-repo --force hard-resets the working tree, so uncommitted work would be destroyed.
+        guard try await git(repo, ["--no-optional-locks", "status", "--porcelain"]).isEmpty else {
+            throw Failure("Uncommitted changes, so history was not rewritten.")
+        }
+        let url = await origin(repo)
+        let result: Result<Void, Error>
+        do { try await must("python3", [filterRepo, "--force"] + args, in: repo, env: env, shown: shown); result = .success(()) }
+        catch { result = .failure(error) }
+        // filter-repo removes origin; put it back even if the rewrite failed partway.
+        if !url.isEmpty, await origin(repo).isEmpty { try await must("git", ["remote", "add", "origin", url], in: repo) }
+        try result.get()
+    }
+
+    public func rewrite(_ repo: String) async throws {
+        guard rules.identity.isSet else { throw Failure("Set your Git name and email first.") }
+        let f = rules.filterRepoArgs
+        try await runFilterRepo(repo, f.args, env: f.env, shown: "git filter-repo (credit commits to \(rules.identity.line), remove AI co-author trailers)")
+    }
+
+    public func stripBigFiles(_ repo: String) async throws {
+        try await runFilterRepo(repo, ["--strip-blobs-bigger-than", "95M"], shown: "git filter-repo --strip-blobs-bigger-than 95M")
+    }
+
+    public func push(_ repo: String) async throws -> PushResult {
+        guard await !origin(repo).isEmpty else { return .failed("No origin remote.") }
+        // Large rewritten repos otherwise time out mid-push.
+        let cfg = ["-c", "http.postBuffer=524288000", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=60"]
+        for attempt in 1...3 {
+            log("Push attempt \(attempt) of 3: \((repo as NSString).lastPathComponent)\n")
+            var out = "", ok = true
+            for refs in [["origin", "refs/heads/*"], ["--tags", "origin"]] where ok {
+                let r = try await Tool.run("git", cfg + ["push", "--progress", "--force"] + refs, in: repo, log: log)
+                out += r.out
+                ok = r.code == 0
+            }
+            if ok { return .ok }
+            if let fatal = PushResult.classify(out) { return fatal }
+            if attempt < 3 { try await Task.sleep(for: retryDelay) }
+        }
+        return .failed("Push failed after 3 attempts. The console has the details.")
+    }
+
+    // MARK: Setup
+
+    public func setup() async -> [SetupItem] {
+        func version(_ tool: String, _ args: [String]) async -> String? {
+            guard let r = try? await Tool.run(tool, args), r.code == 0 else { return nil }
+            return r.out.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let git = await version("git", ["--version"])
+        let python = await version("python3", ["--version"])
+        let filter = python == nil ? nil : await version("python3", [filterRepo, "--version"])
+        return [
+            SetupItem(id: "git", kind: .tools, title: "Git", detail: git ?? "Comes with Apple's Command Line Tools.", ok: git != nil),
+            SetupItem(id: "python", kind: .tools, title: "Python 3", detail: python ?? "Comes with Apple's Command Line Tools.", ok: python != nil),
+            SetupItem(id: "filter", kind: .tools, title: "git-filter-repo",
+                      detail: filter == nil ? "The bundled copy needs Git and Python 3." : "Bundled with RepoCleaner", ok: filter != nil),
+            SetupItem(id: "identity", kind: .identity, title: "Your Git identity",
+                      detail: rules.identity.isSet ? rules.identity.line : "Set the name and email your commits should carry.", ok: rules.identity.isSet),
+            SetupItem(id: "backups", kind: .backups, title: "Backup folder",
+                      detail: backupProblem ?? backupBase ?? "", ok: backupProblem == nil),
+        ]
+    }
+}
+
+extension Engine {
+    /// `findRepos` off the caller's actor: walking a home folder can take seconds.
+    @concurrent public static func findReposInBackground(under base: URL, hidden: Bool) async -> [String] {
+        findRepos(under: base, hidden: hidden)
+    }
+}

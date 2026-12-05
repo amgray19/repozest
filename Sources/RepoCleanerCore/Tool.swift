@@ -1,0 +1,76 @@
+import Foundation
+
+public struct Failure: Error, LocalizedError, Sendable {
+    public let message: String
+    public init(_ message: String) { self.message = message }
+    public var errorDescription: String? { message }
+}
+
+public typealias Log = @Sendable (String) -> Void
+
+/// Hides credentials embedded in remote URLs before they reach the UI or the log.
+public func redact(_ s: String) -> String {
+    s.replacingOccurrences(of: #"(https?://)[^/@\s]+@"#, with: "$1", options: .regularExpression)
+}
+
+/// The browser address for a remote, from either its SSH or HTTPS form.
+public func webURL(_ remote: String) -> URL? {
+    var s = redact(remote)
+    s = s.replacingOccurrences(of: #"^(ssh://)?git@([^:/]+)[:/]"#, with: "https://$2/", options: .regularExpression)
+    if s.hasSuffix(".git") { s.removeLast(4) }
+    return s.hasPrefix("http") ? URL(string: s) : nil
+}
+
+public enum Tool {
+    static let dirs = ["/opt/homebrew/bin", "/usr/local/bin",
+                       "/Library/Frameworks/Python.framework/Versions/Current/bin", "/usr/bin", "/bin"]
+
+    /// A repo's own config can name programs for read-only git to run (core.fsmonitor, and gpg.program through
+    /// log.showSignature), and scanned repos are untrusted. Neither override changes commits or pushes.
+    static let gitHardening = ["-c", "core.fsmonitor=false", "-c", "log.showSignature=false"]
+
+    public static func path(_ name: String) throws -> String {
+        for d in dirs where FileManager.default.isExecutableFile(atPath: "\(d)/\(name)") { return "\(d)/\(name)" }
+        throw Failure("\(name) was not found. Install Apple's Command Line Tools: xcode-select --install")
+    }
+
+    /// Runs a tool and waits for it. With `log`, stdout and stderr are merged and streamed as they arrive.
+    public static func run(_ name: String, _ args: [String], in dir: String? = nil,
+                           env: [String: String] = [:], log: Log? = nil) async throws -> (code: Int32, out: String) {
+        let exe = try path(name)
+        let args = name == "git" ? gitHardening + args : args
+        return try await withCheckedThrowingContinuation { done in
+            // A GCD thread, so a long rewrite or push never ties up Swift's cooperative pool.
+            DispatchQueue.global(qos: .userInitiated).async {
+                done.resume(with: Result { try runBlocking(exe, args, dir, env, log) })
+            }
+        }
+    }
+
+    static func runBlocking(_ exe: String, _ args: [String], _ dir: String?,
+                            _ env: [String: String], _ log: Log?) throws -> (code: Int32, out: String) {
+        let p = Process(), pipe = Pipe()
+        p.executableURL = URL(fileURLWithPath: exe)
+        p.arguments = args
+        if let dir { p.currentDirectoryURL = URL(fileURLWithPath: dir) }
+        var e = ProcessInfo.processInfo.environment
+        e["PATH"] = dirs.joined(separator: ":")
+        e["GIT_TERMINAL_PROMPT"] = "0"   // a GUI app has no terminal: fail instead of hanging
+        e["GIT_PAGER"] = "cat"
+        e["GIT_SSH_COMMAND"] = e["GIT_SSH_COMMAND"] ?? "ssh -o BatchMode=yes"
+        p.environment = e.merging(env) { $1 }
+        p.standardInput = FileHandle.nullDevice
+        p.standardOutput = pipe
+        p.standardError = log == nil ? FileHandle.nullDevice : pipe
+        try p.run()
+        var all = Data()
+        while true {
+            let chunk = pipe.fileHandleForReading.availableData
+            if chunk.isEmpty { break }
+            all.append(chunk)
+            log?(redact(String(decoding: chunk, as: UTF8.self).replacingOccurrences(of: "\r", with: "\n")))
+        }
+        p.waitUntilExit()
+        return (p.terminationStatus, String(decoding: all, as: UTF8.self))
+    }
+}

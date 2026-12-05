@@ -8,8 +8,16 @@
 <key>CFBundleShortVersionString</key><string>1.0</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
-<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>LSMinimumSystemVersion</key><string>26.0</string>
+<key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
+<key>NSHumanReadableCopyright</key><string>© 2026 Leftward Labs LLC</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>CFBundleDocumentTypes</key><array><dict>
+<key>CFBundleTypeName</key><string>Folder</string>
+<key>CFBundleTypeRole</key><string>Viewer</string>
+<key>LSHandlerRank</key><string>None</string>
+<key>LSItemContentTypes</key><array><string>public.folder</string></array>
+</dict></array>
 <key>NSNetworkVolumesUsageDescription</key><string>RepoCleaner backs up repositories to your NAS.</string>
 <key>NSDesktopFolderUsageDescription</key><string>RepoCleaner cleans repositories you select.</string>
 <key>NSDocumentsFolderUsageDescription</key><string>RepoCleaner cleans repositories you select.</string>

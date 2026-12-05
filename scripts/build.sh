@@ -1,17 +1,23 @@
 #!/bin/bash
-# Build, self-test, assemble, sign, and install /Applications/RepoCleaner.app
+# Test, build, assemble, sign (ad hoc, hardened runtime), and install /Applications/RepoCleaner.app.
+# Developer ID signing and notarization for public downloads are a separate, owner-approved step.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-swift build -c release
+swift test 2>&1 | grep -E '✘|Expectation failed|error:|Test run with' || true
+swift test >/dev/null 2>&1 || { echo "Tests failed: run swift test"; exit 1; }
+swift build -c release --product RepoCleaner
 BIN="$(swift build -c release --show-bin-path)/RepoCleaner"
-"$BIN" --selftest
 APP=build/RepoCleaner.app
-rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/Licenses"
 cp "$BIN" "$APP/Contents/MacOS/"
 cp Info.plist "$APP/Contents/"
+cp Resources/git-filter-repo "$APP/Contents/Resources/"
+cp Resources/Licenses/* "$APP/Contents/Resources/Licenses/"
+cp LICENSE "$APP/Contents/Resources/Licenses/RepoCleaner-LICENSE.txt"
 swift scripts/icon.swift build/AppIcon.iconset
 iconutil -c icns build/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
-codesign --force --sign - "$APP"
+xattr -cr "$APP"
+codesign --force --options runtime --sign - "$APP"
 if pgrep -x RepoCleaner >/dev/null; then echo "Quit RepoCleaner first."; exit 1; fi
 rm -rf /Applications/RepoCleaner.app
 ditto "$APP" /Applications/RepoCleaner.app

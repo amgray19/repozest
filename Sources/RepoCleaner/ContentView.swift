@@ -1,0 +1,130 @@
+import RepoCleanerCore
+import SwiftUI
+
+struct ContentView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        NavigationSplitView {
+            SidebarView()
+                .navigationSplitViewColumnWidth(min: 250, ideal: 290, max: 400)
+        } detail: {
+            DetailView()
+        }
+        .navigationTitle("RepoCleaner")
+        .navigationSubtitle(model.subtitle)
+        .inspector(isPresented: $model.showConsole) {
+            ConsoleView().inspectorColumnWidth(min: 300, ideal: 420, max: 720)
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .navigation) {
+                Button { model.choose() } label: { Label("Add Repositories", systemImage: "plus") }
+                    .help("Add Repositories (⌘O)").disabled(model.running)
+                Button { model.scan() } label: { Label("Scan Folder", systemImage: "magnifyingglass") }
+                    .help("Scan a folder for repositories that need cleaning (⇧⌘F)")
+                    .disabled(model.running || model.scanning != nil)
+            }
+            ToolbarItem(placement: .primaryAction) {
+                if model.running {
+                    Button { model.stop() } label: { Label(model.stopRequested ? "Stopping" : "Stop", systemImage: "stop.fill") }
+                        .labelStyle(.titleAndIcon).disabled(model.stopRequested)
+                        .help("Stop after the current repository finishes")
+                } else {
+                    Button { model.run() } label: {
+                        Label(model.runnable > 0 ? "Run \(model.runnable)" : "Run", systemImage: "play.fill")
+                    }
+                    .labelStyle(.titleAndIcon).buttonStyle(.glassProminent).tint(.brand)
+                    .disabled(model.runnable == 0).help("Run every included repository (⌘R)")
+                }
+            }
+            ToolbarSpacer(.fixed, placement: .primaryAction)
+            ToolbarItem(placement: .primaryAction) {
+                Toggle(isOn: $model.autoPush) { Label("Auto-Push", systemImage: "bolt.fill") }
+                    .toggleStyle(.button).labelStyle(.titleAndIcon).disabled(model.running)
+                    .help("Force-push each cleaned repository without asking first")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Toggle(isOn: $model.pushOnly) { Label("Push Only", systemImage: "arrow.up.circle") }
+                    .toggleStyle(.button).labelStyle(.titleAndIcon).disabled(model.running)
+                    .help("Skip backup and history rewrite; only force-push")
+            }
+            ToolbarSpacer(.fixed, placement: .primaryAction)
+            ToolbarItem(placement: .primaryAction) {
+                Button { model.showConsole.toggle() } label: { Label("Console", systemImage: "terminal") }
+                    .help(model.showConsole ? "Hide Console (⌥⌘L)" : "Show Console (⌥⌘L)")
+            }
+        }
+        .sheet(isPresented: $model.showScan) { ScanSheet() }
+        .sheet(isPresented: $model.showSetup) { SetupView() }
+        .dropDestination(for: URL.self) { urls, _ in
+            guard !model.running else { return false }
+            model.add(urls)
+            return true
+        }
+        .frame(minWidth: 1000, minHeight: 620)
+        .task { await model.launch() }
+    }
+}
+
+struct DetailView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if model.repos.isEmpty {
+            WelcomeView()
+        } else if let repo = model.repo(model.selection) {
+            RepoDetailView(repo: repo)
+        } else {
+            ContentUnavailableView("Select a Repository", systemImage: "sidebar.left",
+                                   description: Text("Its history, backups, and run options appear here."))
+        }
+    }
+}
+
+struct WelcomeView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("Clean Up Your Git History", systemImage: "sparkles")
+        } description: {
+            Text("Add repositories or scan a folder. Each repository is backed up first. Then commits from you and your AI tools are credited to you, AI co-author trailers are removed, and everyone else keeps their credit.")
+        } actions: {
+            Button { model.scan() } label: { Label("Scan Folder…", systemImage: "magnifyingglass") }
+                .prominent().controlSize(.large)
+            Button { model.choose() } label: { Label("Add Repositories…", systemImage: "plus") }
+                .controlSize(.large)
+        }
+    }
+}
+
+struct ConsoleView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Label("Console", systemImage: "terminal").font(.headline)
+                Spacer()
+                Button("Copy Log") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(model.log, forType: .string)
+                }
+                .disabled(model.log.isEmpty)
+                Button("Clear") { model.clearLog() }.disabled(model.log.isEmpty || model.running)
+            }
+            .padding(12)
+            Divider()
+            ScrollView {
+                Text(model.log.isEmpty ? "Output from rsync, git-filter-repo, and git push appears here." : String(model.log.suffix(30_000)))
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(model.log.isEmpty ? .secondary : .primary)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+            }
+            .defaultScrollAnchor(.bottom)
+        }
+    }
+}

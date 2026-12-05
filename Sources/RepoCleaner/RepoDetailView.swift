@@ -1,0 +1,227 @@
+import RepoCleanerCore
+import SwiftUI
+
+struct RepoDetailView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let repo: Repo
+
+    var body: some View {
+        let style = repo.style(included: model.included(repo))
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                header
+                StatusCard(repo: repo, style: style)
+                stats
+                if let v = repo.verification { VerificationCard(v: v, identity: model.identity) }
+                RunOptionsCard(repo: repo)
+                if !repo.info.analysis.authors.isEmpty { AuthorsCard(authors: repo.info.analysis.authors) }
+            }
+            .padding(28)
+            .frame(maxWidth: 920, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+        .animation(reduceMotion ? nil : .smooth, value: repo.status)
+    }
+
+    private var header: some View {
+        HStack(alignment: .top, spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(repo.name).font(.largeTitle.weight(.bold)).textSelection(.enabled)
+                if let url = webURL(repo.info.origin) {
+                    Link(destination: url) { Label(redact(repo.info.origin), systemImage: "link") }
+                        .font(.callout).foregroundStyle(Color.brandText)
+                } else {
+                    Text(repo.info.origin.isEmpty ? "No origin remote" : redact(repo.info.origin))
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                Text(repo.id).font(.caption.monospaced()).foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+            }
+            Spacer()
+            Button { model.reveal(repo.id) } label: { Label("Show in Finder", systemImage: "folder") }
+        }
+    }
+
+    private var stats: some View {
+        let a = repo.info.analysis
+        let checking = repo.status == .inspecting
+        func value(_ n: Int) -> String { checking ? "…" : "\(n)" }
+        let backup = repo.info.latestBackup.flatMap(backupDate)
+        let cards = [
+            StatCard(title: "AI Trailers", symbol: "text.badge.minus", value: value(a.trailers), caption: "co-author lines to remove"),
+            StatCard(title: "Commits to Claim", symbol: "person.crop.circle.badge.checkmark", value: value(a.toClaim),
+                     caption: "of \(plural(a.commits, "commit", "commits")) become yours"),
+            StatCard(title: "Contributors Kept", symbol: "person.2", value: value(a.kept),
+                     caption: a.kept == 1 ? "other person keeps their credit" : "other people keep their credit"),
+            StatCard(title: "Last Backup", symbol: "externaldrive",
+                     value: backup?.formatted(.dateTime.month(.abbreviated).day()) ?? "None",
+                     caption: backup?.formatted(.dateTime.year().hour().minute()) ?? "made before each rewrite"),
+        ]
+        // Four across when they fit, otherwise two by two: never an orphan card on its own row.
+        return ViewThatFits(in: .horizontal) {
+            Grid(horizontalSpacing: 12) { GridRow { ForEach(cards.indices, id: \.self) { cards[$0] } } }
+            Grid(horizontalSpacing: 12, verticalSpacing: 12) {
+                GridRow { cards[0]; cards[1] }
+                GridRow { cards[2]; cards[3] }
+            }
+        }
+    }
+}
+
+struct StatCard: View {
+    let title: String, symbol: String, value: String, caption: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(title, systemImage: symbol).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+            Text(value)
+                .font(.system(size: 30, weight: .semibold, design: .rounded)).monospacedDigit()
+                .contentTransition(.numericText()).lineLimit(1).minimumScaleFactor(0.6)
+            Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+        }
+        .frame(minWidth: 150, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .card()
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct StatusCard: View {
+    @Environment(AppModel.self) private var model
+    let repo: Repo, style: StatusStyle
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 16) {
+            Image(systemName: style.symbol)
+                .font(.system(size: 26, weight: .semibold))
+                .foregroundStyle(style.color)
+                .frame(width: 54, height: 54)
+                .background(style.color.opacity(0.14), in: .circle)
+                .contentTransition(.symbolEffect(.replace))
+                .symbolEffect(.rotate, isActive: repo.status.isWorking)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(style.title).font(.title3.weight(.semibold))
+                Text(style.detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 12)
+            actions
+        }
+        .card()
+    }
+
+    @ViewBuilder private var actions: some View {
+        switch repo.status {
+        case .tooLarge:
+            Button("Strip Files Over 95 MB…") { model.stripAndRetry(repo.id) }
+                .prominent().disabled(model.running)
+        case .protected:
+            VStack(alignment: .trailing, spacing: 8) {
+                if let url = webURL(repo.info.origin)?.appending(path: "settings/branches") {
+                    Button("Open Branch Settings") { NSWorkspace.shared.open(url) }.prominent()
+                }
+                Button("Push Again") { model.pushNow(repo.id) }.disabled(model.running)
+            }
+        case .auth:
+            VStack(alignment: .trailing, spacing: 8) {
+                Button("Sign-In Help") {
+                    NSWorkspace.shared.open(URL(string: "https://docs.github.com/en/get-started/getting-started-with-git/caching-your-github-credentials-in-git")!)
+                }
+                Button("Push Again") { model.pushNow(repo.id) }.prominent().disabled(model.running)
+            }
+        case .failed:
+            Button("Push Again") { model.pushNow(repo.id) }.prominent().disabled(model.running)
+        default:
+            EmptyView()
+        }
+    }
+}
+
+struct VerificationCard: View {
+    let v: Verification, identity: Identity
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(v.ok ? "Verified Clean" : "Verification Failed", systemImage: v.ok ? "checkmark.shield.fill" : "xmark.shield.fill")
+                .font(.headline).foregroundStyle(v.ok ? .green : .red)
+            line(v.trailers == 0, "\(v.trailers) Co-Authored-By trailers remain from AI tools or you")
+            line(v.toClaim == 0, v.toClaim == 0 ? "Sole author of your commits: \(identity.line)" : "\(plural(v.toClaim, "commit is", "commits are")) still not yours")
+            line(true, "\(plural(v.kept, "other person keeps", "other people keep")) their credit")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+    }
+
+    private func line(_ ok: Bool, _ text: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: ok ? "checkmark.circle.fill" : "xmark.circle.fill").foregroundStyle(ok ? Color.green : Color.red)
+                .accessibilityLabel(ok ? "Passed" : "Failed")
+            Text(text)
+        }
+    }
+}
+
+struct RunOptionsCard: View {
+    @Environment(AppModel.self) private var model
+    let repo: Repo
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Next Run").font(.headline)
+            Toggle("Include in the next run", isOn: Binding(get: { model.included(repo) }, set: { model.setIncluded(repo.id, $0) }))
+                .disabled(model.running)
+            if let note { Text(note).font(.callout).foregroundStyle(.secondary) }
+            if repo.info.dirty && !model.pushOnly {
+                Picker("Uncommitted changes", selection: Binding(get: { repo.dirtyAction }, set: { v in model.update(repo.id) { $0.dirtyAction = v } })) {
+                    ForEach(DirtyAction.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.radioGroup)
+                .disabled(model.running)
+            }
+            HStack(spacing: 10) {
+                Button { model.cleanNow(repo.id) } label: { Label("Clean Now", systemImage: "sparkles") }
+                    .prominent()
+                    .disabled(model.running || repo.status == .inspecting || model.cleanJob(for: repo) == nil || (repo.info.isClean && !repo.info.dirty))
+                Button { model.pushNow(repo.id) } label: { Label("Push Only", systemImage: "arrow.up.circle") }
+                    .disabled(model.running || repo.info.origin.isEmpty)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+    }
+
+    private var note: String? {
+        guard repo.includeOverride == nil, !model.pushOnly else { return nil }
+        if repo.info.isClean { return "Already clean, so it's left out unless you include it." }
+        if let b = repo.info.latestBackup.flatMap(backupDate) {
+            return "An earlier run backed it up on \(b.formatted(date: .abbreviated, time: .shortened)), so it's left out unless you include it."
+        }
+        return nil
+    }
+}
+
+struct AuthorsCard: View {
+    let authors: [AuthorSummary]
+    private let limit = 40
+
+    var body: some View {
+        let shown = Array(authors.prefix(limit))
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Authors").font(.headline)
+            ForEach(shown) { a in
+                HStack(spacing: 10) {
+                    Text(a.line).font(.callout).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                    Spacer()
+                    Text(plural(a.commits, "commit", "commits")).font(.callout).monospacedDigit().foregroundStyle(.secondary)
+                    Pill(text: a.role.tag.text, color: a.role.tag.color).frame(width: 150, alignment: .trailing)
+                }
+                if a.id != shown.last?.id { Divider() }
+            }
+            if authors.count > limit {
+                Text("and \(authors.count - limit) more").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+    }
+}
