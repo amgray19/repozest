@@ -127,6 +127,23 @@ struct Engine: Sendable {
                                 coauthorCommits: h.coauthors, authors: h.authors, latestBackup: latestBackup(repo))
     }
 
+    /// Git repositories under `base`, not descending into a repo or into folders that never hold one.
+    static func findRepos(under base: URL, maxDepth: Int = 4) -> [String] {
+        let fm = FileManager.default
+        if fm.fileExists(atPath: base.appendingPathComponent(".git").path) { return [base.path] }
+        let skip: Set<String> = ["Library", "Applications", "node_modules", "venv", "Pods", "DerivedData", "build", "dist", "vendor"]
+        guard let e = fm.enumerator(at: base, includingPropertiesForKeys: [.isDirectoryKey],
+                                    options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
+        var found: [String] = []
+        while let url = e.nextObject() as? URL {
+            guard (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
+            if skip.contains(url.lastPathComponent) { e.skipDescendants(); continue }
+            if fm.fileExists(atPath: url.appendingPathComponent(".git").path) { found.append(url.path); e.skipDescendants() }
+            else if e.level >= maxDepth { e.skipDescendants() }
+        }
+        return found.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
     var nasMounted: Bool {
         (FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil) ?? [])
             .contains { $0.path == "/Volumes/Leftward Labs" }

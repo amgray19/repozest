@@ -51,6 +51,11 @@ func selfTest() async {
         do { try await engine.checkRemoteNotAhead(repo) } catch { refused = true }
         check(refused, "refuses to overwrite unseen remote commits")
 
+        try FileManager.default.createDirectory(atPath: "\(tmp)/node_modules/dep/.git", withIntermediateDirectories: true)
+        let found = Engine.findRepos(under: URL(fileURLWithPath: tmp)).map { ($0 as NSString).lastPathComponent }
+        check(found.contains("rc-selftest-repo") && found.contains("other") && !found.contains("dep") && !found.contains("remote.git"), "scan finds repos, skips node_modules and bare remotes")
+        check(Engine.findRepos(under: URL(fileURLWithPath: repo)) == [repo], "scan of a repo folder returns that repo")
+
         check(webURL("git@github.com:o/r.git")?.absoluteString == "https://github.com/o/r", "ssh web URL")
         check(redact("https://u:tok@github.com/o/r") == "https://github.com/o/r", "credential redaction")
         if engine.backupBase.hasPrefix("/Volumes/") { try? FileManager.default.removeItem(atPath: "\(engine.backupBase)/rc-selftest-repo") }

@@ -22,6 +22,13 @@ struct Repo: Identifiable {
     var pushFailed: Bool { switch status { case .tooLarge, .protected, .failed: true; default: false } }
 }
 
+struct Candidate: Identifiable {
+    let id: String
+    let info: Inspection
+    var pick = true
+    var name: String { (id as NSString).lastPathComponent }
+}
+
 @MainActor final class Model: ObservableObject {
     static let shared = Model()
     @Published var repos: [Repo] = []
@@ -31,6 +38,9 @@ struct Repo: Identifiable {
     @Published var busy = false
     @Published var log = ""
     @Published var showConsole = true
+    @Published var scanning: String?
+    @Published var candidates: [Candidate] = []
+    @Published var showScan = false
 
     var engine: Engine {
         Engine { text in Task { @MainActor in Model.shared.append(text) } }
@@ -76,6 +86,41 @@ struct Repo: Identifiable {
         p.allowsMultipleSelection = true
         p.directoryURL = FileManager.default.homeDirectoryForCurrentUser
         if p.runModal() == .OK { add(p.urls) }
+    }
+
+    func scan() {
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true
+        p.canChooseFiles = false
+        p.directoryURL = FileManager.default.homeDirectoryForCurrentUser
+        p.prompt = "Scan"
+        p.message = "Choose a folder to search for repositories that still need cleaning."
+        guard p.runModal() == .OK, let base = p.url else { return }
+        scanning = "Finding repositories…"
+        Task {
+            let paths = await Task.detached { Engine.findRepos(under: base) }.value
+            let engine = engine
+            var found: [Candidate] = []
+            // shortcut: checks repos one at a time, parallelize if scans of 100+ repos feel slow
+            for (i, path) in paths.enumerated() {
+                scanning = "Checking \(i + 1) of \(paths.count)…"
+                let root = await engine.root(of: path) ?? path
+                guard !repos.contains(where: { $0.id == root }), !found.contains(where: { $0.id == root }),
+                      let info = try? await engine.inspect(root), !info.isClean(identity) else { continue }
+                found.append(Candidate(id: root, info: info))
+            }
+            append("Scanned \(base.path): \(paths.count) repositories, \(found.count) need cleaning.\n")
+            scanning = nil
+            candidates = found
+            showScan = true
+        }
+    }
+
+    func addCandidates() {
+        for c in candidates where c.pick && !repos.contains(where: { $0.id == c.id }) {
+            repos.append(Repo(id: c.id, info: c.info, status: .ready))
+        }
+        showScan = false
     }
 
     private func message(_ e: Error) -> String { (e as? Failure)?.message ?? e.localizedDescription }
@@ -230,6 +275,46 @@ struct IdentityEditor: View {
     }
 }
 
+struct ScanSheet: View {
+    @EnvironmentObject var model: Model
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(model.candidates.isEmpty ? "Nothing to clean" : "\(model.candidates.count) repositories need cleaning").font(.title2.bold())
+            if model.candidates.isEmpty {
+                Text("Every repository in that folder is already clean, or already in the list.").foregroundStyle(.secondary)
+                Spacer()
+            } else {
+                List($model.candidates) { $c in
+                    Toggle(isOn: $c.pick) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(c.name).font(.headline)
+                            Text(c.id).font(.caption).foregroundStyle(.secondary)
+                            HStack {
+                                Badge(text: "\(c.info.coauthorCommits) co-authored commits, \(c.info.authors.count) author(s)", symbol: "pencil", color: .blue)
+                                if c.info.latestBackup != nil { Badge(text: "Has NAS backup", symbol: "externaldrive", color: .orange) }
+                                if c.info.dirty { Badge(text: "Uncommitted changes", symbol: "exclamationmark.triangle", color: .yellow) }
+                            }
+                        }
+                    }.padding(.vertical, 3)
+                }
+            }
+            HStack {
+                if !model.candidates.isEmpty {
+                    let all = model.candidates.allSatisfy(\.pick)
+                    Button(all ? "Select None" : "Select All") { for i in model.candidates.indices { model.candidates[i].pick = !all } }
+                }
+                Spacer()
+                Button("Cancel") { model.showScan = false }.keyboardShortcut(.cancelAction)
+                if !model.candidates.isEmpty {
+                    Button("Add \(model.candidates.filter(\.pick).count)") { model.addCandidates() }
+                        .keyboardShortcut(.defaultAction).disabled(!model.candidates.contains(where: \.pick))
+                }
+            }
+        }
+        .padding().frame(width: 620, height: 460)
+    }
+}
+
 struct Badge: View {
     let text: String, symbol: String, color: Color
     var body: some View {
@@ -335,7 +420,10 @@ struct ContentView: View {
                 ContentUnavailableView {
                     Label("No Repositories", systemImage: "folder.badge.plus")
                 } description: { Text("Drop folders here or use Add Repositories.") }
-                actions: { Button("Add Repositories...") { model.choose() } }
+                actions: {
+                    Button("Add Repositories...") { model.choose() }
+                    Button("Scan Folder...") { model.scan() }.disabled(model.scanning != nil)
+                }
                 .frame(maxHeight: .infinity)
             } else {
                 List($model.repos) { $repo in Row(repo: $repo) }
@@ -364,7 +452,13 @@ struct ContentView: View {
             if model.busy { return false }
             model.add(urls); return true
         }
+        .sheet(isPresented: $model.showScan) { ScanSheet().environmentObject(model) }
         .toolbar {
+            if let s = model.scanning {
+                HStack { ProgressView().controlSize(.small); Text(s).foregroundStyle(.secondary) }
+            }
+            Button { model.scan() } label: { Label("Scan Folder...", systemImage: "magnifyingglass") }
+                .labelStyle(.titleAndIcon).disabled(model.busy || model.scanning != nil).keyboardShortcut("f", modifiers: [.command, .shift])
             Button { model.choose() } label: { Label("Add Repositories...", systemImage: "plus") }
                 .labelStyle(.titleAndIcon).disabled(model.busy).keyboardShortcut("o")
             Button { model.refresh() } label: { Label("Re-check", systemImage: "arrow.clockwise") }.disabled(model.busy)
