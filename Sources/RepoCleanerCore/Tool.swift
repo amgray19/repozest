@@ -63,13 +63,23 @@ public enum Tool {
         p.standardOutput = pipe
         p.standardError = log == nil ? FileHandle.nullDevice : pipe
         try p.run()
-        var all = Data()
+        var all = Data(), pending = Data()
+        // Log whole lines only: a credential URL split across two reads would otherwise escape redaction.
+        func emit(_ bytes: Data) {
+            guard let log, !bytes.isEmpty else { return }
+            log(redact(String(decoding: bytes, as: UTF8.self).replacingOccurrences(of: "\r", with: "\n")))
+        }
         while true {
             let chunk = pipe.fileHandleForReading.availableData
             if chunk.isEmpty { break }
             all.append(chunk)
-            log?(redact(String(decoding: chunk, as: UTF8.self).replacingOccurrences(of: "\r", with: "\n")))
+            pending.append(chunk)
+            if let end = pending.lastIndex(where: { $0 == 0x0A || $0 == 0x0D }) {
+                emit(pending[...end])
+                pending = Data(pending[pending.index(after: end)...])
+            }
         }
+        emit(pending)
         p.waitUntilExit()
         return (p.terminationStatus, String(decoding: all, as: UTF8.self))
     }

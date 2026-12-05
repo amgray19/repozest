@@ -174,6 +174,17 @@ func pushRejectionsAreClassified(output: String, expected: PushResult) {
     #expect(PushResult.classify("fatal: the remote end hung up unexpectedly") == nil)
 }
 
+@Test func logRedactsCredentialsSplitAcrossReads() async throws {
+    final class Collected: @unchecked Sendable {   // guarded by lock
+        let lock = NSLock(); var text = ""
+        func add(_ s: String) { lock.lock(); text += s; lock.unlock() }
+    }
+    let c = Collected()
+    _ = try await Tool.run("sh", ["-c", "printf 'remote: https://user:sec'; sleep 0.3; printf 'ret@github.com/o/r\\n'"], log: c.add)
+    #expect(c.text.contains("https://github.com/o/r"))
+    #expect(!c.text.contains("sec"))
+}
+
 @Test func remoteURLHelpers() {
     #expect(webURL("git@github.com:o/r.git")?.absoluteString == "https://github.com/o/r")
     #expect(webURL("https://github.com/o/r.git")?.absoluteString == "https://github.com/o/r")
