@@ -31,8 +31,9 @@ enum Tool {
     static func run(_ name: String, _ args: [String], in dir: String? = nil,
                     env: [String: String] = [:], log: Log? = nil) async throws -> (code: Int32, out: String) {
         let exe = try path(name)
-        // A repo's own config can name a program for git to run (core.fsmonitor); scanned repos are untrusted.
-        let args = name == "git" ? ["-c", "core.fsmonitor=false"] + args : args
+        // A repo's own config can name programs for read-only git to run (core.fsmonitor, gpg.program via
+        // log.showSignature); scanned repos are untrusted. Neither override affects commits or pushes.
+        let args = name == "git" ? ["-c", "core.fsmonitor=false", "-c", "log.showSignature=false"] + args : args
         return try await Task.detached {
             let p = Process(), pipe = Pipe()
             p.executableURL = URL(fileURLWithPath: exe)

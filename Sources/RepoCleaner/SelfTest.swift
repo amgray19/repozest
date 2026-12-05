@@ -75,6 +75,15 @@ func selfTest() async {
         _ = try await engine.inspect(repo, withStatus: false)
         check(!FileManager.default.fileExists(atPath: marker), "scan inspection runs no repo filter programs")
 
+        let tree = try await Tool.run("git", ["mktree"], in: repo).out.trimmingCharacters(in: .whitespacesAndNewlines)
+        let forged = "tree \(tree)\nauthor a <a@a> 1700000000 +0000\ncommitter a <a@a> 1700000000 +0000\ngpgsig -----BEGIN PGP SIGNATURE-----\n AAAA\n -----END PGP SIGNATURE-----\n\nsigned\n"
+        try forged.write(toFile: "\(tmp)/forged", atomically: true, encoding: .utf8)
+        let sha = try await Tool.run("git", ["hash-object", "-t", "commit", "-w", "\(tmp)/forged"], in: repo).out.trimmingCharacters(in: .whitespacesAndNewlines)
+        try await git(["update-ref", "refs/heads/signed", sha])
+        try await git(["config", "log.showSignature", "true"]); try await git(["config", "gpg.program", trap])
+        _ = try await engine.inspect(repo, withStatus: false)
+        check(!FileManager.default.fileExists(atPath: marker), "forged signature cannot run gpg.program during scan")
+
         check(webURL("git@github.com:o/r.git")?.absoluteString == "https://github.com/o/r", "ssh web URL")
         check(redact("https://u:tok@github.com/o/r") == "https://github.com/o/r", "credential redaction")
         if engine.backupBase.hasPrefix("/Volumes/") { try? FileManager.default.removeItem(atPath: "\(engine.backupBase)/rc-selftest-repo") }
