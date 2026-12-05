@@ -122,9 +122,11 @@ struct Engine: Sendable {
         return items.filter { !$0.hasPrefix(".") && !$0.hasSuffix(".partial") }.max()
     }
 
-    func inspect(_ repo: String) async throws -> Inspection {
+    /// `withStatus: false` is for repos the user has not chosen yet: `git status` can run the repo's own
+    /// filter programs, while log, config and rev-parse run none.
+    func inspect(_ repo: String, withStatus: Bool = true) async throws -> Inspection {
         let h = try await history(repo)
-        let status = try await git(repo, ["status", "--porcelain"])
+        let status = withStatus ? try await git(repo, ["--no-optional-locks", "status", "--porcelain"]) : ""
         return await Inspection(origin: origin(repo), dirty: !status.isEmpty,
                                 coauthorCommits: h.coauthors, authors: h.authors, latestBackup: latestBackup(repo))
     }

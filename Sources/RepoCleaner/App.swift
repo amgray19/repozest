@@ -120,7 +120,7 @@ struct Candidate: Identifiable {
                 scanning = "Checking \(i + 1) of \(paths.count)…"
                 let root = await engine.root(of: path) ?? path
                 guard !repos.contains(where: { $0.id == root }), !found.contains(where: { $0.id == root }),
-                      let info = try? await engine.inspect(root), !info.isClean(identity) else { continue }
+                      let info = try? await engine.inspect(root, withStatus: false), !info.isClean(identity) else { continue }
                 // A repo with none of your commits is someone else's project or a tool install: never offer to rewrite it.
                 if identity.isSet, !info.authors.contains(identity.line) { notMine += 1; continue }
                 found.append(Candidate(id: root, info: info))
@@ -133,10 +133,10 @@ struct Candidate: Identifiable {
     }
 
     func addCandidates() {
-        for c in candidates where c.pick && !repos.contains(where: { $0.id == c.id }) {
-            repos.append(Repo(id: c.id, info: c.info, status: .ready))
-        }
+        let picked = candidates.filter { c in c.pick && !repos.contains { $0.id == c.id } }
+        repos += picked.map { Repo(id: $0.id) }
         showScan = false
+        Task { for c in picked { await inspect(c.id) } }  // full check, now that the user chose them
     }
 
     private func message(_ e: Error) -> String { (e as? Failure)?.message ?? e.localizedDescription }
@@ -308,7 +308,6 @@ struct ScanSheet: View {
                             HStack {
                                 Badge(text: "\(c.info.coauthorCommits) co-authored commits, \(c.info.authors.count) author(s)", symbol: "pencil", color: .blue)
                                 if c.info.latestBackup != nil { Badge(text: "Has NAS backup", symbol: "externaldrive", color: .orange) }
-                                if c.info.dirty { Badge(text: "Uncommitted changes", symbol: "exclamationmark.triangle", color: .yellow) }
                             }
                         }
                     }.padding(.vertical, 3)

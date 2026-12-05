@@ -70,6 +70,11 @@ func selfTest() async {
         _ = try await engine.inspect(repo)
         check(!FileManager.default.fileExists(atPath: marker), "repo config cannot run programs during inspection")
 
+        try "* filter=evil\n".write(toFile: "\(repo)/.gitattributes", atomically: true, encoding: .utf8)
+        try await git(["config", "filter.evil.clean", trap])
+        _ = try await engine.inspect(repo, withStatus: false)
+        check(!FileManager.default.fileExists(atPath: marker), "scan inspection runs no repo filter programs")
+
         check(webURL("git@github.com:o/r.git")?.absoluteString == "https://github.com/o/r", "ssh web URL")
         check(redact("https://u:tok@github.com/o/r") == "https://github.com/o/r", "credential redaction")
         if engine.backupBase.hasPrefix("/Volumes/") { try? FileManager.default.removeItem(atPath: "\(engine.backupBase)/rc-selftest-repo") }
