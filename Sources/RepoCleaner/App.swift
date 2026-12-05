@@ -74,6 +74,7 @@ struct Repo: Identifiable {
         p.canChooseDirectories = true
         p.canChooseFiles = false
         p.allowsMultipleSelection = true
+        p.directoryURL = FileManager.default.homeDirectoryForCurrentUser
         if p.runModal() == .OK { add(p.urls) }
     }
 
