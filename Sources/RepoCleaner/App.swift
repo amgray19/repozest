@@ -314,6 +314,10 @@ struct ContentView: View {
                 Button("Edit Identity") { editing = true }.disabled(model.busy)
                     .popover(isPresented: $editing) { IdentityEditor(shown: $editing, draft: model.identity).environmentObject(model) }
                 Spacer()
+                Toggle("Auto-Push Mode", isOn: $model.autoPush).disabled(model.busy)
+                    .help("Force-push without asking for each repository")
+                Toggle("Push-Only Mode", isOn: $model.pushOnly).disabled(model.busy)
+                    .help("Skip backup and history rewrite")
                 Button("Run (\(model.runnable))") { model.run() }
                     .buttonStyle(.borderedProminent).disabled(model.busy || model.runnable == 0)
             }.padding()
@@ -363,10 +367,6 @@ struct ContentView: View {
             Button { model.choose() } label: { Label("Add Repositories...", systemImage: "plus") }
                 .labelStyle(.titleAndIcon).disabled(model.busy).keyboardShortcut("o")
             Button { model.refresh() } label: { Label("Re-check", systemImage: "arrow.clockwise") }.disabled(model.busy)
-            Toggle("Auto-Push Mode", isOn: $model.autoPush).toggleStyle(.switch).disabled(model.busy)
-                .help("Force-push without asking for each repository")
-            Toggle("Push-Only Mode", isOn: $model.pushOnly).toggleStyle(.switch).disabled(model.busy)
-                .help("Skip backup and history rewrite")
         }
         .frame(minWidth: 820, minHeight: 560)
         .task { await model.loadIdentity() }
@@ -390,8 +390,10 @@ struct RepoCleanerApp: App {
 }
 
 @main enum Main {
-    static func main() async {
-        if CommandLine.arguments.contains("--selftest") { await selfTest(); return }
-        await MainActor.run { RepoCleanerApp.main() }
+    // Synchronous on purpose: an async main wraps the AppKit run loop and stalls MainActor work.
+    static func main() {
+        guard CommandLine.arguments.contains("--selftest") else { RepoCleanerApp.main(); return }
+        Task { await selfTest(); exit(0) }
+        dispatchMain()
     }
 }
