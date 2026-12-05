@@ -54,6 +54,13 @@ func selfTest() async {
         try FileManager.default.createDirectory(atPath: "\(tmp)/node_modules/dep/.git", withIntermediateDirectories: true)
         let found = Engine.findRepos(under: URL(fileURLWithPath: tmp)).map { ($0 as NSString).lastPathComponent }
         check(found.contains("rc-selftest-repo") && found.contains("other") && !found.contains("dep") && !found.contains("remote.git"), "scan finds repos, skips node_modules and bare remotes")
+        for d in [".hidden/hrepo/.git", ".cache/crepo/.git"] {
+            try FileManager.default.createDirectory(atPath: "\(tmp)/\(d)", withIntermediateDirectories: true)
+        }
+        let plain = Engine.findRepos(under: URL(fileURLWithPath: tmp)).map { ($0 as NSString).lastPathComponent }
+        let withHidden = Engine.findRepos(under: URL(fileURLWithPath: tmp), hidden: true).map { ($0 as NSString).lastPathComponent }
+        check(!plain.contains("hrepo") && withHidden.contains("hrepo") && !withHidden.contains("crepo") && withHidden.contains("other"),
+              "hidden scan finds hidden repos, still skips caches")
         check(Engine.findRepos(under: URL(fileURLWithPath: repo)) == [repo], "scan of a repo folder returns that repo")
 
         check(webURL("git@github.com:o/r.git")?.absoluteString == "https://github.com/o/r", "ssh web URL")

@@ -41,6 +41,9 @@ struct Candidate: Identifiable {
     @Published var scanning: String?
     @Published var candidates: [Candidate] = []
     @Published var showScan = false
+    @Published var scanHidden = UserDefaults.standard.bool(forKey: "scanHidden") {
+        didSet { UserDefaults.standard.set(scanHidden, forKey: "scanHidden") }
+    }
 
     var engine: Engine {
         Engine { text in Task { @MainActor in Model.shared.append(text) } }
@@ -95,21 +98,34 @@ struct Candidate: Identifiable {
         p.directoryURL = FileManager.default.homeDirectoryForCurrentUser
         p.prompt = "Scan"
         p.message = "Choose a folder to search for repositories that still need cleaning."
+        p.showsHiddenFiles = scanHidden
+        let box = NSButton(checkboxWithTitle: "Include hidden folders (like ~/.claude)", target: nil, action: nil)
+        box.state = scanHidden ? .on : .off
+        box.sizeToFit()
+        let accessory = NSView(frame: box.frame.insetBy(dx: -12, dy: -8))
+        box.setFrameOrigin(NSPoint(x: 12, y: 8))
+        accessory.addSubview(box)
+        p.accessoryView = accessory
+        p.isAccessoryViewDisclosed = true
         guard p.runModal() == .OK, let base = p.url else { return }
+        scanHidden = box.state == .on
+        let hidden = scanHidden
         scanning = "Finding repositories…"
         Task {
-            let paths = await Task.detached { Engine.findRepos(under: base) }.value
+            let paths = await Task.detached { Engine.findRepos(under: base, hidden: hidden) }.value
             let engine = engine
-            var found: [Candidate] = []
+            var found: [Candidate] = [], notMine = 0
             // shortcut: checks repos one at a time, parallelize if scans of 100+ repos feel slow
             for (i, path) in paths.enumerated() {
                 scanning = "Checking \(i + 1) of \(paths.count)…"
                 let root = await engine.root(of: path) ?? path
                 guard !repos.contains(where: { $0.id == root }), !found.contains(where: { $0.id == root }),
                       let info = try? await engine.inspect(root), !info.isClean(identity) else { continue }
+                // A repo with none of your commits is someone else's project or a tool install: never offer to rewrite it.
+                if identity.isSet, !info.authors.contains(identity.line) { notMine += 1; continue }
                 found.append(Candidate(id: root, info: info))
             }
-            append("Scanned \(base.path): \(paths.count) repositories, \(found.count) need cleaning.\n")
+            append("Scanned \(base.path): \(paths.count) repositories, \(found.count) need cleaning, \(notMine) with none of your commits left out.\n")
             scanning = nil
             candidates = found
             showScan = true
@@ -281,7 +297,7 @@ struct ScanSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(model.candidates.isEmpty ? "Nothing to clean" : "\(model.candidates.count) repositories need cleaning").font(.title2.bold())
             if model.candidates.isEmpty {
-                Text("Every repository in that folder is already clean, or already in the list.").foregroundStyle(.secondary)
+                Text("Every repository in that folder is already clean, already in the list, or has none of your commits.").foregroundStyle(.secondary)
                 Spacer()
             } else {
                 List($model.candidates) { $c in

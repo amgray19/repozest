@@ -128,12 +128,15 @@ struct Engine: Sendable {
     }
 
     /// Git repositories under `base`, not descending into a repo or into folders that never hold one.
-    static func findRepos(under base: URL, maxDepth: Int = 4) -> [String] {
+    static func findRepos(under base: URL, maxDepth: Int = 4, hidden: Bool = false) -> [String] {
         let fm = FileManager.default
         if fm.fileExists(atPath: base.appendingPathComponent(".git").path) { return [base.path] }
-        let skip: Set<String> = ["Library", "Applications", "node_modules", "venv", "Pods", "DerivedData", "build", "dist", "vendor"]
-        guard let e = fm.enumerator(at: base, includingPropertiesForKeys: [.isDirectoryKey],
-                                    options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
+        // Hidden caches and tool installs are full of third-party clones.
+        let skip: Set<String> = ["Library", "Applications", "node_modules", "venv", "Pods", "DerivedData", "build", "dist", "vendor",
+                                 ".Trash", ".cache", ".npm", ".nvm", ".cargo", ".rustup", ".pyenv", ".gradle", ".m2", ".cocoapods",
+                                 ".venv", ".build", ".local", ".oh-my-zsh", ".vscode", ".cursor", ".docker", ".expo", ".swiftpm", "plugins"]
+        let options: FileManager.DirectoryEnumerationOptions = hidden ? [.skipsPackageDescendants] : [.skipsHiddenFiles, .skipsPackageDescendants]
+        guard let e = fm.enumerator(at: base, includingPropertiesForKeys: [.isDirectoryKey], options: options) else { return [] }
         var found: [String] = []
         while let url = e.nextObject() as? URL {
             guard (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
