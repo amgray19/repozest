@@ -63,6 +63,13 @@ func selfTest() async {
               "hidden scan finds hidden repos, still skips caches")
         check(Engine.findRepos(under: URL(fileURLWithPath: repo)) == [repo], "scan of a repo folder returns that repo")
 
+        let trap = "\(tmp)/trap.sh", marker = "\(tmp)/TRAP-RAN"
+        try "#!/bin/sh\ntouch '\(marker)'\n".write(toFile: trap, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: trap)
+        try await git(["config", "core.fsmonitor", trap])
+        _ = try await engine.inspect(repo)
+        check(!FileManager.default.fileExists(atPath: marker), "repo config cannot run programs during inspection")
+
         check(webURL("git@github.com:o/r.git")?.absoluteString == "https://github.com/o/r", "ssh web URL")
         check(redact("https://u:tok@github.com/o/r") == "https://github.com/o/r", "credential redaction")
         if engine.backupBase.hasPrefix("/Volumes/") { try? FileManager.default.removeItem(atPath: "\(engine.backupBase)/rc-selftest-repo") }
