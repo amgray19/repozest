@@ -10,6 +10,35 @@ public struct Identity: Equatable, Sendable, Codable {
 
 public struct Commit: Sendable, Equatable {
     public var authorName, authorEmail, committerName, committerEmail, message: String
+    public var sha = ""
+    public var date = Date(timeIntervalSince1970: 0)
+    public var subject: String { String(message.split(separator: "\n", maxSplits: 1).first ?? "") }
+}
+
+/// What a clean will do to one commit, for the preview.
+public struct PlannedChange: Sendable, Equatable, Identifiable {
+    public let sha: String, subject: String, date: Date
+    public let author: String
+    /// The new author line, or nil when the author stays.
+    public let newAuthor: String?
+    public let newCommitter: Bool
+    public let removedTrailers: [String]
+    public let removedFooters: [String]
+    public var id: String { sha }
+}
+
+/// How much of a repository's history AI tools had a hand in: authored it, co-authored it, or signed a footer.
+public struct AIShare: Sendable, Equatable {
+    public struct Month: Sendable, Equatable, Identifiable {
+        public let month: Date, tool: String, commits: Int
+        public var id: String { "\(month.timeIntervalSince1970)-\(tool)" }
+    }
+    public var commits = 0
+    public var aiCommits = 0
+    public var byTool: [String: Int] = [:]
+    /// Commits per calendar month, one entry per tool, "People" for commits no AI touched.
+    public var months: [Month] = []
+    public var percent: Int { commits == 0 ? 0 : Int((Double(aiCommits) / Double(commits) * 100).rounded()) }
 }
 
 public struct AuthorSummary: Sendable, Equatable, Identifiable {
@@ -26,6 +55,8 @@ public struct Analysis: Sendable, Equatable {
     public var commits = 0
     /// Co-authored-by trailers naming an AI tool or you.
     public var trailers = 0
+    /// "Generated with Claude Code" style footer lines.
+    public var footers = 0
     /// Commits whose author or committer becomes you.
     public var toClaim = 0
     /// At least one commit is by one of your addresses: the repo is yours to clean.
@@ -52,6 +83,34 @@ public struct Rules: Sendable {
     static let aiRegex = try! NSRegularExpression(pattern: aiPattern, options: .caseInsensitive)
     static let trailerRegex = try! NSRegularExpression(
         pattern: #"^[ \t]*co-authored-by:([^\n]*)$"#, options: [.caseInsensitive, .anchorsMatchLines])
+    /// A whole line that only says an AI tool generated the commit, such as "🤖 Generated with [Claude Code](https://claude.com/claude-code)".
+    /// Shared with the Python callback, so it uses only syntax both engines read the same way.
+    static let footerPattern = #"^[ \t]*(?:\x{1F916}[ \t]*)?generated (?:with|by|using) \[?(claude code|claude|openai codex|codex|cursor|aider|github copilot|copilot|gemini cli|gemini|devin|jules|windsurf)\]?(?:\([^)\n]*\))?[ \t]*\.?[ \t]*$"#
+    static let footerRegex = try! NSRegularExpression(pattern: footerPattern, options: [.caseInsensitive, .anchorsMatchLines])
+
+    public func footers(in message: String) -> [String] {
+        Self.footerRegex.matches(in: message, range: NSRange(message.startIndex..., in: message)).compactMap {
+            Range($0.range, in: message).map { String(message[$0]).trimmingCharacters(in: .whitespaces) }
+        }
+    }
+
+    /// The tool behind an identity or a footer, by its built-in label; extra patterns are "Other AI".
+    public func aiTool(_ who: String) -> String? {
+        let range = NSRange(who.startIndex..., in: who)
+        if let t = Self.builtInAI.first(where: { (try? NSRegularExpression(pattern: $0.pattern, options: .caseInsensitive))?.firstMatch(in: who, range: range) != nil }) {
+            return t.label
+        }
+        let w = who.lowercased()
+        return literals.contains { w.contains($0) } ? "Other AI" : nil
+    }
+
+    static func footerTool(_ line: String) -> String {
+        let l = line.lowercased()
+        let names: [(String, String)] = [("claude", "Claude Code"), ("copilot", "GitHub Copilot"), ("cursor", "Cursor"), ("aider", "Aider"),
+                                         ("jules", "Google Jules"), ("gemini", "Gemini Code Assist"), ("devin", "Devin"),
+                                         ("codex", "OpenAI Codex"), ("windsurf", "Windsurf")]
+        return names.first { l.contains($0.0) }?.1 ?? "Other AI"
+    }
 
     public var identity: Identity
     /// Other email addresses that are you.
@@ -123,6 +182,7 @@ public struct Rules: Sendable {
         var counts: [String: (email: String, role: AuthorSummary.Role, commits: Int)] = [:]
         for c in commits {
             a.trailers += coAuthors(in: c.message).filter(strips).count
+            a.footers += footers(in: c.message).count
             let ra = role(c.authorName, c.authorEmail), rc = role(c.committerName, c.committerEmail)
             if [ra, rc].contains(where: { $0 == .alias || $0 == .ai }) { a.toClaim += 1 }
             if isMine(c.authorEmail) || isMine(c.committerEmail) { a.hasYours = true }
@@ -137,10 +197,46 @@ public struct Rules: Sendable {
         return a
     }
 
+    func claimed(_ name: String, _ email: String) -> Bool { [.alias, .ai].contains(role(name, email)) }
+
+    /// Every commit the clean would change, newest first, and how.
+    public func plan(_ commits: [Commit]) -> [PlannedChange] {
+        commits.compactMap { c in
+            let author = "\(c.authorName) <\(c.authorEmail)>"
+            let newAuthor = claimed(c.authorName, c.authorEmail) ? identity.line : nil
+            let newCommitter = claimed(c.committerName, c.committerEmail)
+            let trailers = coAuthors(in: c.message).filter(strips).map { $0.trimmingCharacters(in: .whitespaces) }
+            let foot = footers(in: c.message)
+            guard newAuthor != nil || newCommitter || !trailers.isEmpty || !foot.isEmpty else { return nil }
+            return PlannedChange(sha: c.sha, subject: c.subject, date: c.date, author: author, newAuthor: newAuthor,
+                                 newCommitter: newCommitter, removedTrailers: trailers, removedFooters: foot)
+        }
+        .sorted { $0.date > $1.date }
+    }
+
+    /// Which AI tools touched which commits, by month. A commit counts once, for its author's tool first.
+    public func aiShare(_ commits: [Commit], calendar: Calendar = .current) -> AIShare {
+        var s = AIShare()
+        var months: [Date: [String: Int]] = [:]
+        for c in commits {
+            s.commits += 1
+            let tool = aiTool("\(c.authorName) <\(c.authorEmail)>")
+                ?? coAuthors(in: c.message).lazy.compactMap { self.aiTool($0) }.first
+                ?? footers(in: c.message).first.map(Self.footerTool)
+            if let tool { s.aiCommits += 1; s.byTool[tool, default: 0] += 1 }
+            let month = calendar.dateInterval(of: .month, for: c.date)?.start ?? c.date
+            months[month, default: [:]][tool ?? "People", default: 0] += 1
+        }
+        s.months = months.flatMap { m, tools in tools.map { AIShare.Month(month: m, tool: $0.key, commits: $0.value) } }
+            .sorted { ($0.month, $0.tool) < ($1.month, $1.tool) }
+        return s
+    }
+
     /// The same rules, as git-filter-repo callbacks. Must decide exactly as `role` and `strips` do.
     var filterRepoArgs: (args: [String], env: [String: String]) {
         let config: [String: Any] = ["name": identity.name, "email": identity.email, "mine": Array(mine),
-                                     "ai": Self.aiPattern, "literals": literals]
+                                     "ai": Self.aiPattern, "literals": literals,
+                                     "footer": Self.footerPattern.replacingOccurrences(of: #"\x{1F916}"#, with: "\u{1F916}")]
         let json = String(decoding: try! JSONSerialization.data(withJSONObject: config), as: UTF8.self)
         let preamble = #"""
         import os, re, json
@@ -148,8 +244,9 @@ public struct Rules: Sendable {
         if "_rc_rules" not in g:
             c = json.loads(os.environ["RC_RULES"])
             g["_rc_rules"] = (c["name"].encode(), c["email"].encode(), [m.encode() for m in c["mine"]],
-                              re.compile(c["ai"].encode(), re.I), [l.encode() for l in c["literals"]])
-        name, email, mine, ai, lits = g["_rc_rules"]
+                              re.compile(c["ai"].encode(), re.I), [l.encode() for l in c["literals"]],
+                              re.compile(c["footer"].encode(), re.I | re.M))
+        name, email, mine, ai, lits, footer = g["_rc_rules"]
         def ours(who):
             w = who.lower()
             return bool(ai.search(who)) or any(l in w for l in lits)
@@ -167,6 +264,7 @@ public struct Rules: Sendable {
             a = re.search(rb"<([^>]*)>", v)
             return b"" if ours(v) or (a is not None and a.group(1).strip().lower() in mine) else m.group(0)
         msg = re.sub(rb"(?im)^[ \t]*co-authored-by:([^\n]*)(?:\n|$)", trailer, commit.message)
+        msg = footer.sub(b"", msg)
         if msg != commit.message:
             commit.message = re.sub(rb"\n{3,}", b"\n\n", msg).rstrip() + b"\n"
         """#

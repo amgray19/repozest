@@ -1,0 +1,276 @@
+import Foundation
+
+/// A key, token, or credentials file found in the history. `preview` is masked; the full value never leaves this struct.
+public struct SecretFinding: Sendable, Equatable, Identifiable {
+    public enum Kind: Sendable { case file, token }
+    public let kind: Kind
+    public let label: String
+    public let path: String
+    public let preview: String
+    let value: String?
+    public var id: String { kind == .file ? "file:\(path)" : "token:\(path):\(preview):\(value?.hashValue ?? 0)" }
+}
+
+public enum HookState: Sendable, Equatable {
+    case none, installed
+    /// Another tool owns the hooks; RepoCleaner leaves them alone.
+    case blocked(String)
+}
+
+extension Engine {
+    // MARK: Secrets
+
+    static let tokenPatterns: [(label: String, regex: NSRegularExpression)] = [
+        ("AWS access key", #"\bAKIA[0-9A-Z]{16}\b"#),
+        ("GitHub token", #"\bgh[pousr]_[A-Za-z0-9]{36,}\b"#),
+        ("GitHub token", #"\bgithub_pat_[A-Za-z0-9_]{60,}\b"#),
+        ("Anthropic API key", #"\bsk-ant-[A-Za-z0-9_\-]{20,}"#),
+        ("OpenAI API key", #"\bsk-(?:proj-)?[A-Za-z0-9]{20,}[A-Za-z0-9_\-]*"#),
+        ("Stripe secret key", #"\b[sr]k_live_[0-9A-Za-z]{20,}\b"#),
+        ("Slack token", #"\bxox[baprs]-[A-Za-z0-9\-]{10,}"#),
+        ("Google API key", #"\bAIza[0-9A-Za-z_\-]{35}\b"#),
+        ("Private key", #"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY-----"#),
+    ].map { ($0.0, try! NSRegularExpression(pattern: $0.1)) }
+
+    /// What kind of secret a file is by its name alone, or nil.
+    public static func secretFile(_ path: String) -> String? {
+        let name = (path as NSString).lastPathComponent.lowercased()
+        let ext = (name as NSString).pathExtension
+        if name == ".env" || (name.hasPrefix(".env.") && !["example", "sample", "template", "dist", "defaults", "test"].contains(ext)) {
+            return "Environment file"
+        }
+        if ["id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"].contains(name) { return "SSH private key" }
+        if ["pem", "key", "p12", "pfx", "keystore", "jks", "p8"].contains(ext) { return "Key or certificate" }
+        if ["credentials.json", ".netrc", ".pgpass", "google-services.json", "googleservice-info.plist"].contains(name)
+            || (name.hasPrefix("client_secret") && ext == "json") || (name.contains("service-account") && ext == "json") {
+            return "Credentials file"
+        }
+        return nil
+    }
+
+    static func mask(_ s: String) -> String { s.count <= 10 ? String(repeating: "•", count: s.count) : "\(s.prefix(6))…\(s.suffix(2))" }
+
+    /// Credentials files and keys anywhere in the history in scope. Reads blobs up to 1 MB, skipping binary files.
+    public func scanSecrets(_ repo: String) async throws -> [SecretFinding] {
+        var findings: [SecretFinding] = []
+        var paths: [String: String] = [:]   // blob → first path seen
+        for line in try await git(repo, ["rev-list", "--objects"] + scope.revisions).split(separator: "\n") {
+            let f = line.split(separator: " ", maxSplits: 1)
+            if f.count == 2, paths[String(f[0])] == nil { paths[String(f[0])] = String(f[1]) }
+        }
+        var seenFiles = Set<String>()
+        for path in Set(paths.values).sorted() {
+            if let label = Self.secretFile(path), seenFiles.insert(path).inserted {
+                findings.append(SecretFinding(kind: .file, label: label, path: path, preview: "whole file", value: nil))
+            }
+        }
+        let check = try await Tool.run("git", ["cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)"], in: repo,
+                                       input: Data(paths.keys.joined(separator: "\n").utf8))
+        let blobs = check.out.split(separator: "\n").compactMap { line -> String? in
+            let f = line.split(separator: " ")
+            return f.count == 3 && f[1] == "blob" && (Int(f[2]) ?? .max) <= 1_048_576 ? String(f[0]) : nil
+        }
+        guard !blobs.isEmpty else { return findings }
+        let p = Process(), out = Pipe(), inp = Pipe()
+        p.executableURL = URL(fileURLWithPath: try Tool.path("git"))
+        p.arguments = Tool.gitHardening + ["cat-file", "--batch"]
+        p.currentDirectoryURL = URL(fileURLWithPath: repo)
+        p.standardInput = inp; p.standardOutput = out; p.standardError = FileHandle.nullDevice
+        try p.run()
+        let request = Data(blobs.joined(separator: "\n").utf8 + [0x0A])
+        DispatchQueue.global().async { inp.fileHandleForWriting.write(request); try? inp.fileHandleForWriting.close() }
+        let data = await Task.detached { out.fileHandleForReading.readDataToEndOfFile() }.value
+        p.waitUntilExit()
+        var seenTokens = Set<String>()
+        var i = data.startIndex
+        while i < data.endIndex, let nl = data[i...].firstIndex(of: 0x0A) {
+            let header = String(decoding: data[i..<nl], as: UTF8.self).split(separator: " ")
+            guard header.count == 3, let size = Int(header[2]) else { break }
+            let start = data.index(after: nl), end = data.index(start, offsetBy: size)
+            let blob = data[start..<end]
+            i = data.index(after: end)   // the newline after each object
+            guard !blob.prefix(8000).contains(0) else { continue }
+            let text = String(decoding: blob, as: UTF8.self), range = NSRange(text.startIndex..., in: text)
+            for (label, regex) in Self.tokenPatterns {
+                for m in regex.matches(in: text, range: range) {
+                    guard let r = Range(m.range, in: text) else { continue }
+                    let value = String(text[r])
+                    if seenTokens.insert(value).inserted {
+                        findings.append(SecretFinding(kind: .token, label: label, path: paths[String(header[0])] ?? "", preview: Self.mask(value), value: value))
+                    }
+                }
+            }
+        }
+        return findings
+    }
+
+    /// Removes the chosen files from every commit and replaces the chosen tokens with ***REMOVED***. A removed file's
+    /// current copy on this Mac is put back afterward and ignored locally, so a working .env keeps working.
+    public func removeSecrets(_ repo: String, _ findings: [SecretFinding]) async throws {
+        guard !findings.isEmpty else { return }
+        let files = Array(Set(findings.filter { $0.kind == .file }.map(\.path))).sorted()
+        let tokens = Array(Set(findings.compactMap(\.value)))
+        try await scratch { dir in
+            let fm = FileManager.default
+            var kept: [String] = []
+            for path in files where fm.fileExists(atPath: "\(repo)/\(path)") {
+                let copy = "\(dir)/keep/\(path)"
+                try fm.createDirectory(atPath: (copy as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+                try fm.copyItem(atPath: "\(repo)/\(path)", toPath: copy)
+                kept.append(path)
+            }
+            var args: [String] = []
+            if let refs = try await scopedRefs(repo) { args += ["--refs"] + refs }
+            if !files.isEmpty { args += ["--invert-paths"] + files.flatMap { ["--path", $0] } }
+            if !tokens.isEmpty {
+                let list = "\(dir)/replacements.txt"
+                fm.createFile(atPath: list, contents: Data(tokens.map { "\($0)==>***REMOVED***" }.joined(separator: "\n").utf8 + [0x0A]),
+                              attributes: [.posixPermissions: 0o600])
+                args += ["--replace-text", list]
+            }
+            try await runFilterRepo(repo, args, shown: "git filter-repo (remove \(plural(files.count, "file", "files")) and \(plural(tokens.count, "key", "keys")) from history)")
+            for path in kept where !fm.fileExists(atPath: "\(repo)/\(path)") {
+                try fm.createDirectory(atPath: ("\(repo)/\(path)" as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+                try fm.copyItem(atPath: "\(dir)/keep/\(path)", toPath: "\(repo)/\(path)")
+            }
+            if !kept.isEmpty {
+                let exclude = try await git(repo, ["rev-parse", "--path-format=absolute", "--git-path", "info/exclude"])
+                let current = (try? String(contentsOfFile: exclude, encoding: .utf8)) ?? ""
+                let add = kept.map { "/" + $0 }.filter { !current.components(separatedBy: "\n").contains($0) }
+                if !add.isEmpty {
+                    try fm.createDirectory(atPath: (exclude as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+                    let text = current + (current.isEmpty || current.hasSuffix("\n") ? "" : "\n") + "# Removed from history by RepoCleaner\n" + add.joined(separator: "\n") + "\n"
+                    try text.write(toFile: exclude, atomically: true, encoding: .utf8)
+                }
+            }
+        }
+        log("Removed from history. Removing a key from history doesn't make it safe: revoke or rotate every key that was committed.\n")
+    }
+
+    // MARK: Signing
+
+    /// True when Git in this repo has a signing key, so cleaned commits can be signed again.
+    public func canSign(_ repo: String) async -> Bool {
+        !((try? await git(repo, ["config", "user.signingkey"])) ?? "").isEmpty
+    }
+
+    /// Signs every commit you committed with your Git signing key (GPG or SSH), since rewriting dropped the old signatures.
+    public func resign(_ repo: String) async throws {
+        guard await canSign(repo) else { throw Failure("No signing key is set (git config user.signingkey), so commits were not signed.") }
+        let refs = try await scopedRefs(repo) ?? ["--branches", "--tags"]
+        let filter = #"if [ "$GIT_COMMITTER_EMAIL" = "$RC_SIGN_EMAIL" ]; then git commit-tree -S "$@"; else git commit-tree "$@"; fi"#
+        try await must("git", ["filter-branch", "-f", "--commit-filter", filter, "--tag-name-filter", "cat", "--"] + refs, in: repo,
+                       env: ["FILTER_BRANCH_SQUELCH_WARNING": "1", "RC_SIGN_EMAIL": rules.identity.email],
+                       shown: "git filter-branch (sign commits by \(rules.identity.email))")
+        // filter-branch keeps the unsigned history under refs/original; it is the same history the undo point holds.
+        for ref in try await git(repo, ["for-each-ref", "--format=%(refname)", "refs/original"]).split(separator: "\n") {
+            try await must("git", ["update-ref", "-d", String(ref)], in: repo)
+        }
+    }
+
+    // MARK: .mailmap
+
+    /// Lines crediting your other addresses and AI identities to you, for every one `git check-mailmap` doesn't already map.
+    public func mailmapLines(_ repo: String) async throws -> [String] {
+        var people: [String] = []
+        for c in try await commits(repo) {
+            for (n, e) in [(c.authorName, c.authorEmail), (c.committerName, c.committerEmail)] where rules.claimed(n, e) {
+                let line = "\(n) <\(e)>"
+                if !people.contains(line) { people.append(line) }
+            }
+        }
+        var lines: [String] = []
+        for chunk in stride(from: 0, to: people.count, by: 50).map({ Array(people[$0..<min($0 + 50, people.count)]) }) {
+            let mapped = try await git(repo, ["check-mailmap"] + chunk).split(separator: "\n").map(String.init)
+            for (who, now) in zip(chunk, mapped) where now != rules.identity.line {
+                lines.append("\(rules.identity.line) \(who)")
+            }
+        }
+        return lines
+    }
+
+    /// Adds the missing lines to .mailmap and commits only that file. Returns how many were added.
+    @discardableResult
+    public func writeMailmap(_ repo: String) async throws -> Int {
+        guard rules.identity.isSet else { throw Failure("Set your Git name and email first.") }
+        let lines = try await mailmapLines(repo)
+        guard !lines.isEmpty else { return 0 }
+        let path = "\(repo)/.mailmap"
+        let current = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+        let text = current + (current.isEmpty || current.hasSuffix("\n") ? "" : "\n") + "# Added by RepoCleaner\n" + lines.joined(separator: "\n") + "\n"
+        try text.write(toFile: path, atomically: true, encoding: .utf8)
+        try await must("git", ["add", ".mailmap"], in: repo)
+        try await must("git", ["-c", "user.name=\(rules.identity.name)", "-c", "user.email=\(rules.identity.email)",
+                               "commit", "-q", "-m", "Credit commits with .mailmap", "--", ".mailmap"], in: repo)
+        return lines.count
+    }
+
+    // MARK: Commit hook
+
+    static let hookMarker = "# Installed by RepoCleaner"
+
+    func hookPath(_ repo: String) async throws -> String {
+        try await git(repo, ["rev-parse", "--path-format=absolute", "--git-path", "hooks/commit-msg"])
+    }
+
+    public func hookState(_ repo: String) async -> HookState {
+        if let custom = try? await git(repo, ["config", "core.hooksPath"]), !custom.isEmpty {
+            return .blocked("This repository keeps its hooks in \(custom) (core.hooksPath), so RepoCleaner leaves them alone.")
+        }
+        guard let path = try? await hookPath(repo), FileManager.default.fileExists(atPath: path) else { return .none }
+        let text = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+        return text.contains(Self.hookMarker) ? .installed : .blocked("This repository already has its own commit-msg hook.")
+    }
+
+    /// A commit-msg hook that removes AI co-author trailers and "Generated with" footers as you commit, with this profile's rules.
+    public func installHook(_ repo: String) async throws {
+        if case .blocked(let why) = await hookState(repo) { throw Failure(why) }
+        let path = try await hookPath(repo)
+        try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try rules.hookScript.write(toFile: path, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
+        log("Commit hook installed: \(path)\n")
+    }
+
+    public func removeHook(_ repo: String) async throws {
+        guard await hookState(repo) == .installed else { return }
+        try FileManager.default.removeItem(atPath: try await hookPath(repo))
+        log("Commit hook removed.\n")
+    }
+}
+
+extension Rules {
+    /// The commit-msg hook: the same trailer and footer rules as the rewrite, with this profile's addresses baked in.
+    var hookScript: String {
+        let config: [String: Any] = ["mine": Array(mine), "ai": Self.aiPattern, "literals": literals,
+                                     "footer": Self.footerPattern.replacingOccurrences(of: #"\x{1F916}"#, with: "\u{1F916}")]
+        let b64 = (try! JSONSerialization.data(withJSONObject: config)).base64EncodedString()
+        return """
+        #!/usr/bin/env python3
+        \(Engine.hookMarker). Removes AI co-author trailers and "Generated with" footer lines as you commit.
+        # Remove it from RepoCleaner, or delete this file.
+        import base64, json, re, sys
+        c = json.loads(base64.b64decode("\(b64)"))
+        mine = [m.encode() for m in c["mine"]]
+        ai = re.compile(c["ai"].encode(), re.I)
+        lits = [l.encode() for l in c["literals"]]
+        footer = re.compile(c["footer"].encode(), re.I | re.M)
+        def ours(who):
+            w = who.lower()
+            return bool(ai.search(who)) or any(l in w for l in lits)
+        def trailer(m):
+            v = m.group(1)
+            a = re.search(rb"<([^>]*)>", v)
+            return b"" if ours(v) or (a is not None and a.group(1).strip().lower() in mine) else m.group(0)
+        path = sys.argv[1]
+        with open(path, "rb") as f:
+            old = f.read()
+        msg = re.sub(rb"(?im)^[ \\t]*co-authored-by:([^\\n]*)(?:\\n|$)", trailer, old)
+        msg = footer.sub(b"", msg)
+        if msg != old:
+            with open(path, "wb") as f:
+                f.write(re.sub(rb"\\n{3,}", b"\\n\\n", msg).rstrip() + b"\\n")
+
+        """
+    }
+}

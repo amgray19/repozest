@@ -6,6 +6,8 @@ public struct Failure: Error, LocalizedError, Sendable {
     public var errorDescription: String? { message }
 }
 
+public func plural(_ n: Int, _ one: String, _ many: String) -> String { "\(n) \(n == 1 ? one : many)" }
+
 public typealias Log = @Sendable (String) -> Void
 
 /// Hides credentials embedded in remote URLs before they reach the UI or the log.
@@ -36,19 +38,19 @@ public enum Tool {
 
     /// Runs a tool and waits for it. With `log`, stdout and stderr are merged and streamed as they arrive.
     public static func run(_ name: String, _ args: [String], in dir: String? = nil,
-                           env: [String: String] = [:], log: Log? = nil) async throws -> (code: Int32, out: String) {
+                           env: [String: String] = [:], input: Data? = nil, log: Log? = nil) async throws -> (code: Int32, out: String) {
         let exe = try path(name)
         let args = name == "git" ? gitHardening + args : args
         return try await withCheckedThrowingContinuation { done in
             // A GCD thread, so a long rewrite or push never ties up Swift's cooperative pool.
             DispatchQueue.global(qos: .userInitiated).async {
-                done.resume(with: Result { try runBlocking(exe, args, dir, env, log) })
+                done.resume(with: Result { try runBlocking(exe, args, dir, env, log, input: input) })
             }
         }
     }
 
     static func runBlocking(_ exe: String, _ args: [String], _ dir: String?,
-                            _ env: [String: String], _ log: Log?) throws -> (code: Int32, out: String) {
+                            _ env: [String: String], _ log: Log?, input: Data? = nil) throws -> (code: Int32, out: String) {
         let p = Process(), pipe = Pipe()
         p.executableURL = URL(fileURLWithPath: exe)
         p.arguments = args
@@ -59,10 +61,15 @@ public enum Tool {
         e["GIT_PAGER"] = "cat"
         e["GIT_SSH_COMMAND"] = e["GIT_SSH_COMMAND"] ?? "ssh -o BatchMode=yes"
         p.environment = e.merging(env) { $1 }
-        p.standardInput = FileHandle.nullDevice
+        let stdin = input.map { _ in Pipe() }
+        p.standardInput = stdin ?? FileHandle.nullDevice
         p.standardOutput = pipe
         p.standardError = log == nil ? FileHandle.nullDevice : pipe
         try p.run()
+        if let stdin, let input {
+            // Written from another thread: a large input would otherwise block while the output pipe fills.
+            DispatchQueue.global().async { stdin.fileHandleForWriting.write(input); try? stdin.fileHandleForWriting.close() }
+        }
         var all = Data(), pending = Data()
         // Log whole lines only: a credential URL split across two reads would otherwise escape redaction.
         func emit(_ bytes: Data) {

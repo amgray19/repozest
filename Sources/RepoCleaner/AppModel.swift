@@ -745,4 +745,3 @@ struct SavedProfiles: Codable {
     }
 }
 
-func plural(_ n: Int, _ one: String, _ many: String) -> String { "\(n) \(n == 1 ? one : many)" }

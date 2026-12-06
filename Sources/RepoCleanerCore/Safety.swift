@@ -1,0 +1,207 @@
+import Foundation
+
+/// One dated backup of a repository in the backup folder.
+public struct BackupInfo: Sendable, Identifiable, Equatable {
+    public let name: String, path: String
+    public var id: String { path }
+    public var isArchive: Bool { name.hasSuffix(".tar") }
+    public var date: Date? {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyyMMddHHmmss"
+        return f.date(from: String(name.dropFirst("backup-".count).prefix(14)))
+    }
+}
+
+public struct LargeFile: Sendable, Equatable {
+    public let path: String, bytes: Int
+}
+
+public struct BackupUsage: Sendable, Equatable, Identifiable {
+    public let repo: String, count: Int, bytes: Int64
+    public var id: String { repo }
+}
+
+extension Engine {
+    /// How long a local undo point is kept.
+    public static let undoDays = 7
+
+    static func stamp(_ date: Date = Date()) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyyMMddHHmmss"
+        return f.string(from: date)
+    }
+
+    // MARK: Local undo
+
+    func undoFolder(_ repo: String) async throws -> String {
+        try await git(repo, ["rev-parse", "--path-format=absolute", "--git-dir"]) + "/repocleaner"
+    }
+
+    /// Every branch and tag, with the history they reach, in one verified bundle inside `.git`. The rewrite deletes
+    /// the old objects, so this file is what "Undo Last Clean" restores from. Older than 7 days, it is deleted.
+    @discardableResult
+    public func saveUndo(_ repo: String) async throws -> String {
+        let dir = try await undoFolder(repo)
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        expireUndo(in: dir)
+        var path = "\(dir)/undo-\(Self.stamp()).bundle"
+        while FileManager.default.fileExists(atPath: path) { path = path.replacingOccurrences(of: ".bundle", with: "-1.bundle") }
+        try await must("git", ["bundle", "create", "--quiet", path, "--branches", "--tags"], in: repo, shown: "git bundle create (local undo point)")
+        guard try await Tool.run("git", ["bundle", "verify", "--quiet", path], in: repo).code == 0 else {
+            try? FileManager.default.removeItem(atPath: path)
+            throw Failure("The undo point could not be verified, so history was not rewritten.")
+        }
+        return path
+    }
+
+    func expireUndo(in dir: String) {
+        let fm = FileManager.default
+        for name in (try? fm.contentsOfDirectory(atPath: dir)) ?? [] where name.hasPrefix("undo-") {
+            let p = "\(dir)/\(name)"
+            if let d = (try? fm.attributesOfItem(atPath: p))?[.modificationDate] as? Date,
+               Date().timeIntervalSince(d) > Double(Self.undoDays) * 86_400 { try? fm.removeItem(atPath: p) }
+        }
+    }
+
+    /// The newest undo point from the last 7 days.
+    public func undoPoint(_ repo: String) async -> (path: String, date: Date)? {
+        guard let dir = try? await undoFolder(repo),
+              let name = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? [])
+                .filter({ $0.hasPrefix("undo-") && $0.hasSuffix(".bundle") }).max() else { return nil }
+        let path = "\(dir)/\(name)"
+        let date = ((try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date) ?? .distantPast
+        return Date().timeIntervalSince(date) > Double(Self.undoDays) * 86_400 ? nil : (path, date)
+    }
+
+    /// Puts every branch and tag back where they were before the last clean. Local only: a pushed clean stays on the remote.
+    public func undo(_ repo: String) async throws {
+        guard let point = await undoPoint(repo) else { throw Failure("There's no undo point from the last \(Self.undoDays) days.") }
+        guard try await git(repo, ["--no-optional-locks", "status", "--porcelain"]).isEmpty else {
+            throw Failure("Uncommitted changes, so nothing was undone. Commit or stash them first.")
+        }
+        let saved = Set(try await git(repo, ["bundle", "list-heads", point.path]).split(separator: "\n")
+            .compactMap { $0.split(separator: " ").last.map(String.init) })
+        try await must("git", ["fetch", "--quiet", "--update-head-ok", "--force", "--no-tags", point.path,
+                               "+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"], in: repo, shown: "git fetch (from the undo point)")
+        let head = try await Tool.run("git", ["symbolic-ref", "--quiet", "HEAD"], in: repo).out.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Branches the clean created (from remote-only branches) did not exist before it.
+        for ref in try await git(repo, ["for-each-ref", "--format=%(refname)", "refs/heads", "refs/tags"]).split(separator: "\n").map(String.init)
+        where !saved.contains(ref) && ref != head {
+            try await must("git", ["update-ref", "-d", ref], in: repo)
+        }
+        try await must("git", ["reset", "--hard", "--quiet", "HEAD"], in: repo)
+        try FileManager.default.removeItem(atPath: point.path)
+        log("Undone: branches and tags are back where they were before the clean.\n")
+    }
+
+    // MARK: Backup checks and cleanup
+
+    /// Opens the backup as Git would and compares its commit count with the original. An archive's `.git` is
+    /// unpacked to a scratch folder on this Mac for the check, then deleted.
+    public func verifyBackup(_ dest: String, of repo: String) async throws {
+        let expected = try await git(repo, ["rev-list", "--all", "--count"])
+        func check(_ copy: String) async throws {
+            guard try await Tool.run("git", ["fsck", "--no-dangling", "--no-progress"], in: copy, log: { _ in }).code == 0,
+                  let n = try? await git(copy, ["rev-list", "--all", "--count"]), n == expected else {
+                throw Failure("The backup at \(dest) didn't check out (git fsck or the commit count failed), so history was not rewritten.")
+            }
+        }
+        if dest.hasSuffix(".tar") {
+            let name = (repo as NSString).lastPathComponent
+            try await scratch { dir in
+                try await must("tar", ["-xf", dest, "-C", dir, "./\(name)/.git"], shown: "tar -x (checking the backup)")
+                try await check("\(dir)/\(name)")
+            }
+        } else {
+            try await check(dest)
+        }
+        log("Backup checked: \(expected) commits, git fsck passed.\n")
+    }
+
+    public func backups(_ repo: String) -> [BackupInfo] {
+        guard let base = backupBase, !base.isEmpty else { return [] }
+        let folder = "\(base)/\((repo as NSString).lastPathComponent)"
+        return ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [])
+            .filter { $0.hasPrefix("backup-") && !$0.hasSuffix(".partial") }
+            .sorted(by: >)
+            .map { BackupInfo(name: $0, path: "\(folder)/\($0)") }
+    }
+
+    /// Deletes all but the newest `keep` backups of this repo. Zero keeps everything.
+    public func pruneBackups(_ repo: String, keep: Int) {
+        guard keep > 0 else { return }
+        for old in backups(repo).dropFirst(keep) {
+            do { try FileManager.default.removeItem(atPath: old.path); log("Removed old backup \(old.name)\n") }
+            catch { log("Could not remove old backup \(old.path): \(error.localizedDescription)\n") }
+        }
+    }
+
+    /// Replaces the repository folder with a backup. The current folder goes to the Trash first and comes back if the restore fails.
+    @discardableResult
+    public func restore(_ repo: String, from backup: BackupInfo) async throws -> URL? {
+        let fm = FileManager.default
+        let original = URL(fileURLWithPath: repo)
+        var trashed: NSURL?
+        do { try fm.trashItem(at: original, resultingItemURL: &trashed) }
+        catch { throw Failure("Couldn't move the current folder to the Trash, so nothing was restored: \(error.localizedDescription)") }
+        do {
+            if backup.isArchive {
+                try await must("tar", ["-xf", backup.path, "-C", original.deletingLastPathComponent().path, "./\(original.lastPathComponent)"],
+                               shown: "tar -x \(backup.name)")
+            } else {
+                try fm.createDirectory(at: original, withIntermediateDirectories: false)
+                try await must("rsync", ["-a", backup.path + "/", repo + "/"], shown: "rsync \(backup.name)")
+            }
+            guard fm.fileExists(atPath: "\(repo)/.git") else { throw Failure("The backup didn't contain \(original.lastPathComponent)/.git.") }
+        } catch {
+            try? fm.removeItem(at: original)
+            if let t = trashed as URL? { try? fm.moveItem(at: t, to: original) }
+            throw error
+        }
+        log("Restored \(original.lastPathComponent) from \(backup.name). The replaced folder is in the Trash.\n")
+        return trashed as URL?
+    }
+
+    // MARK: Large files
+
+    /// Files in the history in scope that are bigger than GitHub accepts, found before a push instead of after it fails.
+    public func largeFiles(_ repo: String, over limit: Int = 100 * 1024 * 1024) async throws -> [LargeFile] {
+        let objects = try await git(repo, ["cat-file", "--batch-all-objects", "--batch-check=%(objecttype) %(objectsize) %(objectname)"])
+        var big: [String: Int] = [:]
+        for line in objects.split(separator: "\n") {
+            let f = line.split(separator: " ")
+            if f.count == 3, f[0] == "blob", let size = Int(f[1]), size > limit { big[String(f[2])] = size }
+        }
+        guard !big.isEmpty else { return [] }
+        // Only blobs the pushed refs reach count; leftovers from before a rewrite never leave this Mac.
+        var found: [LargeFile] = []
+        for line in try await git(repo, ["rev-list", "--objects"] + scope.revisions).split(separator: "\n") {
+            let f = line.split(separator: " ", maxSplits: 1)
+            if f.count == 2, let size = big.removeValue(forKey: String(f[0])) { found.append(LargeFile(path: String(f[1]), bytes: size)) }
+        }
+        return found.sorted { $0.bytes > $1.bytes }
+    }
+}
+
+extension Engine {
+    /// Space used in the backup folder, per repository. Walks every file, so it runs off the main actor.
+    @concurrent public static func backupUsage(in base: String) async -> [BackupUsage] {
+        let fm = FileManager.default
+        return ((try? fm.contentsOfDirectory(atPath: base)) ?? []).filter { !$0.hasPrefix(".") }.compactMap { repo in
+            let folder = URL(fileURLWithPath: base).appendingPathComponent(repo)
+            let items = ((try? fm.contentsOfDirectory(atPath: folder.path)) ?? []).filter { $0.hasPrefix("backup-") }
+            guard !items.isEmpty else { return nil }
+            var bytes: Int64 = 0
+            if let e = fm.enumerator(at: folder, includingPropertiesForKeys: [.totalFileAllocatedSizeKey, .fileSizeKey]) {
+                for case let url as URL in e {
+                    let v = try? url.resourceValues(forKeys: [.totalFileAllocatedSizeKey, .fileSizeKey])
+                    bytes += Int64(v?.totalFileAllocatedSize ?? v?.fileSize ?? 0)
+                }
+            }
+            return BackupUsage(repo: repo, count: items.filter { !$0.hasSuffix(".partial") }.count, bytes: bytes)
+        }
+        .sorted { $0.bytes > $1.bytes }
+    }
+}

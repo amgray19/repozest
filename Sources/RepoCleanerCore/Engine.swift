@@ -7,7 +7,7 @@ public struct Inspection: Sendable, Equatable {
     public var latestBackup: String?
     /// Newest commit on any branch.
     public var lastCommit: Date?
-    public var isClean: Bool { analysis.trailers == 0 && analysis.toClaim == 0 }
+    public var isClean: Bool { analysis.trailers == 0 && analysis.toClaim == 0 && analysis.footers == 0 }
     public init() {}
 }
 
@@ -74,8 +74,24 @@ public struct SetupItem: Identifiable, Sendable, Equatable {
     public let ok: Bool
 }
 
+/// Which refs a clean touches. Everything by default; leaving tags out keeps release tags pointing at the history they were made from.
+public struct Scope: Codable, Sendable, Equatable {
+    /// Branch names to clean; nil means every branch.
+    public var branches: [String]?
+    public var tags = true
+    public init(branches: [String]? = nil, tags: Bool = true) { self.branches = branches; self.tags = tags }
+    public var isAll: Bool { branches == nil && tags }
+    /// What `git log` reads: everything, or only the chosen branches (and tags).
+    var revisions: [String] {
+        isAll ? ["--all"] : (branches.map { $0.map { "refs/heads/\($0)" } } ?? ["--branches"]) + (tags ? ["--tags"] : [])
+    }
+}
+
 public struct Engine: Sendable {
     public var backupBase: String?
+    public var scope = Scope()
+    /// Backups kept per repository; older ones are deleted after a new one checks out. Zero keeps all.
+    public var keepBackups = 0
     public var filterRepo: String
     public var rules: Rules
     public var retryDelay: Duration
@@ -89,14 +105,14 @@ public struct Engine: Sendable {
     }
 
     /// Query that must succeed.
-    private func git(_ repo: String, _ args: [String]) async throws -> String {
+    func git(_ repo: String, _ args: [String]) async throws -> String {
         let r = try await Tool.run("git", args, in: repo)
         guard r.code == 0 else { throw Failure("git \(args.first ?? "") failed (exit \(r.code)) in \((repo as NSString).lastPathComponent)") }
         return r.out.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Streamed command that must succeed.
-    private func must(_ tool: String, _ args: [String], in repo: String? = nil, env: [String: String] = [:], shown: String? = nil) async throws {
+    func must(_ tool: String, _ args: [String], in repo: String? = nil, env: [String: String] = [:], shown: String? = nil) async throws {
         log("$ \(shown ?? "\(tool) \(redact(args.joined(separator: " ")))")\n")
         let r = try await Tool.run(tool, args, in: repo, env: env, log: log)
         guard r.code == 0 else { throw Failure("\(shown ?? tool) failed (exit \(r.code)). The console has the details.") }
@@ -150,10 +166,12 @@ public struct Engine: Sendable {
     }
 
     public func commits(_ repo: String) async throws -> [Commit] {
-        let out = try await git(repo, ["log", "--all", "--format=%x1e%an%x1f%ae%x1f%cn%x1f%ce%x1f%B"])
+        let out = try await git(repo, ["log"] + scope.revisions + ["--format=%x1e%H%x1f%at%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%B"])
         return out.split(separator: "\u{1e}").compactMap { record in
-            let f = record.split(separator: "\u{1f}", maxSplits: 4, omittingEmptySubsequences: false).map(String.init)
-            return f.count == 5 ? Commit(authorName: f[0], authorEmail: f[1], committerName: f[2], committerEmail: f[3], message: f[4]) : nil
+            let f = record.split(separator: "\u{1f}", maxSplits: 6, omittingEmptySubsequences: false).map(String.init)
+            guard f.count == 7 else { return nil }
+            return Commit(authorName: f[2], authorEmail: f[3], committerName: f[4], committerEmail: f[5], message: f[6],
+                          sha: f[0], date: Date(timeIntervalSince1970: TimeInterval(f[1]) ?? 0))
         }
     }
 
@@ -175,7 +193,7 @@ public struct Engine: Sendable {
     static let outside = ["-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "protocol.http.allow=always",
                           "-c", "protocol.ssh.allow=always", "-c", "protocol.git.allow=always", "-c", "protocol.file.allow=always"]
 
-    private func scratch<T>(_ body: (String) async throws -> T) async throws -> T {
+    func scratch<T>(_ body: (String) async throws -> T) async throws -> T {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("rc-probe-\(UUID().uuidString)").path
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(atPath: dir) }
@@ -183,7 +201,7 @@ public struct Engine: Sendable {
     }
 
     // System config stays: it is the Mac's (Apple Git keeps the Keychain sign-in there), not the repo's.
-    private static let probeEnv = ["GIT_SSH_COMMAND": "ssh -o BatchMode=yes -o ConnectTimeout=15"]
+    static let probeEnv = ["GIT_SSH_COMMAND": "ssh -o BatchMode=yes -o ConnectTimeout=15"]
 
     /// A dry-run push of a throwaway commit to a branch name nothing uses: the server checks write access,
     /// and nothing is sent or changed.
@@ -268,11 +286,9 @@ public struct Engine: Sendable {
         guard URL(fileURLWithPath: common).resolvingSymlinksInPath().path == own, trees.count == 1 else {
             throw Failure("This is a linked worktree or submodule, or has extra worktrees (git worktree list). Remove them first.")
         }
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyyMMddHHmmss"
-        let parent = "\(backupBase!)/\((repo as NSString).lastPathComponent)"
-        var dest = "\(parent)/backup-\(f.string(from: Date()))"
+        let name = (repo as NSString).lastPathComponent
+        let parent = "\(backupBase!)/\(name)"
+        var dest = "\(parent)/backup-\(Self.stamp())"
         while FileManager.default.fileExists(atPath: dest) { dest += "-1" }
         if backupMode == .archive { dest += ".tar" }
         let partial = dest + ".partial"   // renamed only after the copy succeeds
@@ -281,14 +297,17 @@ public struct Engine: Sendable {
         case .archive:
             try FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true)
             // Uncompressed: Git objects are already compressed, and one sequential file is what makes it fast.
-            try await must("tar", ["-cf", partial] + skip.flatMap { ["--exclude", $0] }
-                           + ["-C", (repo as NSString).deletingLastPathComponent, "./" + (repo as NSString).lastPathComponent])   // "./": a folder named -x or @x is never an option
+            // The undo bundles are a second copy of the history: leave them out.
+            try await must("tar", ["-cf", partial] + skip.flatMap { ["--exclude", $0] } + ["--exclude", "./\(name)/.git/repocleaner"]
+                           + ["-C", (repo as NSString).deletingLastPathComponent, "./" + name])   // "./": a folder named -x or @x is never an option
         case .files:
             try FileManager.default.createDirectory(atPath: partial, withIntermediateDirectories: true)
-            try await must("rsync", ["-a"] + skip.map { "--exclude=\($0)" } + [repo + "/", partial + "/"])
+            try await must("rsync", ["-a"] + skip.map { "--exclude=\($0)" } + ["--exclude=/.git/repocleaner", repo + "/", partial + "/"])
         }
         try FileManager.default.moveItem(atPath: partial, toPath: dest)
         log("Backup saved: \(dest)\n")
+        try await verifyBackup(dest, of: repo)
+        pruneBackups(repo, keep: keepBackups)
         return dest
     }
 
@@ -351,7 +370,7 @@ public struct Engine: Sendable {
         if gaps.values.contains(.alreadyRewritten) { try await must("git", ["fetch", "--tags", "--force", "origin"], in: repo) }
     }
 
-    private func runFilterRepo(_ repo: String, _ args: [String], env: [String: String] = [:], shown: String) async throws {
+    func runFilterRepo(_ repo: String, _ args: [String], env: [String: String] = [:], shown: String) async throws {
         // filter-repo --force hard-resets the working tree, so uncommitted work would be destroyed.
         guard try await git(repo, ["--no-optional-locks", "status", "--porcelain"]).isEmpty else {
             throw Failure("Uncommitted changes, so history was not rewritten.")
@@ -368,22 +387,43 @@ public struct Engine: Sendable {
     public func rewrite(_ repo: String) async throws {
         guard rules.identity.isSet else { throw Failure("Set your Git name and email first.") }
         let f = rules.filterRepoArgs
-        try await runFilterRepo(repo, f.args, env: f.env, shown: "git filter-repo (credit commits to \(rules.identity.line), remove AI co-author trailers)")
+        let refs = try await scopedRefs(repo)
+        try await runFilterRepo(repo, (refs.map { ["--refs"] + $0 } ?? []) + f.args, env: f.env,
+                                shown: "git filter-repo (credit commits to \(rules.identity.line), remove AI co-author trailers and footers)"
+                                    + (refs == nil ? "" : " on \(plural(refs!.count, "ref", "refs"))"))
+    }
+
+    /// The full ref names in scope, or nil for everything.
+    func scopedRefs(_ repo: String) async throws -> [String]? {
+        guard !scope.isAll else { return nil }
+        let heads = try await git(repo, ["for-each-ref", "--format=%(refname)", "refs/heads"]).split(separator: "\n").map(String.init)
+        var refs = scope.branches.map { names in heads.filter { names.contains(String($0.dropFirst("refs/heads/".count))) } } ?? heads
+        if scope.tags { refs += try await git(repo, ["for-each-ref", "--format=%(refname)", "refs/tags"]).split(separator: "\n").map(String.init) }
+        guard !refs.isEmpty else { throw Failure("None of the chosen branches exist in this repository.") }
+        return refs
     }
 
     public func stripBigFiles(_ repo: String) async throws {
         try await runFilterRepo(repo, ["--strip-blobs-bigger-than", "95M"], shown: "git filter-repo --strip-blobs-bigger-than 95M")
     }
 
-    public func push(_ repo: String) async throws -> PushResult {
+    /// Force-pushes every branch and tag in scope; `force: false` pushes only the current branch, as a normal push.
+    public func push(_ repo: String, force: Bool = true) async throws -> PushResult {
         guard await !origin(repo).isEmpty else { return .failed("No origin remote.") }
         // Large rewritten repos otherwise time out mid-push.
         let cfg = ["-c", "http.postBuffer=524288000", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=60"]
         for attempt in 1...3 {
             log("Push attempt \(attempt) of 3: \((repo as NSString).lastPathComponent)\n")
             var out = "", ok = true
-            for refs in [["origin", "refs/heads/*"], ["--tags", "origin"]] where ok {
-                let r = try await Tool.run("git", cfg + ["push", "--progress", "--force"] + refs, in: repo, log: log)
+            let sets: [[String]] = if !force {
+                [["origin", "HEAD"]]
+            } else if let refs = try await scopedRefs(repo) {
+                [["origin"] + refs]
+            } else {
+                [["origin", "refs/heads/*"], ["--tags", "origin"]]
+            }
+            for refs in sets where ok {
+                let r = try await Tool.run("git", cfg + ["push", "--progress"] + (force ? ["--force"] : []) + refs, in: repo, log: log)
                 out += r.out
                 ok = r.code == 0
             }

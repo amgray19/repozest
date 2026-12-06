@@ -1,0 +1,161 @@
+import Foundation
+import Testing
+@testable import RepoCleanerCore
+
+private func shas(_ f: Fixture) async throws -> String {
+    try await Fixture.git(["for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", "refs/tags"], in: f.repo)
+}
+
+@Test func footersAreCountedAndRemovedIdentically() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try await f.commit("Sole Owner", "owner@example.com",
+                       "feature\n\nBody stays.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-Authored-By: Claude <noreply@anthropic.com>")
+    try await f.commit("Sole Owner", "owner@example.com", "docs: Generated with Claude, then edited by hand")
+    let e = f.engine()
+    #expect(try await e.inspect(f.repo).analysis.footers == 1, "a sentence that mentions a tool is not a footer")
+    try await e.rewrite(f.repo)
+    #expect(try await e.inspect(f.repo).isClean)
+    let log = try await Fixture.git(["log", "--format=%B%x00"], in: f.repo)
+    #expect(!log.contains("Generated with [Claude Code]"))
+    #expect(log.contains("feature\n\nBody stays.\n"))
+    #expect(log.contains("docs: Generated with Claude, then edited by hand"))
+}
+
+@Test func previewListsEveryChangeAndAIShareCountsTools() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let commits = try await f.engine().commits(f.repo)
+    let plan = f.rules.plan(commits)
+    #expect(plan.count == 4)
+    #expect(plan.filter { $0.newAuthor == f.me.line }.count == 2)
+    #expect(plan.flatMap(\.removedTrailers).count == 2)
+    #expect(plan.allSatisfy { !$0.sha.isEmpty })
+    let share = f.rules.aiShare(commits)
+    #expect(share.commits == 4 && share.aiCommits == 3 && share.percent == 75)
+    #expect(share.byTool == ["Claude Code": 2, "Cursor": 1])
+    #expect(share.months.map(\.commits).reduce(0, +) == 4)
+}
+
+@Test func undoRestoresEveryRefAfterAClean() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    let before = try await shas(f)
+    let point = try await e.saveUndo(f.repo)
+    try await e.rewrite(f.repo)
+    #expect(try await shas(f) != before)
+    #expect(await e.undoPoint(f.repo)?.path == point)
+    try await e.undo(f.repo)
+    #expect(try await shas(f) == before)
+    #expect(try await e.inspect(f.repo).analysis.trailers == 2)
+    #expect(await e.undoPoint(f.repo) == nil, "an undo point is used once")
+}
+
+@Test func backupsAreCheckedPrunedAndRestored() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    var e = f.engine()
+    let first = try await e.backup(f.repo)
+    try await Task.sleep(for: .seconds(1.1))   // backup names are stamped to the second
+    e.keepBackups = 1
+    let second = try await e.backup(f.repo)
+    #expect(e.backups(f.repo).map(\.path) == [second], "older backup pruned after the new one checked out")
+    #expect(!FileManager.default.fileExists(atPath: first))
+    // A backup of a different history fails the check.
+    let other = try await Fixture.make(); defer { other.cleanup() }
+    try await other.commit("Sole Owner", "owner@example.com", "extra")
+    await #expect(throws: Failure.self) { try await e.verifyBackup(second, of: other.repo) }
+
+    let head = try await Fixture.git(["rev-parse", "HEAD"], in: f.repo)
+    try await e.rewrite(f.repo)
+    let trashed = try await e.restore(f.repo, from: e.backups(f.repo)[0])
+    defer { if let trashed { try? FileManager.default.removeItem(at: trashed) } }
+    #expect(try await Fixture.git(["rev-parse", "HEAD"], in: f.repo) == head)
+    #expect(trashed.map { FileManager.default.fileExists(atPath: $0.path) } == true, "the replaced folder is in the Trash")
+    let usage = await Engine.backupUsage(in: "\(f.tmp)/backups")
+    #expect(usage.count == 1 && usage[0].count == 1 && usage[0].bytes > 0)
+}
+
+@Test func largeFilesAreFoundBeforePushing() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try Data(count: 5000).write(to: URL(fileURLWithPath: "\(f.repo)/big.bin"))
+    try await Fixture.git(["add", "big.bin"], in: f.repo)
+    try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-qm", "big"], in: f.repo)
+    let found = try await f.engine().largeFiles(f.repo, over: 4000)
+    #expect(found == [LargeFile(path: "big.bin", bytes: 5000)])
+    #expect(try await f.engine().largeFiles(f.repo).isEmpty)
+}
+
+@Test func scopeLeavesTagsAndOtherBranchesAlone() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try await Fixture.git(["branch", "keep"], in: f.repo)
+    let tagBefore = try await Fixture.git(["rev-parse", "v1"], in: f.repo)
+    var e = f.engine()
+    e.scope = Scope(branches: ["main"], tags: false)
+    try await e.rewrite(f.repo)
+    #expect(try await e.inspect(f.repo).isClean, "clean within the scope")
+    #expect(try await Fixture.git(["rev-parse", "v1"], in: f.repo) == tagBefore)
+    #expect(try await Fixture.git(["rev-parse", "keep"], in: f.repo) == tagBefore)
+    #expect(try await e.push(f.repo) == .ok)
+    #expect(try await Fixture.git(["rev-parse", "main"], in: f.bare) == Fixture.git(["rev-parse", "main"], in: f.repo))
+    #expect(try await Fixture.git(["rev-parse", "v1"], in: f.bare) == tagBefore, "the remote tag was not pushed over")
+}
+
+@Test func secretsAreFoundAndRemovedButTheLocalFileStays() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try "API_KEY=abc\n".write(toFile: "\(f.repo)/.env", atomically: true, encoding: .utf8)
+    try "let key = \"AKIAABCDEFGHIJKLMNOP\"\n".write(toFile: "\(f.repo)/config.swift", atomically: true, encoding: .utf8)
+    try "X=1\n".write(toFile: "\(f.repo)/.env.example", atomically: true, encoding: .utf8)
+    try await Fixture.git(["add", "-A"], in: f.repo)
+    try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-qm", "oops"], in: f.repo)
+    let e = f.engine()
+    let found = try await e.scanSecrets(f.repo)
+    #expect(Set(found.map(\.label)) == ["Environment file", "AWS access key"])
+    #expect(!found.contains { $0.preview.contains("AKIAABCDEFGHIJKLMNOP") }, "previews are masked")
+    try await e.removeSecrets(f.repo, found)
+    #expect(try await e.scanSecrets(f.repo).isEmpty)
+    #expect(try String(contentsOfFile: "\(f.repo)/.env", encoding: .utf8) == "API_KEY=abc\n", "the working .env is put back")
+    #expect(try await Fixture.git(["status", "--porcelain"], in: f.repo).isEmpty, "and ignored locally")
+    #expect(try await Fixture.git(["show", "HEAD:config.swift"], in: f.repo).contains("***REMOVED***"))
+}
+
+@Test func cleanedCommitsAreSignedAgain() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let key = "\(f.tmp)/signing"
+    _ = try await Tool.run("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", key])
+    for (k, v) in [("gpg.format", "ssh"), ("user.signingkey", key)] { try await Fixture.git(["config", k, v], in: f.repo) }
+    let e = f.engine()
+    try await e.rewrite(f.repo)
+    try await e.resign(f.repo)
+    let signed = try await Fixture.git(["log", "--format=%ce %G?"], in: f.repo)
+    #expect(try await Fixture.git(["cat-file", "commit", "HEAD"], in: f.repo).contains("gpgsig"))
+    #expect(try await Fixture.git(["for-each-ref", "refs/original"], in: f.repo).isEmpty)
+    #expect(try await e.inspect(f.repo).isClean)
+    #expect(!signed.isEmpty)
+}
+
+@Test func mailmapCreditsWithoutRewriting() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    let before = try await Fixture.git(["rev-parse", "HEAD~0"], in: f.repo)
+    #expect(try await e.writeMailmap(f.repo) == 2)
+    #expect(try await Fixture.git(["rev-parse", "HEAD~1"], in: f.repo) == before, "history is untouched, one commit added")
+    let mapped = try await Fixture.git(["check-mailmap", "Claude <noreply@anthropic.com>", "Old Me <me-old@example.com>", "Other Person <other@example.com>"], in: f.repo)
+    #expect(mapped == "Sole Owner <owner@example.com>\nSole Owner <owner@example.com>\nOther Person <other@example.com>\n")
+    #expect(try await e.writeMailmap(f.repo) == 0)
+    #expect(try await e.push(f.repo, force: false) == .ok)
+}
+
+@Test func commitHookCleansNewCommits() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    try await e.installHook(f.repo)
+    #expect(await e.hookState(f.repo) == .installed)
+    try "x".write(toFile: "\(f.repo)/new.txt", atomically: true, encoding: .utf8)
+    try await Fixture.git(["add", "new.txt"], in: f.repo)
+    try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-q", "-m",
+                           "new\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-Authored-By: Claude <noreply@anthropic.com>\nCo-authored-by: Pat Human <pat@example.com>"],
+                          in: f.repo)
+    #expect(try await Fixture.git(["log", "-1", "--format=%B"], in: f.repo) == "new\n\nCo-authored-by: Pat Human <pat@example.com>\n\n")
+    try await e.removeHook(f.repo)
+    #expect(await e.hookState(f.repo) == .none)
+    try await Fixture.git(["config", "core.hooksPath", ".husky"], in: f.repo)
+    if case .blocked = await e.hookState(f.repo) {} else { Issue.record("another tool's hooks are left alone") }
+}
