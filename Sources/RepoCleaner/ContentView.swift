@@ -57,6 +57,8 @@ struct ContentView: View {
         }
         .sheet(isPresented: $model.showScan) { ScanSheet() }
         .sheet(isPresented: $model.showSetup) { SetupView() }
+        .sheet(item: $model.pendingRun) { RunConfirmSheet(run: $0) }
+        .sheet(isPresented: $model.showResults) { RunResultsSheet() }
         .dropDestination(for: URL.self) { urls, _ in
             guard !model.running else { return false }
             model.add(urls)

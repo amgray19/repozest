@@ -247,7 +247,7 @@ public struct Engine: Sendable {
             try FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true)
             // Uncompressed: Git objects are already compressed, and one sequential file is what makes it fast.
             try await must("tar", ["-cf", partial] + skip.flatMap { ["--exclude", $0] }
-                           + ["-C", (repo as NSString).deletingLastPathComponent, (repo as NSString).lastPathComponent])
+                           + ["-C", (repo as NSString).deletingLastPathComponent, "./" + (repo as NSString).lastPathComponent])   // "./": a folder named -x or @x is never an option
         case .files:
             try FileManager.default.createDirectory(atPath: partial, withIntermediateDirectories: true)
             try await must("rsync", ["-a"] + skip.map { "--exclude=\($0)" } + [repo + "/", partial + "/"])

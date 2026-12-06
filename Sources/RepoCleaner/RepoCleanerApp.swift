@@ -55,7 +55,9 @@ struct AppCommands: Commands {
                 Button("Run") { model.run() }.keyboardShortcut("r").disabled(model.runnable == 0)
             }
             Button("Retry Failed Pushes") { model.retryFailed() }.disabled(model.running || model.failed.isEmpty)
-            Button("Check All Again") { model.refresh() }
+            Button("Last Run Results…") { model.showResults = true }
+                .keyboardShortcut("l", modifiers: [.command, .shift]).disabled(model.lastRun.isEmpty || model.running)
+            Button("Check All Again") { model.refreshAll() }
                 .keyboardShortcut("r", modifiers: [.command, .shift]).disabled(model.running || model.repos.isEmpty)
             Divider()
             Button("Show in Finder") { if let id = model.selection { model.reveal(id) } }

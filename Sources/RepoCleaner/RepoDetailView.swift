@@ -13,9 +13,9 @@ struct RepoDetailView: View {
                 header
                 StatusCard(repo: repo, style: style)
                 stats
-                if let v = repo.verification { VerificationCard(v: v, identity: model.identity) }
+                if let v = repo.verification { VerificationCard(v: v, identity: model.profile(forPath: repo.id).identity) }
                 RunOptionsCard(repo: repo)
-                if !repo.info.analysis.authors.isEmpty { AuthorsCard(authors: repo.info.analysis.authors, busy: model.running) { model.claim($0) } }
+                if !repo.info.analysis.authors.isEmpty { AuthorsCard(authors: repo.info.analysis.authors, busy: model.running) { model.claim($0, in: repo.id) } }
             }
             .padding(28)
             .frame(maxWidth: 920, alignment: .leading)
@@ -37,6 +37,7 @@ struct RepoDetailView: View {
                 }
                 Text(repo.id).font(.caption.monospaced()).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                ProfilePicker(repo: repo)
             }
             Spacer()
             Button { model.reveal(repo.id) } label: { Label("Show in Finder", systemImage: "folder") }
@@ -135,6 +136,13 @@ struct StatusCard: View {
             Button("Use Remote Version…") { model.takeRemote(repo.id) }.prominent().disabled(model.running)
         case .remoteAhead(.diverged, _):
             Button("Open in Terminal") { model.openInTerminal(repo.id) }
+        case .ready where repo.olderThan != nil:
+            VStack(alignment: .trailing, spacing: 8) {
+                Button("Show Live Copy") { model.selection = repo.olderThan }.prominent()
+                Button("Remove from List") { model.remove(repo.id) }.disabled(model.running)
+            }
+        case .ready where repo.notYours:
+            if webURL(repo.info.origin) != nil { Button("Open Remote") { model.openRemote(repo.id) } }
         case .failed:
             Button("Push Again") { model.pushNow(repo.id) }.prominent().disabled(model.running)
         default:
@@ -175,7 +183,7 @@ struct RunOptionsCard: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Next Run").font(.headline)
             Toggle("Include in the next run", isOn: Binding(get: { model.included(repo) }, set: { model.setIncluded(repo.id, $0) }))
-                .disabled(model.running)
+                .disabled(model.running || repo.notYours)
             if let note { Text(note).font(.callout).foregroundStyle(.secondary) }
             if repo.info.dirty && !model.pushOnly {
                 Picker("Uncommitted changes", selection: Binding(get: { repo.dirtyAction }, set: { v in model.update(repo.id) { $0.dirtyAction = v } })) {
@@ -187,9 +195,9 @@ struct RunOptionsCard: View {
             HStack(spacing: 10) {
                 Button { model.cleanNow(repo.id) } label: { Label("Clean Now", systemImage: "sparkles") }
                     .prominent()
-                    .disabled(model.running || repo.status == .inspecting || model.cleanJob(for: repo) == nil || (repo.info.isClean && !repo.info.dirty))
+                    .disabled(model.running || repo.notYours || repo.status == .inspecting || model.cleanJob(for: repo) == nil || (repo.info.isClean && !repo.info.dirty))
                 Button { model.pushNow(repo.id) } label: { Label("Push Only", systemImage: "arrow.up.circle") }
-                    .disabled(model.running || repo.info.origin.isEmpty)
+                    .disabled(model.running || repo.notYours || repo.info.origin.isEmpty)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -243,3 +251,29 @@ struct AuthorsCard: View {
     }
 }
 
+
+/// Which profile a repo's commits are credited to: automatic by folder, or a fixed choice.
+struct ProfilePicker: View {
+    @Environment(AppModel.self) private var model
+    let repo: Repo
+
+    var body: some View {
+        let current = model.profile(forPath: repo.id)
+        Menu {
+            Picker("Profile", selection: Binding(get: { repo.profileOverride }, set: { model.setProfile($0, for: repo.id) })) {
+                Text("Automatic (by folder)").tag(nil as Profile.ID?)
+                Divider()
+                ForEach(model.profiles) { p in
+                    Text("\(p.label): \(p.identity.isSet ? p.identity.email : "no identity")").tag(Optional(p.id))
+                }
+            }
+            .pickerStyle(.inline).labelsHidden()
+        } label: {
+            Label("\(current.label) · \(current.identity.isSet ? current.identity.line : "no identity")", systemImage: "person.crop.circle")
+        }
+        .menuStyle(.button).buttonStyle(.borderless).fixedSize()
+        .font(.callout)
+        .disabled(model.running)
+        .help("Commits from this profile's addresses and your AI tools become this identity")
+    }
+}

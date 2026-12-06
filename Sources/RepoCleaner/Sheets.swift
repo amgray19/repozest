@@ -12,7 +12,7 @@ struct ScanSheet: View {
                     .font(.title2.weight(.bold))
                 Text(model.candidates.isEmpty
                      ? "Every repository in that folder is already clean, already in your list, or has none of your commits."
-                     : "Choose which to add. Repositories shared with other people start unticked, and ones with none of your commits were left out.")
+                     : "Choose which to add. Shared repositories and older copies start unticked, and ones with none of your commits were left out.")
                     .foregroundStyle(.secondary)
             }
             if model.candidates.isEmpty {
@@ -28,6 +28,10 @@ struct ScanSheet: View {
                                         .help("Their commits keep their credit, but every commit hash after your first change is rewritten. Anyone with a clone has to clone again.")
                                 }
                                 if c.info.latestBackup != nil { Pill(text: "Backed up before", color: .orange) }
+                                if let live = c.olderThan {
+                                    Pill(text: "Older copy", color: .orange)
+                                        .help("\((live as NSString).abbreviatingWithTildeInPath) has the same remote and is up to date. Clean that one instead.")
+                                }
                             }
                             Text(c.id).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                             Text("\(plural(c.info.analysis.trailers, "AI trailer", "AI trailers")), \(plural(c.info.analysis.toClaim, "commit", "commits")) to claim")
@@ -104,6 +108,111 @@ struct SetupView: View {
         case .tools: Button("Install Tools") { model.installCommandLineTools() }
         case .identity: Button("Open Settings") { openSettings() }
         case .backups: Button("Choose Folder…") { model.chooseBackupFolder() }
+        }
+    }
+}
+
+/// One confirmation for the whole run, so it can then finish without anyone watching.
+struct RunConfirmSheet: View {
+    @Environment(AppModel.self) private var model
+    let run: PendingRun
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(run.jobs.count == 1 ? "Run \((run.jobs[0].repo as NSString).lastPathComponent)?" : "Run \(run.jobs.count) Repositories?")
+                    .font(.title2.weight(.bold))
+                Text(run.pushes
+                     ? "Each one is backed up before it changes. Force-pushing replaces every branch and tag on its remote, and nothing asks again until the run ends."
+                     : "Nothing asks again until the run ends.")
+                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            List(run.jobs, id: \.repo) { item in
+                let profile = model.profile(forPath: item.repo)
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text((item.repo as NSString).lastPathComponent).font(.headline)
+                        Text("Credited to \(profile.identity.line)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer()
+                    Text(describe(item.job)).font(.callout).foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 2)
+            }
+            .listStyle(.bordered(alternatesRowBackgrounds: true))
+            HStack {
+                Spacer()
+                Button("Cancel") { model.pendingRun = nil }.keyboardShortcut(.cancelAction)
+                if run.cleans && run.pushes {
+                    Button("Clean Without Pushing") { model.start(run, push: false) }
+                }
+                Button(run.cleans ? (run.pushes ? "Clean and Force-Push" : "Start") : (run.pushes ? "Force-Push" : "Start")) {
+                    model.start(run, push: true)
+                }
+                .keyboardShortcut(.defaultAction).prominent()
+            }
+        }
+        .padding(24)
+        .frame(width: 620, height: min(520, 230 + CGFloat(run.jobs.count) * 44))
+    }
+
+    private func describe(_ job: Job) -> String {
+        switch job {
+        case .clean(let commit): commit ? "Commit changes, then clean" : "Clean"
+        case .asIs: "Push as is"
+        case .push: "Push only"
+        case .takeRemote: "Update from remote"
+        }
+    }
+}
+
+/// What happened in the last run, with anything that needs attention first.
+struct RunResultsSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let needs = model.lastRun.filter { r in model.repo(r.id)?.needsYou ?? false }
+        let done = model.lastRun.filter { if case .done = $0.status { true } else { false } }
+        let other = model.lastRun.filter { r in !needs.contains { $0.id == r.id } && !done.contains { $0.id == r.id } }
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(needs.isEmpty ? "Run Finished" : "Run Finished: \(plural(needs.count, "Repository Needs", "Repositories Need")) You")
+                    .font(.title2.weight(.bold))
+                Text("\(done.count) done, \(other.count) stopped short of pushing, \(needs.count) need attention.").foregroundStyle(.secondary)
+            }
+            List {
+                if !needs.isEmpty { section("Needs You", needs) }
+                if !done.isEmpty { section("Done", done) }
+                if !other.isEmpty { section("Not Pushed", other) }
+            }
+            .listStyle(.bordered(alternatesRowBackgrounds: true))
+            HStack {
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).prominent()
+            }
+        }
+        .padding(24)
+        .frame(width: 620, height: 480)
+    }
+
+    private func section(_ title: String, _ results: [RunResult]) -> some View {
+        Section(title) {
+            ForEach(results) { r in
+                let style = (model.repo(r.id) ?? Repo(id: r.id, status: r.status)).style(included: true)
+                HStack(spacing: 10) {
+                    Image(systemName: style.symbol).foregroundStyle(style.color).frame(width: 20).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(r.name).font(.headline)
+                        Text(style.title).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                    Spacer()
+                    if model.repo(r.id) != nil {
+                        Button("Show") { model.selection = r.id; dismiss() }
+                    }
+                }
+                .padding(.vertical, 2)
+            }
         }
     }
 }

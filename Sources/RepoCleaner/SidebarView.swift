@@ -9,6 +9,7 @@ struct SidebarView: View {
         // The list stops at the footer instead of scrolling underneath it, so neither is ever see-through.
         VStack(spacing: 0) {
             if !model.failed.isEmpty && !model.running { FailureBanner().padding(.top, 6) }
+            if !model.repos.isEmpty { ListControls() }
             repoList
             Divider()
             IdentityFooter().background(Color.footer)
@@ -17,18 +18,18 @@ struct SidebarView: View {
 
     private var repoList: some View {
         @Bindable var model = model
+        let visible = model.visibleRepos
         return List(selection: $model.selection) {
-            if !model.repos.isEmpty {
-                Section("Repositories") {
-                    ForEach(model.repos) { repo in
-                        RepoRow(repo: repo).tag(repo.id as Repo.ID?)
-                    }
-                }
+            ForEach(visible) { repo in
+                RepoRow(repo: repo).tag(repo.id as Repo.ID?)
             }
         }
+        .searchable(text: $model.search, placement: .sidebar, prompt: "Search Repositories")
         .overlay {
             if model.repos.isEmpty {
                 ContentUnavailableView("No Repositories", systemImage: "tray", description: Text("Drop repository folders here."))
+            } else if visible.isEmpty {
+                ContentUnavailableView.search(text: model.search)
             }
         }
     }
@@ -55,13 +56,13 @@ struct RepoRow: View {
             Spacer(minLength: 4)
             Toggle("Include \(repo.name) in the next run",
                    isOn: Binding(get: { model.included(repo) }, set: { model.setIncluded(repo.id, $0) }))
-                .toggleStyle(.checkbox).labelsHidden().disabled(model.running)
+                .toggleStyle(.checkbox).labelsHidden().disabled(model.running || repo.notYours)
                 .help("Include in the next run")
         }
         .padding(.vertical, 4)
         .contextMenu {
-            Button("Clean Now") { model.cleanNow(repo.id) }.disabled(model.running || model.cleanJob(for: repo) == nil)
-            Button("Push Only") { model.pushNow(repo.id) }.disabled(model.running || repo.info.origin.isEmpty)
+            Button("Clean Now") { model.cleanNow(repo.id) }.disabled(model.running || repo.notYours || model.cleanJob(for: repo) == nil)
+            Button("Push Only") { model.pushNow(repo.id) }.disabled(model.running || repo.notYours || repo.info.origin.isEmpty)
             Divider()
             Button("Show in Finder") { model.reveal(repo.id) }
             Button("Open Remote in Browser") { model.openRemote(repo.id) }.disabled(webURL(repo.info.origin) == nil)
@@ -93,13 +94,51 @@ struct FailureBanner: View {
     }
 }
 
+/// Filter and sort for the repository list.
+struct ListControls: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        HStack {
+            Picker(selection: $model.filter) {
+                row(.all, "All")
+                row(.needsCleaning, "Needs Cleaning")
+                row(.problems, "Needs You")
+                row(.done, "Done")
+                row(.notYours, "Not Yours")
+                row(.older, "Older Copies")
+                if model.profiles.count > 1 {
+                    Divider()
+                    ForEach(model.profiles) { p in row(.profile(p.id), p.label) }
+                }
+            } label: { EmptyView() }
+            .labelsHidden().fixedSize()
+            Spacer()
+            Picker(selection: $model.sort) {
+                ForEach(RepoSort.allCases) { Text($0.title).tag($0) }
+            } label: { Image(systemName: "arrow.up.arrow.down") }
+            .pickerStyle(.menu).fixedSize()
+            .help("Sort")
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 12).padding(.vertical, 6)
+    }
+
+    private func row(_ f: RepoFilter, _ title: String) -> some View {
+        Text("\(title) (\(model.count(f)))").tag(f)
+    }
+}
+
+/// Who the selected repository's commits are credited to, and where backups go.
 struct IdentityFooter: View {
     @Environment(AppModel.self) private var model
-    @State private var editing = false
+    @Environment(\.openSettings) private var openSettings
     @State private var volumes = 0   // bumps when a drive mounts or unmounts, so backup status re-checks
 
     var body: some View {
-        let id = model.identity
+        let profile = model.selection.map { model.profile(forPath: $0) } ?? model.defaultProfile
+        let id = profile.identity
         let problem = model.engine.backupProblem
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
@@ -113,15 +152,14 @@ struct IdentityFooter: View {
                     Text(id.isSet ? id.name : "No Git identity").font(.callout.weight(.semibold)).lineLimit(1)
                     Text(id.isSet ? id.email : "Cleaned commits need a name and email")
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    if model.profiles.count > 1 {
+                        Text(profile.label).font(.caption2.weight(.semibold)).foregroundStyle(Color.brandText)
+                    }
                 }
                 Spacer(minLength: 0)
-                Button { editing = true } label: { Image(systemName: "pencil.circle").font(.title2) }
+                Button { openSettings() } label: { Image(systemName: "pencil.circle").font(.title2) }
                     .buttonStyle(.borderless)
-                    .help("Edit Identity").accessibilityLabel("Edit Identity")
-                    .disabled(model.running)
-                    .popover(isPresented: $editing, arrowEdge: .trailing) {
-                        IdentityEditor(draft: id) { editing = false }.environment(model)
-                    }
+                    .help("Edit Profiles").accessibilityLabel("Edit Profiles")
             }
             HStack(spacing: 6) {
                 Circle().fill(problem == nil ? Color.green : Color.orange).frame(width: 7, height: 7).accessibilityHidden(true)
@@ -140,43 +178,5 @@ struct IdentityFooter: View {
         let letters = name.split(separator: " ").compactMap(\.first).map(String.init)
         guard let first = letters.first else { return "?" }
         return (first + (letters.count > 1 ? letters.last! : "")).uppercased()
-    }
-}
-
-struct IdentityEditor: View {
-    @Environment(AppModel.self) private var model
-    @State private var draft: Identity
-    @State private var error: String?
-    private let done: () -> Void
-
-    init(draft: Identity, done: @escaping () -> Void) {
-        _draft = State(initialValue: draft)
-        self.done = done
-    }
-
-    var body: some View {
-        Form {
-            Section {
-                TextField("Name", text: $draft.name)
-                TextField("Email", text: $draft.email)
-            } header: {
-                Text("Git Identity")
-            } footer: {
-                Text(error ?? "Saved to your global Git config. Cleaned commits carry this name and email.")
-                    .foregroundStyle(error == nil ? Color.secondary : Color.red)
-            }
-            HStack {
-                Spacer()
-                Button("Cancel", action: done).keyboardShortcut(.cancelAction)
-                Button("Save") {
-                    Task {
-                        do { try await model.saveIdentity(draft); done() } catch { self.error = model.message(error) }
-                    }
-                }
-                .keyboardShortcut(.defaultAction).disabled(!draft.isSet)
-            }
-        }
-        .formStyle(.grouped)
-        .frame(width: 380)
     }
 }

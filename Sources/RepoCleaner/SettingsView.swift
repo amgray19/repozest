@@ -4,49 +4,135 @@ import SwiftUI
 struct SettingsView: View {
     var body: some View {
         TabView {
-            Tab("General", systemImage: "person.crop.circle") { GeneralSettings() }
+            Tab("Profiles", systemImage: "person.crop.circle") { ProfilesSettings() }
             Tab("Backups", systemImage: "externaldrive") { BackupSettings() }
             Tab("Cleaning", systemImage: "sparkles") { CleaningSettings() }
         }
-        .frame(width: 580)
+        .frame(width: 720)
     }
 }
 
-struct GeneralSettings: View {
+struct ProfilesSettings: View {
     @Environment(AppModel.self) private var model
-    @State private var draft = Identity()
-    @State private var error: String?
+    @State private var selected: Profile.ID?
 
     var body: some View {
-        @Bindable var model = model
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                List(model.profiles, selection: $selected) { p in
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 4) {
+                            Text(p.label).font(.headline)
+                            if p.id == model.defaultProfile.id { Text("Default").font(.caption).foregroundStyle(.secondary) }
+                        }
+                        Text(p.identity.isSet ? p.identity.email : "No identity").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    .tag(p.id)
+                    .padding(.vertical, 2)
+                }
+                Divider()
+                HStack(spacing: 0) {
+                    Button { selected = model.addProfile() } label: { Image(systemName: "plus").frame(width: 24, height: 20) }
+                        .accessibilityLabel("Add Profile")
+                    Button { if let s = selected { model.deleteProfile(s); selected = model.profiles.first?.id } } label: {
+                        Image(systemName: "minus").frame(width: 24, height: 20)
+                    }
+                    .accessibilityLabel("Delete Profile")
+                    .disabled(model.profiles.count < 2 || selected == nil)
+                    Spacer()
+                }
+                .buttonStyle(.borderless).padding(6)
+            }
+            .frame(width: 210)
+            Divider()
+            if let p = model.profiles.first(where: { $0.id == selected }) {
+                ProfileEditor(original: p).id(p.id)
+            } else {
+                ContentUnavailableView("Select a Profile", systemImage: "person.crop.circle")
+            }
+        }
+        .frame(height: 520)
+        .onAppear { selected = selected ?? model.defaultProfile.id }
+    }
+}
+
+struct ProfileEditor: View {
+    @Environment(AppModel.self) private var model
+    let original: Profile
+    @State private var draft: Profile
+    @State private var error: String?
+
+    init(original: Profile) {
+        self.original = original
+        _draft = State(initialValue: original)
+    }
+
+    var body: some View {
+        let isDefault = original.id == model.defaultProfile.id
         Form {
             Section {
-                TextField("Name", text: $draft.name)
-                TextField("Email", text: $draft.email)
-                HStack {
-                    if let error { Text(error).foregroundStyle(.red) }
-                    Spacer()
-                    Button("Save to Git") {
-                        Task { do { try await model.saveIdentity(draft); error = nil } catch { self.error = model.message(error) } }
-                    }
-                    .disabled(!draft.isSet || draft == model.identity)
-                }
+                TextField("Label", text: $draft.label, prompt: Text("Personal, Work, Client…"))
+                TextField("Name", text: $draft.identity.name)
+                TextField("Email", text: $draft.identity.email)
             } header: {
-                Text("Your Git Identity")
+                Text("Identity")
             } footer: {
-                Text("Saved to your global Git config. Cleaned commits carry this name and email.")
+                Text(isDefault
+                     ? "The default profile, used outside every profile's folders. Saving also sets your global Git name and email."
+                     : "Cleaned commits in this profile's folders carry this name and email.")
             }
             Section {
-                StringListEditor(items: $model.aliases, placeholder: "old-address@example.com")
+                StringListEditor(items: $draft.aliases, placeholder: "old-address@example.com")
             } header: {
-                Text("Your Other Email Addresses")
+                Text("Other Email Addresses")
             } footer: {
-                Text("Commits from these addresses are credited to you too. Everyone else keeps their credit.")
+                Text("Commits from these addresses become this identity. Other profiles' addresses are left alone.")
+            }
+            Section {
+                ForEach(draft.folders, id: \.self) { folder in
+                    HStack {
+                        Text((folder as NSString).abbreviatingWithTildeInPath).lineLimit(1).truncationMode(.middle)
+                        Spacer()
+                        Button { draft.folders.removeAll { $0 == folder } } label: { Image(systemName: "minus.circle.fill").foregroundStyle(.secondary) }
+                            .buttonStyle(.borderless).accessibilityLabel("Remove \(folder)")
+                    }
+                }
+                Button("Add Folder…") { if let f = chooseFolder() , !draft.folders.contains(f) { draft.folders.append(f) } }
+            } header: {
+                Text("Folders")
+            } footer: {
+                Text("Repositories inside these folders use this profile. The closest folder wins, and you can pick a profile for any one repository.")
+            }
+            Section {
+                Toggle("Set this identity in each repository it cleans", isOn: $draft.setRepoEmail)
+                if !isDefault {
+                    Button("Make Default") { model.defaultProfileID = original.id }
+                }
+            } footer: {
+                Text("With the switch on, new commits in those repositories carry this identity even when your global Git setting is different.")
+            }
+            HStack {
+                if let error { Text(error).foregroundStyle(.red) }
+                Spacer()
+                Button("Revert") { draft = original }.disabled(draft == original)
+                Button("Save") {
+                    Task { do { try await model.saveProfile(draft); error = nil } catch { self.error = model.message(error) } }
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(draft == original || draft.label.trimmingCharacters(in: .whitespaces).isEmpty
+                          || (!draft.identity.email.isEmpty && !Rules.isAddress(draft.identity.email)))
             }
         }
         .formStyle(.grouped)
-        .onAppear { draft = model.identity }
-        .onChange(of: model.identity) { _, new in draft = new }
+    }
+
+    private func chooseFolder() -> String? {
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true
+        p.canChooseFiles = false
+        p.directoryURL = FileManager.default.homeDirectoryForCurrentUser
+        p.prompt = "Use Folder"
+        return p.runModal() == .OK ? p.url?.path : nil
     }
 }
 
@@ -54,6 +140,7 @@ struct BackupSettings: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        @Bindable var model = model
         let problem = model.engine.backupProblem
         Form {
             Section {
@@ -65,6 +152,10 @@ struct BackupSettings: View {
                     Label(problem ?? "Ready", systemImage: problem == nil ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .foregroundStyle(problem == nil ? Color.green : Color.orange)
                 }
+                Picker("Method", selection: $model.backupMode) {
+                    Text("One archive file (fastest)").tag(BackupMode.archive)
+                    Text("File by file (browsable in Finder)").tag(BackupMode.files)
+                }
                 HStack {
                     Spacer()
                     Button("Show in Finder") { NSWorkspace.shared.open(URL(fileURLWithPath: model.backupFolder)) }
@@ -72,7 +163,7 @@ struct BackupSettings: View {
                     Button("Choose Folder…") { model.chooseBackupFolder() }
                 }
             } footer: {
-                Text("Before rewriting a repository, RepoCleaner copies it to a dated folder here. node_modules and Python virtual environments are skipped.")
+                Text("Before rewriting a repository, RepoCleaner saves a dated copy here, skipping node_modules and Python virtual environments. An archive is a single .tar file, much faster over a network drive; open it in Finder to unpack it. File by file makes a folder you can browse, but copies slowly to a network drive when a repository has thousands of files.")
             }
         }
         .formStyle(.grouped)

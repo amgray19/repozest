@@ -67,7 +67,15 @@ extension Repo {
     }
 
     func style(included: Bool) -> StatusStyle {
-        switch status {
+        if status == .ready, notYours {
+            return StatusStyle(symbol: "hand.raised.fill", color: .secondary, title: "Not yours",
+                               detail: "The remote doesn't accept pushes from you, so this is someone else's project. RepoCleaner never rewrites or pushes it.")
+        }
+        if status == .ready, let live = olderThan {
+            return StatusStyle(symbol: "doc.on.doc", color: .orange, title: "Older copy",
+                               detail: "Another copy in your list, \((live as NSString).abbreviatingWithTildeInPath), is up to date with the same remote. Clean that one instead.")
+        }
+        return switch status {
         case .inspecting:
             StatusStyle(symbol: "magnifyingglass", color: .secondary, title: "Checking history", detail: "Reading commits and trailers.")
         case .ready where info.isClean:
