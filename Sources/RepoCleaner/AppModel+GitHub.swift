@@ -98,16 +98,23 @@ extension AppModel {
             let branches = try await Tool.run("git", ["for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"], in: id).out
                 .split(separator: "\n").map(String.init)
             var restore: [(String, [String: Any])] = []
-            for b in branches {
-                if let original = try await gh.allowForcePush(slug.owner, slug.name, branch: b) { restore.append((b, original)) }
+            var outcome: Result<PushResult, Error>
+            do {
+                for b in branches {
+                    if let original = try await gh.allowForcePush(slug.owner, slug.name, branch: b) { restore.append((b, original)) }
+                }
+                outcome = .success(try await engine.push(id))
+            } catch { outcome = .failure(error) }
+            // Every branch that was unlocked gets its protection back, whatever happened above.
+            var stillOpen: [String] = []
+            for (b, body) in restore {
+                do { try await gh.restoreProtection(slug.owner, slug.name, branch: b, body) } catch { stillOpen.append(b) }
             }
-            let result: PushResult
-            do { result = try await engine.push(id) } catch {
-                for (b, body) in restore { try? await gh.restoreProtection(slug.owner, slug.name, branch: b, body) }
-                throw error
+            if !stillOpen.isEmpty {
+                throw Failure("Branch protection couldn't be restored on \(stillOpen.joined(separator: ", ")). Turn it back on in the repository's branch settings on GitHub now.")
             }
-            for (b, body) in restore { try await gh.restoreProtection(slug.owner, slug.name, branch: b, body) }
             if !restore.isEmpty { self.append("Branch protection restored on \(restore.map(\.0).joined(separator: ", ")).\n") }
+            let result = try outcome.get()
             if result != .ok { throw Failure(result == .protected ? "A GitHub ruleset still blocked the push. Allow force pushes in the repository's Rules settings." : "The push failed. The console has the details.") }
         }
     }

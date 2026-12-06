@@ -63,7 +63,9 @@ struct StatusStyle {
 extension Repo {
     var summary: String {
         let a = info.analysis
-        return "\(plural(a.trailers, "AI co-author trailer", "AI co-author trailers")) to remove and \(plural(a.toClaim, "commit", "commits")) to credit to you."
+        let lines = a.footers > 0 ? "\(plural(a.trailers, "AI co-author line", "AI co-author lines")) and \(plural(a.footers, "AI footer", "AI footers"))"
+                                  : plural(a.trailers, "AI co-author trailer", "AI co-author trailers")
+        return "\(lines) to remove and \(plural(a.toClaim, "commit", "commits")) to credit to you."
     }
 
     func style(included: Bool) -> StatusStyle {

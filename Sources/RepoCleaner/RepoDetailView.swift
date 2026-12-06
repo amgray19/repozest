@@ -29,6 +29,8 @@ struct RepoDetailView: View {
             .frame(maxWidth: .infinity)
         }
         .animation(reduceMotion ? nil : .smooth, value: repo.status)
+        // `-scrollTo 0.5` starts the detail scrolled, for screenshot checks of the lower cards.
+        .defaultScrollAnchor(UnitPoint(x: 0, y: UserDefaults.standard.double(forKey: "scrollTo")))
     }
 
     private var header: some View {
@@ -58,7 +60,7 @@ struct RepoDetailView: View {
         let backup = repo.info.latestBackup.flatMap(backupDate)
         let cards = [
             StatCard(title: "AI Lines", symbol: "text.badge.minus", value: value(a.trailers + a.footers),
-                     caption: a.footers > 0 ? "\(a.trailers) co-author, \(a.footers) footer lines to remove" : "co-author lines to remove"),
+                     caption: a.footers > 0 ? "\(a.trailers) co-author, \(plural(a.footers, "footer line", "footer lines")) to remove" : "co-author lines to remove"),
             StatCard(title: "Commits to Claim", symbol: "person.crop.circle.badge.checkmark", value: value(a.toClaim),
                      caption: "of \(plural(a.commits, "commit", "commits")) become yours"),
             StatCard(title: "Contributors Kept", symbol: "person.2", value: value(a.kept),

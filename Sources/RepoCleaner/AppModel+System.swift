@@ -182,12 +182,18 @@ enum Updater {
             .map { String($0.dropFirst("TeamIdentifier=".count)) }.flatMap { $0 == "not set" ? nil : $0 }
     }
 
+    /// The update must satisfy this copy's designated requirement (same team and bundle ID, Apple-anchored) and have the same bundle ID.
     static func checkSignature(of new: URL, matches current: URL) async throws {
-        guard let mine = await team(current) else {
+        guard await team(current) != nil else {
             throw Failure("This copy of RepoCleaner isn't signed with a Developer ID, so it can't check who signed the update.")
         }
-        guard try await Tool.run("codesign", ["--verify", "--deep", "--strict", new.path], log: { _ in }).code == 0,
-              await team(new) == mine else { throw Failure("The update isn't signed by the same developer.") }
+        let req = (try? await Tool.run("codesign", ["-d", "-r-", current.path], log: { _ in }))?.out
+            .split(separator: "\n").first { $0.hasPrefix("designated => ") }.map { String($0.dropFirst("designated => ".count)) }
+        guard let req, !req.isEmpty else { throw Failure("Couldn't read this copy's code signing requirement.") }
+        guard Bundle(url: new)?.bundleIdentifier == Bundle(url: current)?.bundleIdentifier,
+              try await Tool.run("codesign", ["--verify", "--deep", "--strict", "-R=\(req)", new.path], log: { _ in }).code == 0 else {
+            throw Failure("The update isn't signed by the same developer.")
+        }
     }
 
     static func replace(_ current: URL, with new: URL) throws {

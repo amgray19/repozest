@@ -153,7 +153,7 @@ public struct GitHub: Sendable {
     /// Turns on "allow force pushes" for a protected branch and returns the original protection to put back,
     /// or nil when the branch has no classic protection (a ruleset may still block the push).
     public func allowForcePush(_ owner: String, _ name: String, branch: String) async throws -> [String: Any]? {
-        let path = "/repos/\(owner)/\(name)/branches/\(branch)/protection"
+        let path = Self.protectionPath(owner, name, branch)
         let (data, code) = try await send("GET", path)
         if code == 404 { return nil }
         guard code == 200, let current = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw Self.failure(code, data) }
@@ -164,7 +164,13 @@ public struct GitHub: Sendable {
     }
 
     public func restoreProtection(_ owner: String, _ name: String, branch: String, _ body: [String: Any]) async throws {
-        try await setProtection("/repos/\(owner)/\(name)/branches/\(branch)/protection", body)
+        try await setProtection(Self.protectionPath(owner, name, branch), body)
+    }
+
+    /// Branch names can hold characters a URL path can't, like # or spaces.
+    static func protectionPath(_ owner: String, _ name: String, _ branch: String) -> String {
+        let safe = branch.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~"))) ?? branch
+        return "/repos/\(owner)/\(name)/branches/\(safe)/protection"
     }
 
     func setProtection(_ path: String, _ body: [String: Any]) async throws {

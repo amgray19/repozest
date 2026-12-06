@@ -2,13 +2,16 @@ import RepoCleanerCore
 import SwiftUI
 
 struct SettingsView: View {
+    // `-settingsTab <n>` opens a tab, for screenshot checks.
+    @State private var tab = UserDefaults.standard.integer(forKey: "settingsTab")
+
     var body: some View {
-        TabView {
-            Tab("Profiles", systemImage: "person.crop.circle") { ProfilesSettings() }
-            Tab("Backups", systemImage: "externaldrive") { BackupSettings() }
-            Tab("Cleaning", systemImage: "sparkles") { CleaningSettings() }
-            Tab("GitHub", systemImage: "link") { GitHubSettings() }
-            Tab("General", systemImage: "gearshape") { GeneralSettings() }
+        TabView(selection: $tab) {
+            Tab("Profiles", systemImage: "person.crop.circle", value: 0) { ProfilesSettings() }
+            Tab("Backups", systemImage: "externaldrive", value: 1) { BackupSettings() }
+            Tab("Cleaning", systemImage: "sparkles", value: 2) { CleaningSettings() }
+            Tab("GitHub", systemImage: "link", value: 3) { GitHubSettings() }
+            Tab("General", systemImage: "gearshape", value: 4) { GeneralSettings() }
         }
         .frame(width: 720)
     }

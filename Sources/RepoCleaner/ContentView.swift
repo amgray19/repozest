@@ -91,6 +91,8 @@ extension ContentView {
         case "confirm": model.pendingRun = PendingRun(jobs: model.repos.map { (repo: $0.id, job: Job.clean(commit: false)) })
         case "results": model.debugResults()
         case "settings": openSettings()
+        case "changes": model.showPreview = model.selection
+        case "addresses": model.showAddresses = true
         default: break
         }
     }
