@@ -127,6 +127,24 @@ struct Fixture {
     #expect(try await Fixture.git(["rev-parse", "HEAD"], in: f.repo) == before, "local work untouched")
 }
 
+@Test func duplicateCheckRunsNoRepoProgramsOnUntrustedRepos() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let other = "\(f.tmp)/other"
+    try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
+    let e = f.engine()
+    try await e.rewrite(other)
+    #expect(try await e.push(other) == .ok)
+    try await Fixture.git(["fetch", "-q", "origin"], in: f.repo)
+    let trap = "\(f.tmp)/ran", script = "\(f.tmp)/evil.sh"
+    try "#!/bin/sh\ntouch \(trap)\n".write(toFile: script, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script)
+    try await Fixture.git(["config", "diff.external", script], in: f.repo)
+    try "* diff=evil\n".write(toFile: "\(f.repo)/.gitattributes", atomically: true, encoding: .utf8)
+    try await Fixture.git(["config", "diff.evil.textconv", script], in: f.repo)
+    #expect(await e.staleness(f.repo, fetch: false) == .alreadyRewritten)
+    #expect(!FileManager.default.fileExists(atPath: trap), "no repo-configured diff program ran")
+}
+
 @Test func backupNeedsAReachableFolder() {
     let none = Engine(backupBase: nil, filterRepo: "", rules: Rules(identity: Identity())) { _ in }
     #expect(none.backupProblem != nil)

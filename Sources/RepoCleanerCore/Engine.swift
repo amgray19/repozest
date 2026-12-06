@@ -169,11 +169,15 @@ public struct Engine: Sendable {
         return i
     }
 
+    /// For network calls the app makes on its own: no hooks, no repo-chosen programs on either end, no ext:: remotes.
+    static let automatic = ["-c", "core.hooksPath=/dev/null", "-c", "remote.origin.uploadpack=git-upload-pack",
+                            "-c", "remote.origin.receivepack=git-receive-pack", "-c", "protocol.ext.allow=never"]
+
     /// A dry-run push to a branch name nothing uses: the server checks write access, and nothing is sent or changed.
     public func writeAccess(_ repo: String) async -> WriteAccess {
         guard await !origin(repo).isEmpty else { return .unknown }
-        let cfg = ["-c", "http.lowSpeedLimit=1", "-c", "http.lowSpeedTime=20"]
-        guard let r = try? await Tool.run("git", cfg + ["push", "--dry-run", "--porcelain", "origin", "HEAD:refs/heads/repocleaner-write-check"],
+        let cfg = Self.automatic + ["-c", "http.lowSpeedLimit=1", "-c", "http.lowSpeedTime=20"]
+        guard let r = try? await Tool.run("git", cfg + ["push", "--dry-run", "--no-verify", "--porcelain", "origin", "HEAD:refs/heads/repocleaner-write-check"],
                                          in: repo, env: ["GIT_SSH_COMMAND": "ssh -o BatchMode=yes -o ConnectTimeout=15"], log: { _ in })
         else { return .unknown }
         return WriteAccess.classify(code: r.code, output: r.out)
@@ -193,7 +197,7 @@ public struct Engine: Sendable {
     /// local refs and runs no repository programs, so it is safe on repos the user has not chosen.
     public func staleness(_ repo: String, fetch: Bool) async -> RemoteGap? {
         guard await !origin(repo).isEmpty else { return nil }
-        if fetch, (try? await Tool.run("git", ["fetch", "--quiet", "--prune", "--no-tags", "origin"], in: repo))?.code != 0 { return nil }
+        if fetch, (try? await Tool.run("git", Self.automatic + ["fetch", "--quiet", "--prune", "--no-tags", "origin"], in: repo))?.code != 0 { return nil }
         return (try? await remoteGaps(repo))?.values.max()
     }
 
@@ -285,7 +289,8 @@ public struct Engine: Sendable {
             }
             if try await ancestor(remote, local) { continue }
             if try await ancestor(local, remote) { gaps[b] = .behind }
-            else if try await Tool.run("git", Tool.gitHardening + ["diff", "--quiet", local, remote], in: repo).code == 0 { gaps[b] = .alreadyRewritten }
+            // Tree IDs, not git diff: diff can run a repo-configured external diff or textconv program.
+            else if try await git(repo, ["rev-parse", "\(local)^{tree}"]) == git(repo, ["rev-parse", "\(remote)^{tree}"]) { gaps[b] = .alreadyRewritten }
             else { gaps[b] = .diverged }
         }
         return gaps
