@@ -335,8 +335,9 @@ enum Job { case push, asIs, clean(commit: Bool), takeRemote }
             switch job {
             case .takeRemote:
                 setStatus(id, "Checking the remote")
-                do { try await engine.checkRemoteNotAhead(id) } catch let gap as RemoteAhead where gap.gap == .alreadyRewritten {
-                    setStatus(id, "Backing up"); try await engine.backup(id)
+                // The check is expected to report the gap here; only a reset to a cleaned remote needs a backup first.
+                do { try await engine.checkRemoteNotAhead(id) } catch let gap as RemoteAhead {
+                    if gap.gap == .alreadyRewritten { setStatus(id, "Backing up"); try await engine.backup(id) }
                 }
                 setStatus(id, "Updating from the remote"); try await engine.takeRemote(id)
                 let info = try await engine.inspect(id)
