@@ -31,24 +31,31 @@ extension GitHub {
 
     // MARK: Rulesets
 
-    /// Repository rulesets that block force pushes and that you can't bypass, as (id, name, original enforcement).
-    /// Organization rulesets come back separately: only an organization owner can change them.
-    public func blockingRulesets(_ owner: String, _ name: String) async throws -> (repo: [(Int, String, String)], org: [String]) {
+    /// Repository rulesets that block force pushes and that you can't bypass: (id, name, the ruleset's rules as JSON).
+    /// Organization rulesets come back separately by name: only an organization owner can change them.
+    public func blockingRulesets(_ owner: String, _ name: String) async throws -> (repo: [(id: Int, name: String, rules: Data)], org: [String]) {
         struct Summary: Decodable { let id: Int; let name: String; let sourceType: String?; let enforcement: String }
-        struct Rule: Decodable { let type: String }
-        struct Detail: Decodable { let rules: [Rule]?; let currentUserCanBypass: String? }
         let list: [Summary] = try await get("/repos/\(owner)/\(name)/rulesets?includes_parents=true&per_page=100")
-        var repo: [(Int, String, String)] = [], org: [String] = []
+        var repo: [(id: Int, name: String, rules: Data)] = [], org: [String] = []
         for s in list where s.enforcement == "active" {
-            let d: Detail = try await get("/repos/\(owner)/\(name)/rulesets/\(s.id)")
-            guard d.rules?.contains(where: { $0.type == "non_fast_forward" }) == true, d.currentUserCanBypass != "always" else { continue }
-            if s.sourceType == "Repository" { repo.append((s.id, s.name, s.enforcement)) } else { org.append(s.name) }
+            let (data, code) = try await send("GET", "/repos/\(owner)/\(name)/rulesets/\(s.id)")
+            guard code == 200, let d = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw Self.failure(code, data) }
+            let rules = d["rules"] as? [[String: Any]] ?? []
+            guard rules.contains(where: { $0["type"] as? String == "non_fast_forward" }), d["current_user_can_bypass"] as? String != "always" else { continue }
+            if s.sourceType == "Repository" { repo.append((s.id, s.name, try JSONSerialization.data(withJSONObject: rules))) } else { org.append(s.name) }
         }
         return (repo, org)
     }
 
-    public func setRulesetEnforcement(_ owner: String, _ name: String, id: Int, _ enforcement: String) async throws {
-        let (data, code) = try await send("PUT", "/repos/\(owner)/\(name)/rulesets/\(id)", body: ["enforcement": enforcement])
+    /// The same rules without the one that blocks force pushes. Every other rule stays in force.
+    public static func withoutForcePushBlock(_ rules: Data) throws -> Data {
+        let list = try JSONSerialization.jsonObject(with: rules) as? [[String: Any]] ?? []
+        return try JSONSerialization.data(withJSONObject: list.filter { $0["type"] as? String != "non_fast_forward" })
+    }
+
+    public func setRulesetRules(_ owner: String, _ name: String, id: Int, _ rules: Data) async throws {
+        let list = try JSONSerialization.jsonObject(with: rules)
+        let (data, code) = try await send("PUT", "/repos/\(owner)/\(name)/rulesets/\(id)", body: ["rules": list])
         guard code == 200 else { throw Self.failure(code, data) }
     }
 

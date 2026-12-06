@@ -60,3 +60,10 @@ import Testing
     #expect(!r.isAI("Person <robot@example.com>"), "a longer address doesn't match")
     #expect(Rules.remoteAI(Data("nope".utf8)).isEmpty)
 }
+
+@Test func liftingARulesetKeepsEveryOtherRule() throws {
+    let rules = #"[{"type":"deletion"},{"type":"non_fast_forward"},{"type":"pull_request","parameters":{"required_approving_review_count":1}}]"#
+    let out = try JSONSerialization.jsonObject(with: GitHub.withoutForcePushBlock(Data(rules.utf8))) as! [[String: Any]]
+    #expect(out.compactMap { $0["type"] as? String } == ["deletion", "pull_request"])
+    #expect((out[1]["parameters"] as? [String: Any])?["required_approving_review_count"] as? Int == 1)
+}

@@ -150,17 +150,21 @@ public struct GitHub: Sendable {
 
     // MARK: Branch protection
 
-    /// Turns on "allow force pushes" for a protected branch and returns the original protection to put back,
-    /// or nil when the branch has no classic protection (a ruleset may still block the push).
-    public func allowForcePush(_ owner: String, _ name: String, branch: String) async throws -> [String: Any]? {
-        let path = Self.protectionPath(owner, name, branch)
-        let (data, code) = try await send("GET", path)
+    /// A protected branch's protection, reshaped for PUT, when it blocks force pushes; nil when there is no classic
+    /// protection (a ruleset may still block the push) or it already allows them.
+    public func forcePushBlock(_ owner: String, _ name: String, branch: String) async throws -> [String: Any]? {
+        let (data, code) = try await send("GET", Self.protectionPath(owner, name, branch))
         if code == 404 { return nil }
         guard code == 200, let current = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw Self.failure(code, data) }
         let original = Self.putBody(current, allowForce: nil)
-        if (original["allow_force_pushes"] as? Bool) == true { return nil }
-        try await setProtection(path, Self.putBody(current, allowForce: true))
-        return original
+        return (original["allow_force_pushes"] as? Bool) == true ? nil : original
+    }
+
+    /// The same protection with force pushes allowed.
+    public func allowForcePush(_ owner: String, _ name: String, branch: String, original: [String: Any]) async throws {
+        var body = original
+        body["allow_force_pushes"] = true
+        try await setProtection(Self.protectionPath(owner, name, branch), body)
     }
 
     public func restoreProtection(_ owner: String, _ name: String, branch: String, _ body: [String: Any]) async throws {

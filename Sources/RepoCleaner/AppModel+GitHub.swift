@@ -91,46 +91,85 @@ extension AppModel {
         }
     }
 
-    // MARK: Branch protection
+    // MARK: Branch protection and rulesets
 
-    /// Allows force pushes on each protected branch, pushes, and puts every protection back, even when the push fails.
+    /// Protection lifted for a push, saved to disk before anything changes, so it is put back even if RepoCleaner quits mid-push.
+    struct LiftedProtection: Codable {
+        var owner: String, name: String
+        var branches: [String: Data] = [:]   // branch: original protection body
+        var rulesets: [Int: Data] = [:]      // ruleset ID: original rules
+        var names: [Int: String] = [:]
+    }
+
+    static var liftedURL: URL { supportFolder.appendingPathComponent("lifted-protection.json") }
+
+    private func saveLifted(_ l: LiftedProtection?) {
+        if let l, let data = try? JSONEncoder().encode(l) { try? data.write(to: Self.liftedURL, options: .atomic) }
+        else { try? FileManager.default.removeItem(at: Self.liftedURL) }
+    }
+
+    /// Puts back everything recorded, and returns what couldn't be put back.
+    private func putBack(_ l: LiftedProtection, _ gh: GitHub) async -> [String] {
+        var left: [String] = []
+        for (b, data) in l.branches {
+            guard let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { left.append("branch \(b)"); continue }
+            do { try await gh.restoreProtection(l.owner, l.name, branch: b, body) } catch { left.append("branch \(b)") }
+        }
+        for (id, rules) in l.rulesets {
+            do { try await gh.setRulesetRules(l.owner, l.name, id: id, rules) } catch { left.append("ruleset \(l.names[id] ?? "\(id)")") }
+        }
+        return left
+    }
+
+    /// At launch: protection left lifted by an interrupted push goes back on.
+    func restoreLiftedProtection() async {
+        guard let data = try? Data(contentsOf: Self.liftedURL), let l = try? JSONDecoder().decode(LiftedProtection.self, from: data) else { return }
+        guard let gh = gitHub else {
+            alert("Branch protection is still off", "A push through protection on \(l.owner)/\(l.name) was interrupted. Sign in to GitHub in Settings so RepoCleaner can turn it back on, or turn it back on in the repository's settings on GitHub.")
+            return
+        }
+        let left = await putBack(l, gh)
+        if left.isEmpty { saveLifted(nil); append("Protection on \(l.owner)/\(l.name) put back after an interrupted push.\n") }
+        else { alert("Protection is still off on \(l.owner)/\(l.name)", "Couldn't put back: \(left.joined(separator: ", ")). Turn it back on in the repository's settings on GitHub.") }
+    }
+
+    /// Allows force pushes on each protected branch and removes only the force-push rule from blocking rulesets, pushes,
+    /// and puts everything back, even when the push fails.
     func pushThroughProtection(_ id: String) {
         guard let gh = gitHub, let r = repo(id), let slug = GitHub.slug(r.info.origin) else { return }
         guard alert("Allow force pushes for \(r.name) just for this push?",
-                    "RepoCleaner turns on \"Allow force pushes\" for its protected branches and pauses repository rulesets that block force pushes, pushes, then puts every setting back the way it was.",
+                    "RepoCleaner turns on \"Allow force pushes\" for its protected branches and lifts only the force-push rule from repository rulesets, pushes, then puts every setting back the way it was.",
                     confirm: "Push") else { return }
         solo(id, "Pushing through branch protection") { engine in
             let branches = try await Tool.run("git", ["for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"], in: id).out
                 .split(separator: "\n").map(String.init)
-            var restore: [(String, [String: Any])] = []
-            var paused: [(Int, String, String)] = []
+            var lifted = LiftedProtection(owner: slug.owner, name: slug.name)
             var orgRules: [String] = []
             var outcome: Result<PushResult, Error>
             do {
                 for b in branches {
-                    if let original = try await gh.allowForcePush(slug.owner, slug.name, branch: b) { restore.append((b, original)) }
+                    // Read first and record, then change: a crash after the change still leaves the original on disk.
+                    guard let original = try await gh.forcePushBlock(slug.owner, slug.name, branch: b) else { continue }
+                    lifted.branches[b] = try JSONSerialization.data(withJSONObject: original)
+                    self.saveLifted(lifted)
+                    try await gh.allowForcePush(slug.owner, slug.name, branch: b, original: original)
                 }
                 let rs = try await gh.blockingRulesets(slug.owner, slug.name)
                 orgRules = rs.org
-                for r in rs.repo {
-                    try await gh.setRulesetEnforcement(slug.owner, slug.name, id: r.0, "disabled")
-                    paused.append(r)
+                for rule in rs.repo {
+                    lifted.rulesets[rule.id] = rule.rules; lifted.names[rule.id] = rule.name
+                    self.saveLifted(lifted)
+                    try await gh.setRulesetRules(slug.owner, slug.name, id: rule.id, GitHub.withoutForcePushBlock(rule.rules))
                 }
                 outcome = .success(try await engine.push(id))
             } catch { outcome = .failure(error) }
-            // Every branch that was unlocked and every ruleset that was paused gets put back, whatever happened above.
-            var stillOpen: [String] = []
-            for (b, body) in restore {
-                do { try await gh.restoreProtection(slug.owner, slug.name, branch: b, body) } catch { stillOpen.append("branch \(b)") }
+            let left = await self.putBack(lifted, gh)
+            if !left.isEmpty {
+                throw Failure("Protection couldn't be put back on \(left.joined(separator: ", ")). RepoCleaner tries again at its next launch; to be safe, turn it back on in the repository's settings on GitHub now.")
             }
-            for (rid, name, enforcement) in paused {
-                do { try await gh.setRulesetEnforcement(slug.owner, slug.name, id: rid, enforcement) } catch { stillOpen.append("ruleset \(name)") }
-            }
-            if !stillOpen.isEmpty {
-                throw Failure("Protection couldn't be put back on \(stillOpen.joined(separator: ", ")). Turn it back on in the repository's settings on GitHub now.")
-            }
-            if !restore.isEmpty { self.append("Branch protection restored on \(restore.map(\.0).joined(separator: ", ")).\n") }
-            if !paused.isEmpty { self.append("Rulesets turned back on: \(paused.map(\.1).joined(separator: ", ")).\n") }
+            self.saveLifted(nil)
+            if !lifted.branches.isEmpty { self.append("Branch protection restored on \(lifted.branches.keys.sorted().joined(separator: ", ")).\n") }
+            if !lifted.rulesets.isEmpty { self.append("Force-push rule put back in: \(lifted.names.values.sorted().joined(separator: ", ")).\n") }
             let result = try outcome.get()
             if result != .ok {
                 throw Failure(result != .protected ? "The push failed. The console has the details."

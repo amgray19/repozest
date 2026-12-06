@@ -428,6 +428,7 @@ struct SavedProfiles: Codable {
         selection = selection ?? repos.first?.id
         await checkSetup(showIfNeeded: true)
         await connectGitHub()
+        await restoreLiftedProtection()
         await refreshAIList()
         startWatcher()
         await inspectAll(repos.map(\.id))
