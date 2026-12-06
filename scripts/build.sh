@@ -6,10 +6,12 @@ cd "$(dirname "$0")/.."
 swift test 2>&1 | grep -E '✘|Expectation failed|error:|Test run with' || true
 swift test >/dev/null 2>&1 || { echo "Tests failed: run swift test"; exit 1; }
 swift build -c release --product RepoCleaner
-BIN="$(swift build -c release --show-bin-path)/RepoCleaner"
+swift build -c release --product RepoCleanerCLI
+BIN="$(swift build -c release --show-bin-path)"
 APP=build/RepoCleaner.app
-rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/Licenses"
-cp "$BIN" "$APP/Contents/MacOS/"
+rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources/Licenses"
+cp "$BIN/RepoCleaner" "$APP/Contents/MacOS/"
+cp "$BIN/RepoCleanerCLI" "$APP/Contents/Helpers/repocleaner"
 cp Info.plist "$APP/Contents/"
 cp Resources/git-filter-repo "$APP/Contents/Resources/"
 cp Resources/Licenses/* "$APP/Contents/Resources/Licenses/"
@@ -17,6 +19,7 @@ cp LICENSE "$APP/Contents/Resources/Licenses/RepoCleaner-LICENSE.txt"
 swift scripts/icon.swift build/AppIcon.iconset
 iconutil -c icns build/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
 xattr -cr "$APP"
+codesign --force --options runtime --sign - "$APP/Contents/Helpers/repocleaner"
 codesign --force --options runtime --sign - "$APP"
 if pgrep -x RepoCleaner >/dev/null; then echo "Quit RepoCleaner first."; exit 1; fi
 rm -rf /Applications/RepoCleaner.app

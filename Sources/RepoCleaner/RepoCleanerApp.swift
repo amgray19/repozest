@@ -17,6 +17,10 @@ struct RepoCleanerApp: App {
         Settings {
             SettingsView().environment(model)
         }
+
+        MenuBarExtra("RepoCleaner", systemImage: "sparkles", isInserted: $model.menuBar) {
+            MenuBarContent().environment(model)
+        }
     }
 }
 
@@ -24,7 +28,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Folders dropped on the Dock icon, or passed to `open -a RepoCleaner`.
     func application(_ app: NSApplication, open urls: [URL]) { AppModel.shared.add(urls) }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { !AppModel.shared.running }
+    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { !AppModel.shared.running && !AppModel.shared.menuBar }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.servicesProvider = self
+        NSUpdateDynamicServices()
+    }
+
+    /// Finder's Services menu: "Clean with RepoCleaner" on selected folders.
+    @objc func cleanFolders(_ pboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString>?) {
+        let urls = pboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        guard !urls.isEmpty else { return }
+        AppModel.shared.openMain?()
+        NSApp.activate()
+        AppModel.shared.add(urls)
+    }
 
     func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
         guard AppModel.shared.running else { return .terminateNow }
@@ -43,6 +61,8 @@ struct AppCommands: Commands {
                 .keyboardShortcut("o").disabled(model.running)
             Button("Scan Folder…") { model.scan() }
                 .keyboardShortcut("f", modifiers: [.command, .shift]).disabled(model.running || model.scanning != nil)
+            Button("Add from GitHub…") { model.showGitHubRepos = true }
+                .keyboardShortcut("o", modifiers: [.command, .shift]).disabled(model.running || model.githubLogin == nil)
         }
         CommandGroup(after: .sidebar) {
             Button(model.showConsole ? "Hide Console" : "Show Console") { model.showConsole.toggle() }
@@ -57,6 +77,7 @@ struct AppCommands: Commands {
             Button("Retry Failed Pushes") { model.retryFailed() }.disabled(model.running || model.failed.isEmpty)
             Button("Last Run Results…") { model.showResults = true }
                 .keyboardShortcut("l", modifiers: [.command, .shift]).disabled(model.lastRun.isEmpty || model.running)
+            Button("Export Run Report…") { model.exportReport() }.disabled(model.lastRun.isEmpty || model.running)
             Button("Check All Again") { model.refreshAll() }
                 .keyboardShortcut("r", modifiers: [.command, .shift]).disabled(model.running || model.repos.isEmpty)
             Divider()
@@ -64,10 +85,20 @@ struct AppCommands: Commands {
                 .keyboardShortcut("r", modifiers: [.command, .option]).disabled(model.selection == nil)
             Button("Open Remote in Browser") { if let id = model.selection { model.openRemote(id) } }
                 .disabled(model.repo(model.selection).flatMap { webURL($0.info.origin) } == nil)
+            Button("Preview Changes…") { model.showPreview = model.selection }
+                .keyboardShortcut("p", modifiers: [.command, .shift]).disabled(model.selection == nil)
+            Button("Undo Last Clean…") { if let id = model.selection { model.undo(id) } }
+                .disabled(model.repo(model.selection)?.undoDate == nil || model.running)
             Button("Remove from List") { if let id = model.selection { model.remove(id) } }
                 .keyboardShortcut(.delete).disabled(model.selection == nil || model.running)
             Divider()
+            Button("Find My Other Addresses…") { model.showAddresses = true }.disabled(model.repos.isEmpty)
+            Button("Install Commit Hook in All Repositories") { model.installHookEverywhere() }.disabled(model.repos.isEmpty || model.running)
+            Divider()
             Button("Setup Check…") { Task { await model.checkSetup(); model.showSetup = true } }
+        }
+        CommandGroup(after: .appInfo) {
+            Button("Check for Updates…") { Task { await model.checkForUpdates(userInitiated: true) } }
         }
     }
 }

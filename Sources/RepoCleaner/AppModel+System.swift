@@ -1,0 +1,209 @@
+import AppKit
+import RepoCleanerCore
+import UserNotifications
+
+extension AppModel {
+    // MARK: Notifications
+
+    /// Posts a system notification. The first one asks for permission.
+    func notify(_ title: String, _ body: String) {
+        guard notificationsEnabled else { return }
+        let center = UNUserNotificationCenter.current()
+        Task {
+            guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = body
+            content.sound = .default
+            try? await center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+        }
+    }
+
+    // MARK: Watcher
+
+    /// Re-reads every repository on a schedule, locally only, and notifies when new AI lines or commits to claim appear.
+    func startWatcher() {
+        watcher?.cancel()
+        guard watchHours > 0 else { watcher = nil; return }
+        let hours = watchHours
+        watcher = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(Double(hours) * 3600))
+                guard let self, !Task.isCancelled else { return }
+                await self.watchOnce()
+            }
+        }
+    }
+
+    func watchOnce() async {
+        guard !running else { return }
+        var newly: [String] = []
+        for r in repos where !r.notYours && r.olderThan == nil {
+            let before = r.info.isClean
+            guard let info = try? await engine(for: r.id).inspect(r.id) else { continue }
+            update(r.id) { $0.info = info }
+            if before && !info.isClean { newly.append(r.name) }
+        }
+        lastWatch = Date()
+        if !newly.isEmpty {
+            notify(plural(newly.count, "repository needs", "repositories need") + " cleaning again",
+                   "New AI co-author lines or commits to claim in \(newly.prefix(4).joined(separator: ", "))\(newly.count > 4 ? " and more" : "").")
+        }
+    }
+
+    var needingClean: [Repo] { repos.filter { !$0.info.isClean && !$0.notYours && $0.olderThan == nil && $0.status != .inspecting } }
+
+    // MARK: Command-line tool
+
+    static var cliSource: URL? {
+        let helper = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/repocleaner")
+        return FileManager.default.isExecutableFile(atPath: helper.path) ? helper : nil
+    }
+    static let cliLink = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/repocleaner")
+
+    var cliInstalled: Bool { (try? FileManager.default.destinationOfSymbolicLink(atPath: Self.cliLink.path)) == Self.cliSource?.path }
+
+    /// Links ~/.local/bin/repocleaner to the copy inside the app, so it updates with the app.
+    func installCLI() {
+        guard let source = Self.cliSource else { alert("The command-line tool isn't in this build", "Install RepoCleaner with scripts/build.sh."); return }
+        let fm = FileManager.default
+        do {
+            try fm.createDirectory(at: Self.cliLink.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if (try? fm.attributesOfItem(atPath: Self.cliLink.path)) != nil {
+                guard (try? fm.destinationOfSymbolicLink(atPath: Self.cliLink.path)) != nil else {
+                    alert("~/.local/bin/repocleaner already exists", "It isn't a link RepoCleaner made, so it was left alone."); return
+                }
+                try fm.removeItem(at: Self.cliLink)
+            }
+            try fm.createSymbolicLink(at: Self.cliLink, withDestinationURL: source)
+            let path = ProcessInfo.processInfo.environment["PATH"] ?? ""
+            alert("Command-line tool installed", "Run repocleaner --help in Terminal." + (path.contains("/.local/bin") ? "" : " If Terminal can't find it, add ~/.local/bin to your PATH."))
+            cliRevision += 1
+        } catch { alert("Couldn't install the command-line tool", error.localizedDescription) }
+    }
+
+    func removeCLI() {
+        guard cliInstalled else { return }
+        try? FileManager.default.removeItem(at: Self.cliLink)
+        cliRevision += 1
+    }
+
+    // MARK: Updates
+
+    static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }
+
+    /// Asks GitHub Releases for a newer version. Quiet unless there is one or the user asked.
+    func checkForUpdates(userInitiated: Bool) async {
+        guard let repo = Bundle.main.object(forInfoDictionaryKey: "RCUpdateRepo") as? String else { return }
+        UserDefaults.standard.set(Date(), forKey: "lastUpdateCheck")
+        do {
+            let release = try await Updater.latest(repo: repo, token: githubToken)
+            guard Updater.isNewer(release.version, than: Self.version) else {
+                if userInitiated { alert("RepoCleaner is up to date", "Version \(Self.version) is the newest.") }
+                return
+            }
+            let a = NSAlert()
+            a.messageText = "RepoCleaner \(release.version) is available"
+            a.informativeText = "You have \(Self.version).\n\n\(release.notes.prefix(600))"
+            a.addButton(withTitle: release.asset == nil ? "Open Release Page" : "Install and Relaunch")
+            a.addButton(withTitle: "Later")
+            if release.asset != nil { a.addButton(withTitle: "Open Release Page") }
+            switch a.runModal() {
+            case .alertFirstButtonReturn:
+                if release.asset == nil { NSWorkspace.shared.open(release.page) } else { await installUpdate(release) }
+            case .alertThirdButtonReturn: NSWorkspace.shared.open(release.page)
+            default: break
+            }
+        } catch {
+            if userInitiated { alert("Couldn't check for updates", message(error)) }
+        }
+    }
+
+    private func installUpdate(_ release: Updater.Release) async {
+        guard !running else { alert("A run is in progress", "Install the update after it finishes."); return }
+        do {
+            let app = try await Updater.download(release, token: githubToken)
+            try await Updater.checkSignature(of: app, matches: Bundle.main.bundleURL)
+            try Updater.replace(Bundle.main.bundleURL, with: app)
+            Updater.relaunch(Bundle.main.bundleURL)
+        } catch {
+            alert("The update wasn't installed", message(error) + "\n\nYou can download it from the release page.")
+            NSWorkspace.shared.open(release.page)
+        }
+    }
+}
+
+/// Installs updates from GitHub Releases. An update is installed only when it is signed by the same developer team as the
+/// running copy; an ad hoc signed build (no team) never installs anything on its own.
+enum Updater {
+    struct Release { let version: String, notes: String, page: URL, asset: URL? }
+
+    static func latest(repo: String, token: String?) async throws -> Release {
+        var req = URLRequest(url: URL(string: "https://api.github.com/repos/\(repo)/releases/latest")!)
+        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        let (data, response) = try await URLSession.shared.data(for: req)
+        guard (response as? HTTPURLResponse)?.statusCode == 200,
+              let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let tag = json["tag_name"] as? String, let page = (json["html_url"] as? String).flatMap(URL.init) else {
+            throw Failure("No published release was found.")
+        }
+        let asset = (json["assets"] as? [[String: Any]] ?? []).first { ($0["name"] as? String)?.hasSuffix(".zip") == true }
+        return Release(version: tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV")), notes: json["body"] as? String ?? "",
+                       page: page, asset: (asset?[token == nil ? "browser_download_url" : "url"] as? String).flatMap(URL.init))
+    }
+
+    static func isNewer(_ a: String, than b: String) -> Bool {
+        let x = a.split(separator: ".").map { Int($0) ?? 0 }, y = b.split(separator: ".").map { Int($0) ?? 0 }
+        for i in 0..<max(x.count, y.count) {
+            let p = i < x.count ? x[i] : 0, q = i < y.count ? y[i] : 0
+            if p != q { return p > q }
+        }
+        return false
+    }
+
+    static func download(_ release: Release, token: String?) async throws -> URL {
+        guard let url = release.asset else { throw Failure("The release has no app download.") }
+        var req = URLRequest(url: url)
+        if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization"); req.setValue("application/octet-stream", forHTTPHeaderField: "Accept") }
+        let (file, _) = try await URLSession.shared.download(for: req)
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("rc-update-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        guard try await Tool.run("ditto", ["-x", "-k", file.path, dir.path]).code == 0,
+              let app = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil).first(where: { $0.pathExtension == "app" }) else {
+            throw Failure("The download didn't contain an app.")
+        }
+        return app
+    }
+
+    static func team(_ app: URL) async -> String? {
+        guard let r = try? await Tool.run("codesign", ["-dv", app.path], log: { _ in }) else { return nil }
+        return r.out.split(separator: "\n").first { $0.hasPrefix("TeamIdentifier=") }
+            .map { String($0.dropFirst("TeamIdentifier=".count)) }.flatMap { $0 == "not set" ? nil : $0 }
+    }
+
+    static func checkSignature(of new: URL, matches current: URL) async throws {
+        guard let mine = await team(current) else {
+            throw Failure("This copy of RepoCleaner isn't signed with a Developer ID, so it can't check who signed the update.")
+        }
+        guard try await Tool.run("codesign", ["--verify", "--deep", "--strict", new.path], log: { _ in }).code == 0,
+              await team(new) == mine else { throw Failure("The update isn't signed by the same developer.") }
+    }
+
+    static func replace(_ current: URL, with new: URL) throws {
+        var trashed: NSURL?
+        try FileManager.default.trashItem(at: current, resultingItemURL: &trashed)
+        do { try FileManager.default.moveItem(at: new, to: current) } catch {
+            if let t = trashed as URL? { try? FileManager.default.moveItem(at: t, to: current) }
+            throw error
+        }
+    }
+
+    static func relaunch(_ app: URL) {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", "sleep 1; /usr/bin/open \"$0\"", app.path]
+        try? p.run()
+        NSApp.terminate(nil)
+    }
+}

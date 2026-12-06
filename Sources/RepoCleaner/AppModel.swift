@@ -129,17 +129,17 @@ struct SavedProfiles: Codable {
     var filter = RepoFilter.all
     var sort: RepoSort { didSet { UserDefaults.standard.set(sort.rawValue, forKey: "sort") } }
     var pendingRun: PendingRun?
-    private(set) var lastRun: [RunResult] = []
+    var lastRun: [RunResult] = []
     var showResults = false
     var autoPush = false
     var pushOnly = false
-    private(set) var running = false
+    var running = false
     private(set) var stopRequested = false
     private(set) var done = 0
     private(set) var total = 0
     private(set) var log = ""
     var showConsole = false
-    private(set) var scanning: String?
+    var scanning: String?
     var candidates: [Candidate] = []
     var showScan = false
     private(set) var setupItems: [SetupItem] = []
@@ -154,6 +154,22 @@ struct SavedProfiles: Codable {
     var keepBackups: Int { didSet { UserDefaults.standard.set(keepBackups, forKey: "keepBackups") } }
     var showPreview: Repo.ID?
     var showAddresses = false
+    var showGitHubRepos = false
+    var notificationsEnabled: Bool { didSet { UserDefaults.standard.set(notificationsEnabled, forKey: "notifications") } }
+    /// Keeps RepoCleaner in the menu bar, running after its window closes.
+    var menuBar: Bool { didSet { UserDefaults.standard.set(menuBar, forKey: "menuBar") } }
+    /// Hours between background re-checks of the list; zero is off.
+    var watchHours: Int { didSet { UserDefaults.standard.set(watchHours, forKey: "watchHours"); startWatcher() } }
+    var autoUpdate: Bool { didSet { UserDefaults.standard.set(autoUpdate, forKey: "autoUpdate") } }
+    var lastWatch: Date?
+    var cliRevision = 0
+    @ObservationIgnored var watcher: Task<Void, Never>?
+    /// Opens the main window from anywhere, including the menu bar after the window was closed.
+    @ObservationIgnored var openMain: (() -> Void)?
+    /// Signed-in GitHub account, and where its token came from (RepoCleaner's Keychain item or the GitHub CLI).
+    var githubLogin: String?
+    var githubSource: String?
+    @ObservationIgnored var githubToken: String?
 
     @ObservationIgnored private let logSink: AsyncStream<String>.Continuation
 
@@ -166,6 +182,10 @@ struct SavedProfiles: Codable {
         scanHidden = d.bool(forKey: "scanHidden")
         backupsEnabled = d.object(forKey: "backupsEnabled") as? Bool ?? true
         keepBackups = d.integer(forKey: "keepBackups")
+        notificationsEnabled = d.object(forKey: "notifications") as? Bool ?? true
+        menuBar = d.bool(forKey: "menuBar")
+        watchHours = d.integer(forKey: "watchHours")
+        autoUpdate = d.object(forKey: "autoUpdate") as? Bool ?? true
         // One ordered stream, so output from background processes lands in the console in sequence.
         let (stream, sink) = AsyncStream.makeStream(of: String.self)
         logSink = sink
@@ -384,14 +404,20 @@ struct SavedProfiles: Codable {
         saveRepos(); saveProfiles()
         selection = selection ?? repos.first?.id
         await checkSetup(showIfNeeded: true)
+        await connectGitHub()
+        startWatcher()
         await inspectAll(repos.map(\.id))
+        if autoUpdate, Date().timeIntervalSince(UserDefaults.standard.object(forKey: "lastUpdateCheck") as? Date ?? .distantPast) > 86_400 {
+            await checkForUpdates(userInitiated: false)
+        }
     }
 
     /// Reads each repo, then asks each remote whether this Mac may push, then sorts out duplicate copies.
-    private func inspectAll(_ ids: [String]) async {
+    func inspectAll(_ ids: [String]) async {
         for id in ids { await inspect(id) }
         for id in ids { await probe(id) }
         await markDuplicates()
+        await loadGitHubInfo(ids)
     }
 
     private func probe(_ id: String) async {
@@ -822,7 +848,11 @@ struct SavedProfiles: Codable {
     private func finished() {
         let n = failed.count
         NSApp.dockTile.badgeLabel = n > 0 ? "\(n)" : nil
-        if !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
+        if !NSApp.isActive {
+            NSApp.requestUserAttention(.informationalRequest)
+            let needs = lastRun.filter { r in repo(r.id)?.needsYou ?? false }.count
+            notify("RepoCleaner run finished", "\(plural(lastRun.count, "repository", "repositories")) ran" + (needs > 0 ? ", \(needs) need you." : n > 0 ? ", \(plural(n, "push", "pushes")) failed." : ", all done."))
+        }
         append("\nRun finished. \(n == 0 ? "No failed pushes." : "\(plural(n, "push", "pushes")) failed.")\n")
     }
 

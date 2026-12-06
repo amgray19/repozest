@@ -1,0 +1,147 @@
+import RepoCleanerCore
+import SwiftUI
+
+/// Every commit the clean would change, before anything changes.
+struct PreviewSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let id: String
+    @State private var plan: [PlannedChange]?
+    private let limit = 500
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("What Cleaning \((id as NSString).lastPathComponent) Changes").font(.title2.weight(.bold))
+                Text(plan.map { "\(plural($0.count, "commit changes", "commits change")). Every commit after the first change also gets a new hash." } ?? "Reading history…")
+                    .foregroundStyle(.secondary)
+            }
+            if let plan {
+                List(plan.prefix(limit)) { c in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text(c.subject).font(.headline).lineLimit(1)
+                            Spacer()
+                            Text(c.date.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary)
+                            Text(String(c.sha.prefix(8))).font(.caption.monospaced()).foregroundStyle(.secondary)
+                        }
+                        if let to = c.newAuthor {
+                            Text("Author: \(c.author)  →  \(to)").font(.callout)
+                        } else if c.newCommitter {
+                            Text("Committer becomes you").font(.callout)
+                        }
+                        ForEach(c.removedTrailers + c.removedFooters, id: \.self) { line in
+                            Text(line).font(.caption.monospaced()).strikethrough().foregroundStyle(.red)
+                        }
+                    }
+                    .padding(.vertical, 3)
+                }
+                .listStyle(.bordered(alternatesRowBackgrounds: true))
+                if plan.count > limit { Text("Showing the newest \(limit).").font(.caption).foregroundStyle(.secondary) }
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            HStack {
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).prominent()
+            }
+        }
+        .padding(24)
+        .frame(width: 760, height: 560)
+        .task {
+            let engine = model.engine(for: id), rules = model.rules(for: id)
+            plan = (try? await engine.commits(id)).map { rules.plan($0) } ?? []
+        }
+    }
+}
+
+/// Addresses across the list that look like you, to claim in one go.
+struct AddressesSheet: View {
+    @Environment(AppModel.self) private var model
+    @State private var picks: [AddressSuggestion] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(picks.isEmpty ? "No Other Addresses Found" : "These Look Like You").font(.title2.weight(.bold))
+                Text(picks.isEmpty
+                     ? "No author in your list shares your name or username. Use This Is Me on a repository's Authors list for any address that is you."
+                     : "They share your name or username. Ticked addresses join the profile shown, and their commits become yours in every repository that profile covers.")
+                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            List($picks) { $p in
+                Toggle(isOn: $p.pick) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(p.line).font(.headline)
+                        Text("\(plural(p.commits, "commit", "commits")) in \(p.repos.prefix(3).joined(separator: ", "))\(p.repos.count > 3 ? " and \(p.repos.count - 3) more" : "") · \(model.profiles.first { $0.id == p.profile }?.label ?? "")")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .toggleStyle(.checkbox)
+            }
+            .listStyle(.bordered(alternatesRowBackgrounds: true))
+            HStack {
+                Spacer()
+                Button("Cancel") { model.showAddresses = false }.keyboardShortcut(.cancelAction)
+                Button("Claim \(picks.filter(\.pick).count)") { model.claimAll(picks) }
+                    .keyboardShortcut(.defaultAction).prominent().disabled(!picks.contains(where: \.pick))
+            }
+        }
+        .padding(24)
+        .frame(width: 620, height: 460)
+        .onAppear { picks = model.addressSuggestions }
+    }
+}
+
+/// Your GitHub repositories that aren't on this Mac yet.
+struct GitHubReposSheet: View {
+    @Environment(AppModel.self) private var model
+    @State private var all: [GitHubRepo]?
+    @State private var picked: Set<GitHubRepo.ID> = []
+    @State private var error: String?
+    @State private var search = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Add from GitHub").font(.title2.weight(.bold))
+                Text("Your repositories that aren't in the list. Choose some to clone and add.").foregroundStyle(.secondary)
+            }
+            if let error { Text(error).foregroundStyle(.red) }
+            if let all {
+                let shown = all.filter { search.isEmpty || $0.fullName.localizedCaseInsensitiveContains(search) }
+                TextField("Search", text: $search)
+                List(shown, selection: $picked) { g in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(g.fullName).font(.headline)
+                            Text(g.pushedAt.map { "Pushed \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if g.private { Pill(text: "Private", color: .secondary) }
+                        if g.fork { Pill(text: "Fork", color: .orange) }
+                    }
+                    .tag(g.id)
+                }
+                .listStyle(.bordered(alternatesRowBackgrounds: true))
+            } else if error == nil {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel") { model.showGitHubRepos = false }.keyboardShortcut(.cancelAction)
+                Button("Clone \(picked.count)…") { model.clone((all ?? []).filter { picked.contains($0.id) }) }
+                    .keyboardShortcut(.defaultAction).prominent().disabled(picked.isEmpty)
+            }
+        }
+        .padding(24)
+        .frame(width: 640, height: 520)
+        .task {
+            guard let gh = model.gitHub else { error = "Sign in to GitHub in Settings first."; return }
+            do {
+                let local = Set(model.repos.map { Engine.normalizeRemote($0.info.origin) })
+                all = try await gh.myRepos().filter { !local.contains(Engine.normalizeRemote($0.cloneUrl)) }
+            } catch { self.error = model.message(error) }
+        }
+    }
+}

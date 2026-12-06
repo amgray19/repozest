@@ -4,6 +4,7 @@ import SwiftUI
 struct ContentView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) var openSettings
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         @Bindable var model = model
@@ -60,6 +61,9 @@ struct ContentView: View {
         .sheet(isPresented: $model.showSetup) { SetupView() }
         .sheet(item: $model.pendingRun) { RunConfirmSheet(run: $0) }
         .sheet(isPresented: $model.showResults) { RunResultsSheet() }
+        .sheet(item: Binding(get: { model.showPreview.map(PreviewID.init) }, set: { model.showPreview = $0?.id })) { PreviewSheet(id: $0.id) }
+        .sheet(isPresented: $model.showAddresses) { AddressesSheet() }
+        .sheet(isPresented: $model.showGitHubRepos) { GitHubReposSheet() }
         .dropDestination(for: URL.self) { urls, _ in
             guard !model.running else { return false }
             model.add(urls)
@@ -67,6 +71,7 @@ struct ContentView: View {
         }
         .containerBackground(for: .window) { Backdrop() }
         .frame(minWidth: 1000, minHeight: 620)
+        .onAppear { model.openMain = { [openWindow] in openWindow(id: "main") } }
         .task {
             await model.launch()
             #if DEBUG
@@ -91,6 +96,8 @@ extension ContentView {
     }
 }
 #endif
+
+struct PreviewID: Identifiable { let id: String }
 
 struct DetailView: View {
     @Environment(AppModel.self) private var model

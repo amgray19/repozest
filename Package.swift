@@ -12,6 +12,8 @@ let package = Package(
             dependencies: ["RepoCleanerCore"],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
+        // `repocleaner` in Terminal: the same engine and profiles, installed from Settings > General.
+        .executableTarget(name: "RepoCleanerCLI", dependencies: ["RepoCleanerCore"], swiftSettings: [.defaultIsolation(MainActor.self)]),
         .testTarget(name: "RepoCleanerCoreTests", dependencies: ["RepoCleanerCore"]),
     ]
 )

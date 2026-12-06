@@ -15,6 +15,12 @@ struct RepoDetailView: View {
                 stats
                 if let v = repo.verification { VerificationCard(v: v, identity: model.profile(forPath: repo.id).identity) }
                 RunOptionsCard(repo: repo)
+                if !repo.notYours {
+                    MethodCard(repo: repo)
+                    SafetyCard(repo: repo)
+                }
+                if repo.info.analysis.commits > 0 { AIShareCard(repo: repo) }
+                if GitHub.slug(repo.info.origin) != nil { GitHubCard(repo: repo) }
                 if !repo.info.analysis.authors.isEmpty { AuthorsCard(authors: repo.info.analysis.authors, busy: model.running,
                                                                           claim: repo.notYours ? nil : { model.claim($0, in: repo.id) }) }
             }
@@ -51,7 +57,8 @@ struct RepoDetailView: View {
         func value(_ n: Int) -> String { checking ? "…" : "\(n)" }
         let backup = repo.info.latestBackup.flatMap(backupDate)
         let cards = [
-            StatCard(title: "AI Trailers", symbol: "text.badge.minus", value: value(a.trailers), caption: "co-author lines to remove"),
+            StatCard(title: "AI Lines", symbol: "text.badge.minus", value: value(a.trailers + a.footers),
+                     caption: a.footers > 0 ? "\(a.trailers) co-author, \(a.footers) footer lines to remove" : "co-author lines to remove"),
             StatCard(title: "Commits to Claim", symbol: "person.crop.circle.badge.checkmark", value: value(a.toClaim),
                      caption: "of \(plural(a.commits, "commit", "commits")) become yours"),
             StatCard(title: "Contributors Kept", symbol: "person.2", value: value(a.kept),
@@ -115,12 +122,20 @@ struct StatusCard: View {
     @ViewBuilder private var actions: some View {
         switch repo.status {
         case .tooLarge:
-            Button("Strip Files Over 95 MB…") { model.stripAndRetry(repo.id) }
-                .prominent().disabled(model.running)
+            VStack(alignment: .trailing, spacing: 6) {
+                Button("Strip Files Over 95 MB…") { model.stripAndRetry(repo.id) }
+                    .prominent().disabled(model.running)
+                ForEach(repo.largeFiles.prefix(3), id: \.path) { f in
+                    Text("\(f.path), \(f.bytes / 1_048_576) MB").font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                }
+            }
         case .protected:
             VStack(alignment: .trailing, spacing: 8) {
+                if model.githubLogin != nil, repo.github?.permissions?.admin == true {
+                    Button("Allow Force Push and Push…") { model.pushThroughProtection(repo.id) }.prominent().disabled(model.running)
+                }
                 if let url = webURL(repo.info.origin)?.appending(path: "settings/branches") {
-                    Button("Open Branch Settings") { NSWorkspace.shared.open(url) }.prominent()
+                    Button("Open Branch Settings") { NSWorkspace.shared.open(url) }
                 }
                 Button("Push Again") { model.pushNow(repo.id) }.disabled(model.running)
             }
@@ -160,6 +175,7 @@ struct VerificationCard: View {
             Label(v.ok ? "Verified Clean" : "Verification Failed", systemImage: v.ok ? "checkmark.shield.fill" : "xmark.shield.fill")
                 .font(.headline).foregroundStyle(v.ok ? .green : .red)
             line(v.trailers == 0, "\(v.trailers) Co-Authored-By trailers remain from AI tools or you")
+            line(v.footers == 0, "\(v.footers) \"Generated with\" footer lines remain")
             line(v.toClaim == 0, v.toClaim == 0 ? "Sole author of your commits: \(identity.line)" : "\(plural(v.toClaim, "commit is", "commits are")) still not yours")
             line(true, "\(plural(v.kept, "other person keeps", "other people keep")) their credit")
         }

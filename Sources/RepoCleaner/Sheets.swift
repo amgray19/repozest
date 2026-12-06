@@ -123,7 +123,7 @@ struct RunConfirmSheet: View {
                 Text(run.jobs.count == 1 ? "Run \((run.jobs[0].repo as NSString).lastPathComponent)?" : "Run \(run.jobs.count) Repositories?")
                     .font(.title2.weight(.bold))
                 Text(run.pushes
-                     ? "Each one is backed up before it changes. Force-pushing replaces every branch and tag on its remote, and nothing asks again until the run ends."
+                     ? "Each one gets a safety copy before it changes\(model.backupsEnabled ? " (a backup and a 7-day undo point)" : " (a 7-day undo point)"). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends."
                      : "Nothing asks again until the run ends.")
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
@@ -135,6 +135,13 @@ struct RunConfirmSheet: View {
                         Text("Credited to \(profile.identity.line)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer()
+                    if run.pushes, let r = model.repo(item.repo), r.method == .rewrite {
+                        let warnings = model.cloneWarnings(r)
+                        if !warnings.isEmpty {
+                            Pill(text: warnings.joined(separator: " · "), color: .orange)
+                                .help("Other people may have copies. After a force-push they need to clone again.")
+                        }
+                    }
                     Text(describe(item.job)).font(.callout).foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 2)
@@ -188,12 +195,20 @@ struct RunResultsSheet: View {
             }
             .listStyle(.bordered(alternatesRowBackgrounds: true))
             HStack {
+                Button("Export Report…") { model.exportReport() }
+                if done.contains(where: { if case .done("Pushed") = $0.status { true } else { false } }) {
+                    Button("Copy Note for Collaborators") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(model.collaboratorNote, forType: .string)
+                    }
+                    .help("What anyone with a clone runs after the force-push")
+                }
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).prominent()
             }
         }
         .padding(24)
-        .frame(width: 620, height: 480)
+        .frame(width: 660, height: 480)
     }
 
     private func section(_ title: String, _ results: [RunResult]) -> some View {

@@ -205,7 +205,7 @@ public struct Rules: Sendable {
             let author = "\(c.authorName) <\(c.authorEmail)>"
             let newAuthor = claimed(c.authorName, c.authorEmail) ? identity.line : nil
             let newCommitter = claimed(c.committerName, c.committerEmail)
-            let trailers = coAuthors(in: c.message).filter(strips).map { $0.trimmingCharacters(in: .whitespaces) }
+            let trailers = coAuthors(in: c.message).filter(strips).map { "Co-authored-by: " + $0.trimmingCharacters(in: .whitespaces) }
             let foot = footers(in: c.message)
             guard newAuthor != nil || newCommitter || !trailers.isEmpty || !foot.isEmpty else { return nil }
             return PlannedChange(sha: c.sha, subject: c.subject, date: c.date, author: author, newAuthor: newAuthor,

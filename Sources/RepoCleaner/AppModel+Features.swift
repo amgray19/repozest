@@ -1,0 +1,175 @@
+import AppKit
+import RepoCleanerCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// An address that looks like one of yours, found across the list.
+struct AddressSuggestion: Identifiable, Equatable {
+    let email: String, line: String, profile: Profile.ID
+    var commits: Int
+    var repos: [String]
+    var pick = true
+    var id: String { "\(profile)-\(email.lowercased())" }
+}
+
+extension AppModel {
+    /// One repository operation outside a run, with the same running guard and console framing.
+    func solo(_ id: String, _ step: String, _ work: @escaping (Engine) async throws -> Void) {
+        guard !running else { return }
+        let engine = engine(for: id)
+        running = true
+        Task {
+            append("\n===== \((id as NSString).lastPathComponent): \(step) =====\n")
+            update(id) { $0.status = .working(step) }
+            do {
+                try await work(engine)
+                update(id) { $0.status = .inspecting }
+                await inspect(id)
+            } catch {
+                append("ERROR: \(message(error))\n")
+                update(id) { $0.status = .error(message(error)) }
+            }
+            running = false
+        }
+    }
+
+    // MARK: Undo and restore
+
+    func undo(_ id: String) {
+        guard let r = repo(id), let date = r.undoDate else { return }
+        guard alert("Undo the clean of \(r.name)?",
+                    "Every branch and tag goes back to where it was on \(date.formatted(date: .abbreviated, time: .shortened)). This changes only this Mac: if the clean was pushed, the remote keeps the cleaned history until you push again.",
+                    confirm: "Undo Clean") else { return }
+        solo(id, "Undoing the last clean") { try await $0.undo(id) }
+    }
+
+    func restore(_ id: String, _ backup: BackupInfo) {
+        guard let r = repo(id) else { return }
+        let when = backup.date?.formatted(date: .abbreviated, time: .shortened) ?? backup.name
+        guard alert("Replace \(r.name) with the backup from \(when)?",
+                    "The current folder, including any uncommitted work, moves to the Trash, and the backup takes its place.",
+                    confirm: "Restore", destructive: true) else { return }
+        solo(id, "Restoring from backup") { try await $0.restore(id, from: backup) }
+    }
+
+    // MARK: Secrets and hook
+
+    func scanSecrets(_ id: String) {
+        guard !running else { return }
+        let engine = engine(for: id)
+        update(id) { $0.secrets = nil }
+        Task {
+            do {
+                let found = try await engine.scanSecrets(id)
+                update(id) { $0.secrets = found; $0.removeSecrets = Set(found.map(\.id)) }
+                append("\((id as NSString).lastPathComponent): \(found.isEmpty ? "no secrets found" : plural(found.count, "possible secret", "possible secrets") + " found") in the history.\n")
+            } catch { alert("Couldn't scan for secrets", message(error)) }
+        }
+    }
+
+    func setHook(_ id: String, on: Bool) {
+        solo(id, on ? "Installing the commit hook" : "Removing the commit hook") { on ? try await $0.installHook(id) : try await $0.removeHook(id) }
+    }
+
+    func installHookEverywhere() {
+        guard !running else { return }
+        Task {
+            var installed = 0, skipped: [String] = []
+            for r in repos where !r.notYours && r.olderThan == nil && r.hook != .installed {
+                do { try await engine(for: r.id).installHook(r.id); installed += 1 } catch { skipped.append(r.name) }
+            }
+            append("Commit hook installed in \(plural(installed, "repository", "repositories"))" + (skipped.isEmpty ? ".\n" : "; skipped \(skipped.joined(separator: ", ")) (they have their own hooks).\n"))
+            refresh()
+        }
+    }
+
+    // MARK: Addresses that look like you
+
+    var addressSuggestions: [AddressSuggestion] {
+        var found: [String: AddressSuggestion] = [:]
+        for r in repos where !r.notYours {
+            let profile = profile(forPath: r.id)
+            for a in r.info.analysis.authors where a.likelyYou && Rules.isAddress(a.email) {
+                let key = "\(profile.id)-\(a.email.lowercased())"
+                found[key, default: AddressSuggestion(email: a.email, line: a.line, profile: profile.id, commits: 0, repos: [])].commits += a.commits
+                found[key]?.repos.append(r.name)
+            }
+        }
+        return found.values.sorted { $0.commits > $1.commits }
+    }
+
+    func claimAll(_ picks: [AddressSuggestion]) {
+        for p in picks where p.pick {
+            guard let i = profiles.firstIndex(where: { $0.id == p.profile }), !profiles[i].aliases.contains(p.email) else { continue }
+            profiles[i].aliases.append(p.email)
+        }
+        showAddresses = false
+        refresh()
+    }
+
+    // MARK: Run report
+
+    func exportReport() {
+        guard !lastRun.isEmpty else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "RepoCleaner Run \(Date().formatted(.iso8601.year().month().day())).md"
+        panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText, .commaSeparatedText]
+        panel.message = "Save as .md for a readable report, or .csv for a spreadsheet."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let text = url.pathExtension.lowercased() == "csv" ? RunReport.csv(lastRun, model: self) : RunReport.markdown(lastRun, model: self)
+        do { try text.write(to: url, atomically: true, encoding: .utf8) } catch { alert("Couldn't save the report", error.localizedDescription) }
+    }
+
+    /// What collaborators run after a force-push, ready to paste into a message.
+    var collaboratorNote: String {
+        let pushed = lastRun.filter { if case .done("Pushed") = $0.status { true } else { false } }.map(\.name)
+        return """
+        I rewrote the history of \(pushed.isEmpty ? "the repository" : pushed.joined(separator: ", ")) to fix commit authors. If you have a clone, \
+        save any work you haven't pushed, then run:
+
+            git fetch origin
+            git reset --hard origin/<your branch>
+
+        Or delete your copy and clone it again.
+        """
+    }
+}
+
+enum RunReport {
+    static func outcome(_ s: RepoStatus) -> String {
+        switch s {
+        case .done(let m), .skipped(let m): m
+        case .error(let m), .failed(let m): "Stopped: \(m)"
+        case .remoteAhead(let g, _): "Stopped: remote ahead (\(g))"
+        case .tooLarge: "Not pushed: file over 100 MB"
+        case .protected: "Not pushed: protected branch"
+        case .auth: "Not pushed: sign-in failed"
+        case .working(let m): m
+        case .ready, .inspecting: "Not run"
+        }
+    }
+
+    static func markdown(_ results: [RunResult], model: AppModel) -> String {
+        var s = "# RepoCleaner run report\n\n\(Date().formatted(date: .long, time: .shortened)), \(plural(results.count, "repository", "repositories")).\n\n"
+        s += "| Repository | Outcome | AI trailers removed | AI footers removed | Commits credited to you | Others kept | Secrets removed | Backup |\n"
+        s += "|---|---|---|---|---|---|---|---|\n"
+        for r in results {
+            let cleaned = r.verification != nil
+            s += "| \(r.name) | \(outcome(r.status)) | \(cleaned ? "\(r.before.trailers)" : "0") | \(cleaned ? "\(r.before.footers)" : "0") | "
+            s += "\(cleaned ? "\(r.before.toClaim)" : "0") | \(r.before.kept) | \(r.secretsRemoved) | \(r.backup ?? "none") |\n"
+        }
+        return s
+    }
+
+    static func csv(_ results: [RunResult], model: AppModel) -> String {
+        func q(_ s: String) -> String { "\"\(s.replacingOccurrences(of: "\"", with: "\"\""))\"" }
+        var s = "repository,path,outcome,ai_trailers_removed,ai_footers_removed,commits_credited,others_kept,secrets_removed,backup,started,finished\n"
+        for r in results {
+            let cleaned = r.verification != nil
+            s += [q(r.name), q(r.id), q(outcome(r.status)), cleaned ? "\(r.before.trailers)" : "0", cleaned ? "\(r.before.footers)" : "0",
+                  cleaned ? "\(r.before.toClaim)" : "0", "\(r.before.kept)", "\(r.secretsRemoved)", q(r.backup ?? ""),
+                  r.started.formatted(.iso8601), r.finished.formatted(.iso8601)].joined(separator: ",") + "\n"
+        }
+        return s
+    }
+}

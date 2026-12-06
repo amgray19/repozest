@@ -7,6 +7,8 @@ struct SettingsView: View {
             Tab("Profiles", systemImage: "person.crop.circle") { ProfilesSettings() }
             Tab("Backups", systemImage: "externaldrive") { BackupSettings() }
             Tab("Cleaning", systemImage: "sparkles") { CleaningSettings() }
+            Tab("GitHub", systemImage: "link") { GitHubSettings() }
+            Tab("General", systemImage: "gearshape") { GeneralSettings() }
         }
         .frame(width: 720)
     }
@@ -105,11 +107,12 @@ struct ProfileEditor: View {
             }
             Section {
                 Toggle("Set this identity in each repository it cleans", isOn: $draft.setRepoEmail)
+                Toggle("Sign cleaned commits with my Git signing key", isOn: $draft.signCommits)
                 if !isDefault {
                     Button("Make Default") { model.defaultProfileID = original.id }
                 }
             } footer: {
-                Text("With the switch on, new commits in those repositories carry this identity even when your global Git setting is different.")
+                Text("Setting the identity means new commits in those repositories carry it even when your global Git setting is different. Signing uses the GPG or SSH key in git config user.signingkey and signs only commits you both wrote and committed, so GitHub shows them as Verified again.")
             }
             HStack {
                 if let error { Text(error).foregroundStyle(.red) }
@@ -144,6 +147,13 @@ struct BackupSettings: View {
         let problem = model.engine.backupProblem
         Form {
             Section {
+                Toggle("Back up to a folder before each clean", isOn: $model.backupsEnabled)
+            } footer: {
+                Text(model.backupsEnabled
+                     ? "Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps a 7-day undo point inside the repository."
+                     : "Off: a clean keeps only a 7-day undo point inside the repository. If the folder itself is lost, so is the old history.")
+            }
+            Section {
                 LabeledContent("Folder") {
                     Text(model.backupFolder.isEmpty ? "Not chosen" : model.backupFolder)
                         .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
@@ -165,6 +175,19 @@ struct BackupSettings: View {
             } footer: {
                 Text("Before rewriting a repository, RepoCleaner saves a dated copy here, skipping node_modules and Python virtual environments. An archive is a single .tar file, much faster over a network drive; open it in Finder to unpack it. File by file makes a folder you can browse, but copies slowly to a network drive when a repository has thousands of files.")
             }
+            .disabled(!model.backupsEnabled)
+            Section {
+                Picker("Keep", selection: $model.keepBackups) {
+                    Text("Every backup").tag(0)
+                    ForEach([1, 3, 5, 10], id: \.self) { Text("Newest \($0) per repository").tag($0) }
+                }
+                BackupUsageView()
+            } header: {
+                Text("Space")
+            } footer: {
+                Text("Older backups are deleted only after a new one checks out.")
+            }
+            .disabled(!model.backupsEnabled || problem != nil)
         }
         .formStyle(.grouped)
     }
@@ -229,5 +252,128 @@ struct StringListEditor: View {
         guard !trimmed.isEmpty, !items.contains(trimmed) else { return }
         items.append(trimmed)
         entry = ""
+    }
+}
+
+struct BackupUsageView: View {
+    @Environment(AppModel.self) private var model
+    @State private var usage: [BackupUsage]?
+    @State private var busy = false
+
+    var body: some View {
+        if let usage {
+            LabeledContent("Total") {
+                Text(ByteCountFormatter.string(fromByteCount: usage.map(\.bytes).reduce(0, +), countStyle: .file))
+            }
+            ForEach(usage.prefix(12)) { u in
+                LabeledContent(u.repo) {
+                    Text("\(plural(u.count, "backup", "backups")), \(ByteCountFormatter.string(fromByteCount: u.bytes, countStyle: .file))")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        HStack {
+            Spacer()
+            Button(busy ? "Measuring…" : usage == nil ? "Measure Space Used" : "Measure Again") {
+                busy = true
+                Task { usage = await Engine.backupUsage(in: model.backupFolder); busy = false }
+            }
+            .disabled(busy || model.backupFolder.isEmpty)
+        }
+    }
+}
+
+struct GitHubSettings: View {
+    @Environment(AppModel.self) private var model
+    @State private var token = ""
+    @State private var error: String?
+    @State private var busy = false
+
+    var body: some View {
+        Form {
+            Section {
+                if let login = model.githubLogin {
+                    LabeledContent("Signed in as") { Text(login) }
+                    LabeledContent("Token from") { Text(model.githubSource ?? "") }
+                    HStack {
+                        Spacer()
+                        Button("Sign Out") { model.signOut() }
+                            .help(model.githubSource == "GitHub CLI" ? "Forgets it in RepoCleaner. The GitHub CLI stays signed in, so it's used again at the next launch." : "Deletes the token from your Keychain")
+                    }
+                } else {
+                    SecureField("Personal access token", text: $token, prompt: Text("github_pat_… or ghp_…"))
+                    if let error { Text(error).foregroundStyle(.red) }
+                    HStack {
+                        Link("Create a Token on GitHub", destination: URL(string: "https://github.com/settings/tokens/new?scopes=repo&description=RepoCleaner")!)
+                        Spacer()
+                        Button(busy ? "Checking…" : "Sign In") {
+                            busy = true
+                            Task { error = await model.signIn(token: token.trimmingCharacters(in: .whitespaces)); busy = false; if error == nil { token = "" } }
+                        }
+                        .disabled(token.trimmingCharacters(in: .whitespaces).isEmpty || busy)
+                        .keyboardShortcut(.defaultAction)
+                    }
+                }
+            } header: {
+                Text("Account")
+            } footer: {
+                Text("If the GitHub CLI is signed in (gh auth login), RepoCleaner uses its sign-in. Otherwise, paste a token with the repo scope; it's kept in your Keychain. Signing in lets RepoCleaner show forks and visibility, clean your pull request descriptions, add your GitHub repositories, and turn branch protection off and back on around a push.")
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+struct GeneralSettings: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        let _ = model.cliRevision
+        Form {
+            Section {
+                Toggle("Show RepoCleaner in the menu bar", isOn: $model.menuBar)
+                Picker("Check the list again", selection: $model.watchHours) {
+                    Text("Never").tag(0)
+                    Text("Every hour").tag(1)
+                    Text("Every 6 hours").tag(6)
+                    Text("Every day").tag(24)
+                }
+                Toggle("Notify me when a run finishes or a repository needs cleaning again", isOn: $model.notificationsEnabled)
+            } header: {
+                Text("Watching")
+            } footer: {
+                Text("With the menu bar on, RepoCleaner keeps running after you close its window and re-reads your repositories on this Mac on schedule. Nothing is cleaned or pushed on its own.")
+            }
+            Section {
+                LabeledContent("Command-line tool") {
+                    Text(model.cliInstalled ? "~/.local/bin/repocleaner" : "Not installed").foregroundStyle(.secondary)
+                }
+                HStack {
+                    Spacer()
+                    if model.cliInstalled { Button("Remove") { model.removeCLI() } }
+                    else { Button("Install") { model.installCLI() }.disabled(AppModel.cliSource == nil) }
+                }
+            } footer: {
+                Text("repocleaner status, preview, clean, undo, secrets, hook, and share use the same engine and profiles as this app. Run repocleaner --help.")
+            }
+            Section {
+                Toggle("Check for updates automatically", isOn: $model.autoUpdate)
+                HStack {
+                    Text("Version \(AppModel.version)").foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Check Now") { Task { await model.checkForUpdates(userInitiated: true) } }
+                }
+            } header: {
+                Text("Updates")
+            }
+            Section {
+                Text("In Finder, select repository folders and choose Services > Clean with RepoCleaner. If it's missing, turn it on in System Settings > Keyboard > Keyboard Shortcuts > Services.")
+                    .foregroundStyle(.secondary)
+            } header: {
+                Text("Finder")
+            }
+        }
+        .formStyle(.grouped)
     }
 }

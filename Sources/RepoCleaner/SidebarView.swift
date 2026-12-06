@@ -139,7 +139,7 @@ struct IdentityFooter: View {
     var body: some View {
         let profile = model.selection.map { model.profile(forPath: $0) } ?? model.defaultProfile
         let id = profile.identity
-        let problem = model.engine.backupProblem
+        let problem = model.backupProblem
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 Text(initials(id.name))
@@ -163,7 +163,7 @@ struct IdentityFooter: View {
             }
             HStack(spacing: 6) {
                 Circle().fill(problem == nil ? Color.green : Color.orange).frame(width: 7, height: 7).accessibilityHidden(true)
-                Text(problem == nil ? (model.backupFolder as NSString).abbreviatingWithTildeInPath : "Backups unavailable")
+                Text(!model.backupsEnabled ? "Backups off, 7-day undo only" : problem == nil ? (model.backupFolder as NSString).abbreviatingWithTildeInPath : "Backups unavailable")
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
             .help(problem ?? model.backupFolder)
