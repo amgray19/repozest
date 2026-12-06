@@ -13,8 +13,8 @@ struct Fixture {
     let me = Identity(name: "Sole Owner", email: "owner@example.com")
     var rules: Rules { Rules(identity: me, aliases: ["me-old@example.com"]) }
 
-    func engine() -> Engine {
-        Engine(backupBase: "\(tmp)/backups", filterRepo: Self.filterRepo, rules: rules, retryDelay: .zero) { _ in }
+    func engine(_ mode: BackupMode = .archive) -> Engine {
+        Engine(backupBase: "\(tmp)/backups", filterRepo: Self.filterRepo, rules: rules, retryDelay: .zero, backupMode: mode) { _ in }
     }
 
     @discardableResult
@@ -66,7 +66,8 @@ struct Fixture {
     let e = f.engine()
     try await e.checkRemoteNotAhead(f.repo)
     let dest = try await e.backup(f.repo)
-    #expect(FileManager.default.fileExists(atPath: "\(dest)/.git/HEAD"))
+    #expect(dest.hasSuffix(".tar"))
+    #expect(try await Tool.run("tar", ["-tf", dest]).out.contains("project/.git/HEAD"))
     #expect(e.latestBackup(f.repo) == (dest as NSString).lastPathComponent)
     try await e.rewrite(f.repo)
     let i = try await e.inspect(f.repo)
@@ -234,6 +235,69 @@ func pushRejectionsAreClassified(output: String, expected: PushResult) {
     try await f.engine().rewrite(f.repo)
     let msg = try await Fixture.git(["log", "-1", "--format=%B"], in: f.repo)
     #expect(!msg.contains("<me-old@example.com>") && msg.contains("Look Alike <not-me-old@example.com>"), "Python matches like Swift")
+}
+
+@Test func folderBackupSkipsDependenciesAndBothModesAreFound() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try FileManager.default.createDirectory(atPath: "\(f.repo)/web/node_modules/pkg", withIntermediateDirectories: true)
+    try "x".write(toFile: "\(f.repo)/web/node_modules/pkg/index.js", atomically: true, encoding: .utf8)
+    let folder = try await f.engine(.files).backup(f.repo)
+    #expect(FileManager.default.fileExists(atPath: "\(folder)/.git/HEAD"))
+    #expect(!FileManager.default.fileExists(atPath: "\(folder)/web/node_modules"))
+    try await Task.sleep(for: .seconds(1.1))   // backup names carry the second
+    let archive = try await f.engine(.archive).backup(f.repo)
+    #expect(!(try await Tool.run("tar", ["-tf", archive]).out.contains("node_modules")))
+    #expect(f.engine().latestBackup(f.repo) == (archive as NSString).lastPathComponent)
+}
+
+@Test(arguments: [
+    (Int32(0), "", WriteAccess.yes),
+    (Int32(128), "ERROR: Permission to someone/VoiceCraft.git denied to amgray19.", WriteAccess.no),
+    (Int32(128), "remote: Permission to o/r.git denied to me.\nfatal: unable to access: The requested URL returned error: 403", WriteAccess.no),
+    (Int32(128), "git@github.com: Permission denied (publickey).", WriteAccess.unknown),
+    (Int32(128), "fatal: could not read Username for 'https://github.com': terminal prompts disabled", WriteAccess.unknown),
+    (Int32(128), "ssh: Could not resolve hostname github.com", WriteAccess.unknown),
+])
+func writeProbeIsClassified(code: Int32, output: String, expected: WriteAccess) {
+    #expect(WriteAccess.classify(code: code, output: output) == expected)
+}
+
+@Test func writeProbeChangesNothing() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    #expect(await f.engine().writeAccess(f.repo) == .yes)
+    #expect(try await Fixture.git(["branch", "--list"], in: f.bare).contains("main"))
+    #expect(!(try await Fixture.git(["branch", "--list"], in: f.bare)).contains("repocleaner-write-check"))
+}
+
+@Test func remotesNormalizeAcrossSSHAndHTTPS() {
+    let forms = ["git@github.com:Me/Repo.git", "https://github.com/me/repo", "https://token@github.com/me/repo.git/", "ssh://git@github.com/me/repo.git"]
+    #expect(Set(forms.map(Engine.normalizeRemote)) == ["github.com/me/repo"])
+    #expect(Engine.normalizeRemote("git@github.com:me/other.git") != Engine.normalizeRemote(forms[0]))
+}
+
+@Test func olderCopyIsDetectedFromTheRemote() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let other = "\(f.tmp)/other"
+    try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
+    try await f.commit("Sole Owner", "owner@example.com", "newer work", in: other)
+    try await Fixture.git(["push", "-q", "origin", "main"], in: other)
+    #expect(await f.engine().staleness(f.repo, fetch: false) == nil, "local refs alone have not seen the push")
+    #expect(await f.engine().staleness(f.repo, fetch: true) == .behind)
+    #expect(await f.engine().staleness(other, fetch: true) == nil)
+}
+
+@Test func profilesResolveByClosestFolder() {
+    let home = Profile(label: "Personal", identity: Identity(name: "Me", email: "me@home.com"), folders: ["/Users/me"])
+    let work = Profile(label: "Work", identity: Identity(name: "Me", email: "me@work.com"), folders: ["/Users/me/work/"])
+    let all = [home, work]
+    #expect(Profile.resolve("/Users/me/work/app", in: all, defaultID: home.id)?.label == "Work")
+    #expect(Profile.resolve("/Users/me/workshop/app", in: all, defaultID: home.id)?.label == "Personal", "a folder prefix is not a path prefix")
+    #expect(Profile.resolve("/opt/x", in: all, defaultID: work.id)?.label == "Work", "default when nothing matches")
+    #expect(Profile.resolve("/Users/me/work/app", in: all, defaultID: home.id, override: home.id)?.label == "Personal")
+    #expect(Profile.resolve("/Users/me/work/app", in: all, defaultID: home.id, override: UUID())?.label == "Work", "a deleted override falls back")
+    // Profiles stay apart: in a work repo, your personal address is someone else's.
+    #expect(work.rules(extraAI: []).role("Me", "me@home.com") == .kept)
+    #expect(work.rules(extraAI: []).role("Me", "me@work.com") == .you)
 }
 
 @Test func remoteURLHelpers() {

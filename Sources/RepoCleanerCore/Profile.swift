@@ -1,0 +1,34 @@
+import Foundation
+
+/// One of the people a user commits as (personal, studio, employer). A repo uses the profile whose folder
+/// contains it most closely; another profile's addresses are treated like anyone else's.
+public struct Profile: Codable, Identifiable, Sendable, Equatable {
+    public var id = UUID()
+    public var label: String
+    public var identity: Identity
+    public var aliases: [String] = []
+    public var folders: [String] = []
+    /// After a clean, set this identity in the repo's own Git config so new commits match.
+    public var setRepoEmail = false
+
+    public init(label: String, identity: Identity, aliases: [String] = [], folders: [String] = []) {
+        self.label = label; self.identity = identity; self.aliases = aliases; self.folders = folders
+    }
+
+    public func rules(extraAI: [String]) -> Rules { Rules(identity: identity, aliases: aliases, extraAI: extraAI) }
+
+    /// Length of the longest folder of this profile containing `path`, or nil when none does.
+    func match(_ path: String) -> Int? {
+        folders.map { ($0 as NSString).standardizingPath }
+            .filter { path == $0 || path.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }
+            .map(\.count).max()
+    }
+
+    /// The override if it still exists, else the closest folder match, else the default profile.
+    public static func resolve(_ path: String, in profiles: [Profile], defaultID: UUID?, override: UUID? = nil) -> Profile? {
+        if let o = override, let p = profiles.first(where: { $0.id == o }) { return p }
+        let path = (path as NSString).standardizingPath
+        let best = profiles.compactMap { p in p.match(path).map { (p, $0) } }.max { $0.1 < $1.1 }?.0
+        return best ?? profiles.first { $0.id == defaultID } ?? profiles.first
+    }
+}

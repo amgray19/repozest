@@ -5,6 +5,8 @@ public struct Inspection: Sendable, Equatable {
     public var dirty = false
     public var analysis = Analysis()
     public var latestBackup: String?
+    /// Newest commit on any branch.
+    public var lastCommit: Date?
     public var isClean: Bool { analysis.trailers == 0 && analysis.toClaim == 0 }
     public init() {}
 }
@@ -29,6 +31,24 @@ public struct RemoteAhead: LocalizedError, Equatable {
         case .alreadyRewritten: "The remote already has a cleaned copy of \(list): the same files with rewritten history. This copy is older."
         case .diverged: "\(list) changed both here and on the remote. Merge them in Terminal or your Git app, then clean."
         }
+    }
+}
+
+/// How a backup is written. An archive is one file, so a network share takes it at full speed; a folder copy
+/// costs several round trips per file but can be browsed in Finder.
+public enum BackupMode: String, Sendable, CaseIterable {
+    case archive, files
+}
+
+/// Whether the remote accepts pushes from this Mac, learned from a dry-run push that changes nothing.
+public enum WriteAccess: Sendable, Equatable {
+    case yes, no, unknown
+
+    public static func classify(code: Int32, output: String) -> WriteAccess {
+        if code == 0 { return .yes }
+        let denied = ["Permission to ", "403", "not allowed to push", "You are not allowed to push", "Write access to repository not granted",
+                      "You can't push", "access denied or repository not exported"]
+        return denied.contains(where: output.contains) ? .no : .unknown
     }
 }
 
@@ -59,10 +79,13 @@ public struct Engine: Sendable {
     public var filterRepo: String
     public var rules: Rules
     public var retryDelay: Duration
+    public var backupMode: BackupMode
     public let log: Log
 
-    public init(backupBase: String?, filterRepo: String, rules: Rules, retryDelay: Duration = .seconds(3), log: @escaping Log) {
-        self.backupBase = backupBase; self.filterRepo = filterRepo; self.rules = rules; self.retryDelay = retryDelay; self.log = log
+    public init(backupBase: String?, filterRepo: String, rules: Rules, retryDelay: Duration = .seconds(3),
+                backupMode: BackupMode = .archive, log: @escaping Log) {
+        self.backupBase = backupBase; self.filterRepo = filterRepo; self.rules = rules; self.retryDelay = retryDelay
+        self.backupMode = backupMode; self.log = log
     }
 
     /// Query that must succeed.
@@ -142,7 +165,42 @@ public struct Engine: Sendable {
         i.dirty = withStatus ? !(try await git(repo, ["--no-optional-locks", "status", "--porcelain"])).isEmpty : false
         i.origin = await origin(repo)
         i.latestBackup = latestBackup(repo)
+        if let t = try? await git(repo, ["log", "--all", "-1", "--format=%ct"]), let s = TimeInterval(t) { i.lastCommit = Date(timeIntervalSince1970: s) }
         return i
+    }
+
+    /// A dry-run push to a branch name nothing uses: the server checks write access, and nothing is sent or changed.
+    public func writeAccess(_ repo: String) async -> WriteAccess {
+        guard await !origin(repo).isEmpty else { return .unknown }
+        let cfg = ["-c", "http.lowSpeedLimit=1", "-c", "http.lowSpeedTime=20"]
+        guard let r = try? await Tool.run("git", cfg + ["push", "--dry-run", "--porcelain", "origin", "HEAD:refs/heads/repocleaner-write-check"],
+                                         in: repo, env: ["GIT_SSH_COMMAND": "ssh -o BatchMode=yes -o ConnectTimeout=15"], log: { _ in })
+        else { return .unknown }
+        return WriteAccess.classify(code: r.code, output: r.out)
+    }
+
+    /// The remote's address in one form, so SSH and HTTPS clones of the same repository compare equal.
+    public static func normalizeRemote(_ remote: String) -> String {
+        var s = redact(remote.trimmingCharacters(in: .whitespaces)).lowercased()
+        s = s.replacingOccurrences(of: #"^(ssh://)?[^@/]+@([^:/]+)[:/]"#, with: "$2/", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"^[a-z+]+://"#, with: "", options: .regularExpression)
+        while s.hasSuffix("/") { s.removeLast() }
+        if s.hasSuffix(".git") { s.removeLast(4) }
+        return s
+    }
+
+    /// How far this copy trails the remote: nil when it is up to date or ahead. With `fetch: false` it reads only
+    /// local refs and runs no repository programs, so it is safe on repos the user has not chosen.
+    public func staleness(_ repo: String, fetch: Bool) async -> RemoteGap? {
+        guard await !origin(repo).isEmpty else { return nil }
+        if fetch, (try? await Tool.run("git", ["fetch", "--quiet", "--prune", "--no-tags", "origin"], in: repo))?.code != 0 { return nil }
+        return (try? await remoteGaps(repo))?.values.max()
+    }
+
+    /// Future commits in this repo carry the profile's identity, whatever the global setting says.
+    public func setLocalIdentity(_ repo: String) async throws {
+        try await must("git", ["config", "user.name", rules.identity.name], in: repo)
+        try await must("git", ["config", "user.email", rules.identity.email], in: repo)
     }
 
     // MARK: Backups
@@ -181,9 +239,19 @@ public struct Engine: Sendable {
         let parent = "\(backupBase!)/\((repo as NSString).lastPathComponent)"
         var dest = "\(parent)/backup-\(f.string(from: Date()))"
         while FileManager.default.fileExists(atPath: dest) { dest += "-1" }
-        let partial = dest + ".partial"   // renamed only after rsync succeeds
-        try FileManager.default.createDirectory(atPath: partial, withIntermediateDirectories: true)
-        try await must("rsync", ["-a", "--exclude=.venv", "--exclude=venv", "--exclude=node_modules", repo + "/", partial + "/"])
+        if backupMode == .archive { dest += ".tar" }
+        let partial = dest + ".partial"   // renamed only after the copy succeeds
+        let skip = ["node_modules", ".venv", "venv"]
+        switch backupMode {
+        case .archive:
+            try FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true)
+            // Uncompressed: Git objects are already compressed, and one sequential file is what makes it fast.
+            try await must("tar", ["-cf", partial] + skip.flatMap { ["--exclude", $0] }
+                           + ["-C", (repo as NSString).deletingLastPathComponent, (repo as NSString).lastPathComponent])
+        case .files:
+            try FileManager.default.createDirectory(atPath: partial, withIntermediateDirectories: true)
+            try await must("rsync", ["-a"] + skip.map { "--exclude=\($0)" } + [repo + "/", partial + "/"])
+        }
         try FileManager.default.moveItem(atPath: partial, toPath: dest)
         log("Backup saved: \(dest)\n")
         return dest
