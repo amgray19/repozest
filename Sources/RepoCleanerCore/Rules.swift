@@ -14,9 +14,11 @@ public struct Commit: Sendable, Equatable {
 
 public struct AuthorSummary: Sendable, Equatable, Identifiable {
     public enum Role: Sendable { case you, alias, ai, kept }
-    public let line: String
+    public let line: String, email: String
     public let role: Role
     public var commits: Int
+    /// Not one of your addresses, but it looks like you (same username or name). Shown as a suggestion, never claimed.
+    public var likelyYou = false
     public var id: String { line }
 }
 
@@ -85,6 +87,19 @@ public struct Rules: Sendable {
         return isAI(value) || mine.contains { v.contains($0) }
     }
 
+    /// A hint, not a rule: an address with your login or email username, or your first and last name.
+    public func likelyYou(_ name: String, _ email: String, user: String = NSUserName()) -> Bool {
+        let e = email.lowercased(), local = String(e.split(separator: "@").first ?? "")
+        let handle = local.split(separator: "+").last.map(String.init) ?? local   // 12345+handle@users.noreply.github.com
+        let users = Set([user.lowercased(), String(identity.email.lowercased().split(separator: "@").first ?? "")]).subtracting([""])
+        func ends(_ n: String) -> [String] {
+            let w = n.lowercased().split(separator: " ").map(String.init)
+            return w.count < 2 ? w : [w.first!, w.last!]
+        }
+        return users.contains(handle) || users.contains(name.lowercased())
+            || (!ends(identity.name).isEmpty && ends(name) == ends(identity.name))
+    }
+
     public func coAuthors(in message: String) -> [String] {
         Self.trailerRegex.matches(in: message, range: NSRange(message.startIndex..., in: message)).compactMap {
             Range($0.range(at: 1), in: message).map { String(message[$0]) }
@@ -94,15 +109,19 @@ public struct Rules: Sendable {
     public func analyze(_ commits: [Commit]) -> Analysis {
         var a = Analysis()
         a.commits = commits.count
-        var counts: [String: (role: AuthorSummary.Role, commits: Int)] = [:]
+        var counts: [String: (email: String, role: AuthorSummary.Role, commits: Int)] = [:]
         for c in commits {
             a.trailers += coAuthors(in: c.message).filter(strips).count
             let ra = role(c.authorName, c.authorEmail), rc = role(c.committerName, c.committerEmail)
             if [ra, rc].contains(where: { $0 == .alias || $0 == .ai }) { a.toClaim += 1 }
             if isMine(c.authorEmail) || isMine(c.committerEmail) { a.hasYours = true }
-            counts["\(c.authorName) <\(c.authorEmail)>", default: (ra, 0)].commits += 1
+            counts["\(c.authorName) <\(c.authorEmail)>", default: (c.authorEmail, ra, 0)].commits += 1
         }
-        a.authors = counts.map { AuthorSummary(line: $0.key, role: $0.value.role, commits: $0.value.commits) }
+        a.authors = counts.map {
+            var s = AuthorSummary(line: $0.key, email: $0.value.email, role: $0.value.role, commits: $0.value.commits)
+            s.likelyYou = s.role == .kept && likelyYou(String($0.key.split(separator: "<").first ?? "").trimmingCharacters(in: .whitespaces), s.email)
+            return s
+        }
             .sorted { $0.commits != $1.commits ? $0.commits > $1.commits : $0.line < $1.line }
         return a
     }

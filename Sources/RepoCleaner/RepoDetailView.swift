@@ -15,7 +15,7 @@ struct RepoDetailView: View {
                 stats
                 if let v = repo.verification { VerificationCard(v: v, identity: model.identity) }
                 RunOptionsCard(repo: repo)
-                if !repo.info.analysis.authors.isEmpty { AuthorsCard(authors: repo.info.analysis.authors) }
+                if !repo.info.analysis.authors.isEmpty { AuthorsCard(authors: repo.info.analysis.authors, busy: model.running) { model.claim($0) } }
             }
             .padding(28)
             .frame(maxWidth: 920, alignment: .leading)
@@ -129,6 +129,12 @@ struct StatusCard: View {
                 }
                 Button("Push Again") { model.pushNow(repo.id) }.prominent().disabled(model.running)
             }
+        case .remoteAhead(.behind, _):
+            Button("Update from Remote") { model.takeRemote(repo.id) }.prominent().disabled(model.running)
+        case .remoteAhead(.alreadyRewritten, _):
+            Button("Use Remote Version…") { model.takeRemote(repo.id) }.prominent().disabled(model.running)
+        case .remoteAhead(.diverged, _):
+            Button("Open in Terminal") { model.openInTerminal(repo.id) }
         case .failed:
             Button("Push Again") { model.pushNow(repo.id) }.prominent().disabled(model.running)
         default:
@@ -201,19 +207,30 @@ struct RunOptionsCard: View {
 }
 
 struct AuthorsCard: View {
-    let authors: [AuthorSummary]
+    let authors: [AuthorSummary], busy: Bool
+    let claim: (String) -> Void
     private let limit = 40
 
     var body: some View {
         let shown = Array(authors.prefix(limit))
         VStack(alignment: .leading, spacing: 10) {
             Text("Authors").font(.headline)
+            if authors.contains(where: \.likelyYou) {
+                Text("Some of these look like you. Mark them and their commits become yours too, in every repository.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
             ForEach(shown) { a in
                 HStack(spacing: 10) {
                     Text(a.line).font(.callout).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                     Spacer()
                     Text(plural(a.commits, "commit", "commits")).font(.callout).monospacedDigit().foregroundStyle(.secondary)
-                    Pill(text: a.role.tag.text, color: a.role.tag.color).frame(width: 150, alignment: .trailing)
+                    if a.role == .kept {
+                        let me = Button("This Is Me") { claim(a.email) }
+                            .controlSize(.small).disabled(busy).help("Treat \(a.email) as one of your addresses")
+                        if a.likelyYou { me.prominent() } else { me }
+                    }
+                    Pill(text: a.likelyYou ? "Probably you" : a.role.tag.text, color: a.likelyYou ? .orange : a.role.tag.color)
+                        .frame(width: 150, alignment: .trailing)
                 }
                 if a.id != shown.last?.id { Divider() }
             }
@@ -225,3 +242,4 @@ struct AuthorsCard: View {
         .card()
     }
 }
+

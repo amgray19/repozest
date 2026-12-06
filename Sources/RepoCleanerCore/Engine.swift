@@ -9,6 +9,29 @@ public struct Inspection: Sendable, Equatable {
     public init() {}
 }
 
+/// How origin differs from a local branch it is ahead of. Ordered from easiest to fix to hardest.
+public enum RemoteGap: Int, Sendable, Comparable {
+    /// Origin only has newer commits on top: a fast-forward catches up.
+    case behind
+    /// Same files, different history: origin was already cleaned from another copy, and this copy is older.
+    case alreadyRewritten
+    /// Both sides have changes the other lacks: a person has to merge them.
+    case diverged
+    public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
+}
+
+public struct RemoteAhead: LocalizedError, Equatable {
+    public let gap: RemoteGap, branches: [String]
+    public var errorDescription: String? {
+        let list = branches.joined(separator: ", ")
+        return switch gap {
+        case .behind: "The remote has newer commits on \(list). Update from the remote, then clean."
+        case .alreadyRewritten: "The remote already has a cleaned copy of \(list): the same files with rewritten history. This copy is older."
+        case .diverged: "\(list) changed both here and on the remote. Merge them in Terminal or your Git app, then clean."
+        }
+    }
+}
+
 public enum PushResult: Equatable, Sendable {
     case ok, tooLarge, protected, auth, failed(String)
 
@@ -176,15 +199,52 @@ public struct Engine: Sendable {
     /// A force-push silently discards remote commits we never pulled, so refuse up front.
     public func checkRemoteNotAhead(_ repo: String) async throws {
         guard await !origin(repo).isEmpty else { return }
-        try await must("git", ["fetch", "--prune", "--tags", "origin"], in: repo)
+        try await must("git", ["fetch", "--prune", "--no-tags", "origin"], in: repo)
+        let gaps = try await remoteGaps(repo)
+        if let worst = gaps.values.max() { throw RemoteAhead(gap: worst, branches: gaps.keys.sorted()) }
+    }
+
+    /// Branches where origin has commits the local branch lacks, and how they differ. Call after a fetch.
+    func remoteGaps(_ repo: String) async throws -> [String: RemoteGap] {
+        var gaps: [String: RemoteGap] = [:]
         let refs = try await git(repo, ["for-each-ref", "--format=%(refname:lstrip=3)", "refs/remotes/origin"])
         for b in refs.split(separator: "\n").map(String.init) where b != "HEAD" {
+            let local = "refs/heads/\(b)", remote = "refs/remotes/origin/\(b)"
             // Remote-only branches are fine: filter-repo turns them into local branches and rewrites them.
-            guard try await Tool.run("git", ["show-ref", "--verify", "--quiet", "refs/heads/\(b)"], in: repo).code == 0 else { continue }
-            if try await Tool.run("git", ["merge-base", "--is-ancestor", "refs/remotes/origin/\(b)", "refs/heads/\(b)"], in: repo).code != 0 {
-                throw Failure("origin/\(b) has commits your local \(b) doesn't. Pull or reconcile them first.")
+            guard try await Tool.run("git", Tool.gitHardening + ["show-ref", "--verify", "--quiet", local], in: repo).code == 0 else { continue }
+            func ancestor(_ a: String, _ d: String) async throws -> Bool {
+                try await Tool.run("git", Tool.gitHardening + ["merge-base", "--is-ancestor", a, d], in: repo).code == 0
+            }
+            if try await ancestor(remote, local) { continue }
+            if try await ancestor(local, remote) { gaps[b] = .behind }
+            else if try await Tool.run("git", Tool.gitHardening + ["diff", "--quiet", local, remote], in: repo).code == 0 { gaps[b] = .alreadyRewritten }
+            else { gaps[b] = .diverged }
+        }
+        return gaps
+    }
+
+    /// Moves local branches to origin's: a fast-forward when behind, a reset when origin holds the same files
+    /// under rewritten history. Refuses diverged branches and uncommitted work. Back up first for a reset.
+    public func takeRemote(_ repo: String) async throws {
+        try await must("git", ["fetch", "--prune", "--no-tags", "origin"], in: repo)
+        let gaps = try await remoteGaps(repo)
+        if let b = gaps.first(where: { $0.value == .diverged })?.key {
+            throw RemoteAhead(gap: .diverged, branches: [b])
+        }
+        let current = try await Tool.run("git", Tool.gitHardening + ["symbolic-ref", "--quiet", "--short", "HEAD"], in: repo).out
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        for (b, gap) in gaps.sorted(by: { $0.key < $1.key }) {
+            if b == current {
+                guard try await git(repo, ["--no-optional-locks", "status", "--porcelain"]).isEmpty else {
+                    throw Failure("Uncommitted changes, so \(b) was not updated. Commit or stash them first.")
+                }
+                try await must("git", gap == .behind ? ["merge", "--ff-only", "origin/\(b)"] : ["reset", "--keep", "origin/\(b)"], in: repo)
+            } else {
+                try await must("git", ["update-ref", "refs/heads/\(b)", "refs/remotes/origin/\(b)"], in: repo)
             }
         }
+        // A cleaned remote's tags point at its rewritten commits: take them too.
+        if gaps.values.contains(.alreadyRewritten) { try await must("git", ["fetch", "--tags", "--force", "origin"], in: repo) }
     }
 
     private func runFilterRepo(_ repo: String, _ args: [String], env: [String: String] = [:], shown: String) async throws {

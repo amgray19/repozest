@@ -17,6 +17,7 @@ enum DirtyAction: String, CaseIterable, Identifiable {
 enum RepoStatus: Equatable {
     case inspecting, ready, working(String), done(String), skipped(String)
     case tooLarge, protected, auth, failed(String)   // push failures: retryable
+    case remoteAhead(RemoteGap, [String])            // origin has commits this copy lacks; never pushed over
     case error(String)                               // anything else: a retry never pushes these
     var pushFailed: Bool { switch self { case .tooLarge, .protected, .auth, .failed: true; default: false } }
     var isWorking: Bool { if case .working = self { true } else { false } }
@@ -44,7 +45,7 @@ struct Candidate: Identifiable {
     var name: String { (id as NSString).lastPathComponent }
 }
 
-enum Job { case push, asIs, clean(commit: Bool) }
+enum Job { case push, asIs, clean(commit: Bool), takeRemote }
 
 @Observable final class AppModel {
     static let shared = AppModel()
@@ -207,6 +208,13 @@ enum Job { case push, asIs, clean(commit: Bool) }
         }
     }
 
+    /// "This is me": the address joins your other addresses and every repo is re-read.
+    func claim(_ email: String) {
+        guard !email.isEmpty, !rules.isMine(email) else { return }
+        aliases.append(email)
+        refresh()
+    }
+
     func remove(_ id: String) {
         guard !running else { return }
         repos.removeAll { $0.id == id }
@@ -303,6 +311,19 @@ enum Job { case push, asIs, clean(commit: Bool) }
     func stop() { stopRequested = true }
     func cleanNow(_ id: String) { if let r = repo(id), let j = cleanJob(for: r) { run(only: [id], job: j) } }
     func pushNow(_ id: String) { run(only: [id], job: .push) }
+    func takeRemote(_ id: String) {
+        if case .remoteAhead(.alreadyRewritten, _) = repo(id)?.status {
+            if let problem = engine.backupProblem { alert("Backups aren't available", problem); return }
+            guard alert("Use the remote's version of \((id as NSString).lastPathComponent)?",
+                        "This copy is backed up first, then its branches are moved to the remote's cleaned history. The files stay the same.",
+                        confirm: "Use Remote Version") else { return }
+        }
+        run(only: [id], job: .takeRemote, confirm: false)
+    }
+    func openInTerminal(_ id: String) {
+        NSWorkspace.shared.open([URL(fileURLWithPath: id)], withApplicationAt: URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app"),
+                                configuration: NSWorkspace.OpenConfiguration())
+    }
     func retryFailed() { run(only: failed.map(\.id), job: .push, confirm: false) }
 
     private func process(_ id: String, _ job: Job, _ auto: Bool) async {
@@ -312,6 +333,16 @@ enum Job { case push, asIs, clean(commit: Bool) }
         update(id) { $0.verification = nil }
         do {
             switch job {
+            case .takeRemote:
+                setStatus(id, "Checking the remote")
+                do { try await engine.checkRemoteNotAhead(id) } catch let gap as RemoteAhead where gap.gap == .alreadyRewritten {
+                    setStatus(id, "Backing up"); try await engine.backup(id)
+                }
+                setStatus(id, "Updating from the remote"); try await engine.takeRemote(id)
+                let info = try await engine.inspect(id)
+                update(id) { $0.info = info; $0.includeOverride = nil; $0.status = .ready }
+                append("This copy now matches the remote.\n")
+                return
             case .push: break
             case .asIs:
                 setStatus(id, "Checking the remote"); try await engine.checkRemoteNotAhead(id)
@@ -336,6 +367,9 @@ enum Job { case push, asIs, clean(commit: Bool) }
                 return
             }
             try await push(id, engine)
+        } catch let gap as RemoteAhead {
+            append("STOPPED: \(message(gap))\n")
+            update(id) { $0.status = .remoteAhead(gap.gap, gap.branches) }
         } catch {
             append("ERROR: \(message(error))\n")
             update(id) { $0.status = .error(message(error)) }

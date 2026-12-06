@@ -94,7 +94,36 @@ struct Fixture {
     try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
     try await f.commit("Teammate", "mate@example.com", "remote work", in: other)
     try await Fixture.git(["push", "-q", "origin", "main"], in: other)
-    await #expect(throws: Failure.self) { try await f.engine().checkRemoteNotAhead(f.repo) }
+    await #expect(throws: RemoteAhead(gap: .behind, branches: ["main"])) { try await f.engine().checkRemoteNotAhead(f.repo) }
+    try await f.engine().takeRemote(f.repo)
+    #expect(try await Fixture.git(["log", "-1", "--format=%s"], in: f.repo).hasPrefix("remote work"))
+    try await f.engine().checkRemoteNotAhead(f.repo)
+}
+
+@Test func recognizesARemoteCleanedFromAnotherCopy() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let other = "\(f.tmp)/other"
+    try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
+    let e = f.engine()
+    try await e.rewrite(other)
+    #expect(try await e.push(other) == .ok)
+    await #expect(throws: RemoteAhead(gap: .alreadyRewritten, branches: ["main"])) { try await e.checkRemoteNotAhead(f.repo) }
+    try await e.takeRemote(f.repo)
+    #expect(try await e.inspect(f.repo).isClean)
+    try await e.checkRemoteNotAhead(f.repo)
+}
+
+@Test func refusesToTakeRemoteWhenBothSidesChanged() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let other = "\(f.tmp)/other"
+    try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
+    try await f.commit("Teammate", "mate@example.com", "remote work", in: other)
+    try await Fixture.git(["push", "-q", "origin", "main"], in: other)
+    try await f.commit("Sole Owner", "owner@example.com", "local work")
+    let before = try await Fixture.git(["rev-parse", "HEAD"], in: f.repo)
+    await #expect(throws: RemoteAhead(gap: .diverged, branches: ["main"])) { try await f.engine().checkRemoteNotAhead(f.repo) }
+    await #expect(throws: RemoteAhead(gap: .diverged, branches: ["main"])) { try await f.engine().takeRemote(f.repo) }
+    #expect(try await Fixture.git(["rev-parse", "HEAD"], in: f.repo) == before, "local work untouched")
 }
 
 @Test func backupNeedsAReachableFolder() {
@@ -183,6 +212,16 @@ func pushRejectionsAreClassified(output: String, expected: PushResult) {
     _ = try await Tool.run("sh", ["-c", "printf 'remote: https://user:sec'; sleep 0.3; printf 'ret@github.com/o/r\\n'"], log: c.add)
     #expect(c.text.contains("https://github.com/o/r"))
     #expect(!c.text.contains("sec"))
+}
+
+@Test func suggestsAddressesThatLookLikeYouWithoutClaimingThem() {
+    let r = Rules(identity: Identity(name: "Andrew M. Gray", email: "owner@example.com"))
+    #expect(r.likelyYou("Andrew Gray", "amgray19@Owners-MacBook-Pro.local", user: "someone"))
+    #expect(r.likelyYou("amgray19", "96762517+amgray19@users.noreply.github.com", user: "someone"))
+    #expect(r.likelyYou("Drew", "drew@laptop.local", user: "drew"))
+    #expect(!r.likelyYou("Andrew Smith", "asmith@example.com", user: "someone"))
+    #expect(!r.likelyYou("Pat Lee", "pat@example.com", user: "someone"))
+    #expect(r.role("Andrew Gray", "amgray19@Owners-MacBook-Pro.local") == .kept)   // a hint only, until you claim it
 }
 
 @Test func remoteURLHelpers() {

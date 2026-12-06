@@ -97,6 +97,18 @@ extension Repo {
                         detail: "Run gh auth login in Terminal or add an SSH key, then push again.")
         case .failed(let m):
             StatusStyle(symbol: "xmark.octagon.fill", color: .red, title: "Push failed", detail: m)
+        case .remoteAhead(let gap, let branches):
+            switch gap {
+            case .behind:
+                StatusStyle(symbol: "arrow.down.circle.fill", color: .orange, title: "The remote has newer commits",
+                            detail: "Update from the remote to bring \(branches.joined(separator: ", ")) up to date, then clean. Nothing here is lost.")
+            case .alreadyRewritten:
+                StatusStyle(symbol: "checkmark.arrow.trianglehead.counterclockwise", color: .orange, title: "Already cleaned from another copy",
+                            detail: "The remote has the same files with cleaned history, so this copy is out of date. Use the remote's version instead of cleaning again.")
+            case .diverged:
+                StatusStyle(symbol: "arrow.triangle.branch", color: .red, title: "Changed here and on the remote",
+                            detail: "\(branches.joined(separator: ", ")) has commits in both places. Pull and merge in Terminal or your Git app, then clean again.")
+            }
         case .error(let m):
             StatusStyle(symbol: "xmark.octagon.fill", color: .red, title: "Stopped", detail: m)
         }
