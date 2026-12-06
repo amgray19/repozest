@@ -15,7 +15,8 @@ struct RepoDetailView: View {
                 stats
                 if let v = repo.verification { VerificationCard(v: v, identity: model.profile(forPath: repo.id).identity) }
                 RunOptionsCard(repo: repo)
-                if !repo.info.analysis.authors.isEmpty { AuthorsCard(authors: repo.info.analysis.authors, busy: model.running) { model.claim($0, in: repo.id) } }
+                if !repo.info.analysis.authors.isEmpty { AuthorsCard(authors: repo.info.analysis.authors, busy: model.running,
+                                                                          claim: repo.notYours ? nil : { model.claim($0, in: repo.id) }) }
             }
             .padding(28)
             .frame(maxWidth: 920, alignment: .leading)
@@ -216,14 +217,15 @@ struct RunOptionsCard: View {
 
 struct AuthorsCard: View {
     let authors: [AuthorSummary], busy: Bool
-    let claim: (String) -> Void
+    /// Nil hides "This Is Me": in someone else's project, every author is someone else.
+    let claim: ((String) -> Void)?
     private let limit = 40
 
     var body: some View {
         let shown = Array(authors.prefix(limit))
         VStack(alignment: .leading, spacing: 10) {
             Text("Authors").font(.headline)
-            if authors.contains(where: \.likelyYou) {
+            if claim != nil, authors.contains(where: \.likelyYou) {
                 Text("Some of these look like you. Mark them and their commits become yours too, in every repository.")
                     .font(.callout).foregroundStyle(.secondary)
             }
@@ -232,7 +234,7 @@ struct AuthorsCard: View {
                     Text(a.line).font(.callout).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                     Spacer()
                     Text(plural(a.commits, "commit", "commits")).font(.callout).monospacedDigit().foregroundStyle(.secondary)
-                    if a.role == .kept {
+                    if a.role == .kept, let claim {
                         let me = Button("This Is Me") { claim(a.email) }
                             .controlSize(.small).disabled(busy).help("Treat \(a.email) as one of your addresses")
                         if a.likelyYou { me.prominent() } else { me }
