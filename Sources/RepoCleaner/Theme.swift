@@ -17,15 +17,42 @@ extension Color {
     })
 }
 
+private func adaptive(_ light: Int, _ dark: Int) -> Color {
+    Color(nsColor: NSColor(name: nil) { @Sendable a in
+        NSColor(hex: a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light)
+    })
+}
+
+extension Color {
+    /// Solid fill for the sidebar footer: the gradient's darkest blue, so it reads as part of the window.
+    static let footer = adaptive(0xE9F0FF, 0x0B1633)
+}
+
+/// The window backdrop: deep navy into blue and indigo, with a teal glow near the accent. Pale tints in light mode.
+struct Backdrop: View {
+    var body: some View {
+        MeshGradient(width: 3, height: 3, points: [
+            [0, 0], [0.5, 0], [1, 0],
+            [0, 0.5], [0.55, 0.45], [1, 0.5],
+            [0, 1], [0.5, 1], [1, 1],
+        ], colors: [
+            adaptive(0xEEF3FF, 0x0A1128), adaptive(0xE3ECFF, 0x0F1F4D), adaptive(0xE6E9FF, 0x1B1B4F),
+            adaptive(0xE8F1FF, 0x0C1A3E), adaptive(0xDCE7FF, 0x14306E), adaptive(0xE9E6FF, 0x221E5C),
+            adaptive(0xE3F4F4, 0x08263A), adaptive(0xDDEFF6, 0x0D3B5C), adaptive(0xE4EEFF, 0x13224F),
+        ])
+        .ignoresSafeArea()
+    }
+}
+
 extension View {
     /// A filled action in brand teal. Plain controls keep the user's system accent, so labels never sit in dark teal on dark gray.
     func prominent() -> some View { buttonStyle(.borderedProminent).tint(.brand) }
 
-    /// The content surface: a quiet raised panel. Liquid Glass stays on the toolbar and sidebar.
+    /// The content surface: frosted over the backdrop. Liquid Glass stays on the toolbar and sidebar.
     func card() -> some View {
         padding(18)
-            .background(.background.secondary, in: .rect(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.separator.opacity(0.5), lineWidth: 1))
+            .background(.ultraThinMaterial, in: .rect(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.white.opacity(0.12), lineWidth: 1))
     }
 }
 

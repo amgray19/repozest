@@ -11,7 +11,7 @@ struct SidebarView: View {
             if !model.failed.isEmpty && !model.running { FailureBanner().padding(.top, 6) }
             repoList
             Divider()
-            IdentityFooter().background(.background)
+            IdentityFooter().background(Color.footer)
         }
     }
 

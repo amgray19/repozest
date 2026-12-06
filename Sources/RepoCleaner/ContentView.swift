@@ -62,6 +62,7 @@ struct ContentView: View {
             model.add(urls)
             return true
         }
+        .containerBackground(for: .window) { Backdrop() }
         .frame(minWidth: 1000, minHeight: 620)
         .task { await model.launch() }
     }
