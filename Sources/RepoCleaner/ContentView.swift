@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ContentView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openSettings) var openSettings
 
     var body: some View {
         @Bindable var model = model
@@ -66,9 +67,30 @@ struct ContentView: View {
         }
         .containerBackground(for: .window) { Backdrop() }
         .frame(minWidth: 1000, minHeight: 620)
-        .task { await model.launch() }
+        .task {
+            await model.launch()
+            #if DEBUG
+            await debugPreview()
+            #endif
+        }
     }
 }
+
+#if DEBUG
+extension ContentView {
+    /// `-preview confirm|results|settings` opens that screen once repos are read, for screenshot checks of debug builds.
+    func debugPreview() async {
+        guard let which = UserDefaults.standard.string(forKey: "preview") else { return }
+        try? await Task.sleep(for: .seconds(6))
+        switch which {
+        case "confirm": model.pendingRun = PendingRun(jobs: model.repos.map { (repo: $0.id, job: Job.clean(commit: false)) })
+        case "results": model.debugResults()
+        case "settings": openSettings()
+        default: break
+        }
+    }
+}
+#endif
 
 struct DetailView: View {
     @Environment(AppModel.self) private var model

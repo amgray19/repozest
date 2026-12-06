@@ -590,6 +590,16 @@ struct SavedProfiles: Codable {
     }
 
     func stop() { stopRequested = true }
+
+    #if DEBUG
+    func debugResults() {
+        lastRun = repos.enumerated().map { i, r in
+            RunResult(id: r.id, status: [RepoStatus.done("Pushed"), .remoteAhead(.behind, ["main"]), .skipped("Cleaned, not pushed")][i % 3])
+        }
+        for r in lastRun { update(r.id) { $0.status = r.status } }
+        showResults = true
+    }
+    #endif
     func cleanNow(_ id: String) { if let r = repo(id), let j = cleanJob(for: r) { run(only: [id], job: j) } }
     func pushNow(_ id: String) { run(only: [id], job: .push) }
     func takeRemote(_ id: String) {
