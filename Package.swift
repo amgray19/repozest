@@ -14,6 +14,12 @@ let package = Package(
         ),
         // `repocleaner` in Terminal: the same engine and profiles, installed from Settings > General.
         .executableTarget(name: "RepoCleanerCLI", dependencies: ["RepoCleanerCore"], swiftSettings: [.defaultIsolation(MainActor.self)]),
+        // Finder Sync extension that badges repositories needing a clean. Swift 5 mode: FinderSync isn't annotated for Swift 6.
+        .executableTarget(
+            name: "RepoCleanerFinder",
+            swiftSettings: [.swiftLanguageMode(.v5)],
+            linkerSettings: [.linkedFramework("FinderSync"), .unsafeFlags(["-Xlinker", "-e", "-Xlinker", "_NSExtensionMain"])]
+        ),
         .testTarget(name: "RepoCleanerCoreTests", dependencies: ["RepoCleanerCore"]),
     ]
 )

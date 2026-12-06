@@ -1,0 +1,62 @@
+import Foundation
+import Testing
+@testable import RepoCleanerCore
+
+@Test func trialRunCleansACopyAndMatchesThePreview() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    let before = try await Fixture.git(["for-each-ref", "--format=%(objectname)"], in: f.repo)
+    let t = try await e.trialRun(f.repo)
+    #expect(t.ok, "\(t.mismatches)")
+    #expect(t.planned == 4 && t.left.commits == 4 && t.left.kept == 1)
+    #expect(try await Fixture.git(["for-each-ref", "--format=%(objectname)"], in: f.repo) == before, "the real repository is untouched")
+}
+
+@Test func cleanUnpushedLeavesPushedHistoryAlone() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try await f.commit("Sole Owner", "owner@example.com", "new work\n\nCo-Authored-By: Claude <noreply@anthropic.com>")
+    try await f.commit("Claude", "noreply@anthropic.com", "new bot work")
+    let pushed = try await Fixture.git(["rev-parse", "origin/main"], in: f.repo).trimmingCharacters(in: .whitespacesAndNewlines)
+    let e = f.engine()
+    #expect(try await e.cleanUnpushed(f.repo) == 2)
+    #expect(try await Fixture.git(["rev-parse", "HEAD~2"], in: f.repo).trimmingCharacters(in: .whitespacesAndNewlines) == pushed,
+            "the new commits sit on the unchanged pushed history, so a normal push works")
+    let new = try await Fixture.git(["log", "-2", "--format=%an <%ae>%n%B"], in: f.repo)
+    #expect(!new.contains("anthropic"))
+    #expect(try await e.inspect(f.repo).analysis.trailers == 2, "pushed commits keep their lines until a full clean")
+    #expect(try await e.cleanUnpushed(f.repo) == 0, "nothing left to do")
+}
+
+@Test func changesSetAsideComeBackAfterAClean() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    try "edited".write(toFile: "\(f.repo)/tracked.txt", atomically: true, encoding: .utf8)
+    try await Fixture.git(["add", "tracked.txt"], in: f.repo)
+    try "work in progress".write(toFile: "\(f.repo)/notes.txt", atomically: true, encoding: .utf8)
+    #expect(try await e.setAside(f.repo) != nil)
+    #expect(try await !e.inspect(f.repo).dirty)
+    try await e.rewrite(f.repo)
+    try await e.putBack(f.repo)
+    #expect(try String(contentsOfFile: "\(f.repo)/notes.txt", encoding: .utf8) == "work in progress")
+    #expect(try String(contentsOfFile: "\(f.repo)/tracked.txt", encoding: .utf8) == "edited")
+    #expect(try await e.inspect(f.repo).isClean)
+    #expect(try await Fixture.git(["for-each-ref", "refs/repocleaner"], in: f.repo).isEmpty, "the saved ref is removed once applied")
+    #expect(try await e.setAside(f.repo) != nil)
+    try await e.putBack(f.repo)
+}
+
+@Test func graphCountsCommitsThatBecomeYours() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let g = try await f.engine().graphCount(f.repo, branch: "main")
+    #expect(g == GraphCount(yours: 3, total: 4), "yours, your old address, and the bot; not the other person")
+}
+
+@Test func publishedAIListAcceptsOnlyExactIdentities() {
+    let json = #"[{"identity":"Bot@Example.com"},{"identity":"claude[bot]"},{"identity":"anthropic"},{"identity":"a b[bot]"},{"identity":"x@"}]"#
+    let list = Rules.remoteAI(Data(json.utf8))
+    #expect(list == ["<bot@example.com>", "claude[bot]"])
+    let r = Rules(identity: Identity(name: "Me", email: "me@example.com"), extraAI: list)
+    #expect(r.isAI("Bot <bot@example.com>"))
+    #expect(!r.isAI("Person <robot@example.com>"), "a longer address doesn't match")
+    #expect(Rules.remoteAI(Data("nope".utf8)).isEmpty)
+}

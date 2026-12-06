@@ -168,8 +168,10 @@ public struct Engine: Sendable {
         (try? await git(repo, ["config", "--get", "remote.origin.url"])) ?? ""
     }
 
-    public func commits(_ repo: String) async throws -> [Commit] {
-        let out = try await git(repo, ["log"] + scope.revisions + ["--format=%x1e%H%x1f%at%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%B"])
+    public func commits(_ repo: String) async throws -> [Commit] { try await commits(repo, rawRevisions: scope.revisions) }
+
+    func commits(_ repo: String, rawRevisions: [String]) async throws -> [Commit] {
+        let out = try await git(repo, ["log"] + rawRevisions + ["--format=%x1e%H%x1f%at%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%B"])
         return out.split(separator: "\u{1e}").compactMap { record in
             let f = record.split(separator: "\u{1f}", maxSplits: 6, omittingEmptySubsequences: false).map(String.init)
             guard f.count == 7 else { return nil }

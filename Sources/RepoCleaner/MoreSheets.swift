@@ -7,6 +7,9 @@ struct PreviewSheet: View {
     @Environment(\.dismiss) private var dismiss
     let id: String
     @State private var plan: [PlannedChange]?
+    @State private var trial: TrialResult?
+    @State private var trialError: String?
+    @State private var trying = false
     private let limit = 500
 
     var body: some View {
@@ -42,6 +45,11 @@ struct PreviewSheet: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             HStack {
+                Button(trying ? "Testing…" : "Test in a Copy") { testRun() }
+                    .disabled(trying || plan?.isEmpty != false)
+                    .help("Cleans a temporary copy exactly as the real clean would, then checks the result against this list. Your repository isn't touched.")
+                if trying { ProgressView().controlSize(.small) }
+                trialSummary
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).prominent()
             }
@@ -51,6 +59,31 @@ struct PreviewSheet: View {
         .task {
             let engine = model.engine(for: id), rules = model.rules(for: id)
             plan = (try? await engine.commits(id)).map { rules.plan($0) } ?? []
+            if UserDefaults.standard.bool(forKey: "trial") { testRun() }   // `-trial YES`, for screenshot checks
+        }
+    }
+}
+
+extension PreviewSheet {
+    @ViewBuilder var trialSummary: some View {
+        if let trialError {
+            Label(trialError, systemImage: "xmark.octagon").foregroundStyle(.red).lineLimit(2)
+        } else if let t = trial {
+            if t.ok {
+                Label("The test copy came out exactly as listed, with no AI lines left.", systemImage: "checkmark.seal").foregroundStyle(.green)
+            } else {
+                Label("The test copy differs: \(t.mismatches.first ?? "\(t.left.trailers + t.left.footers) AI lines left")\(t.mismatches.count > 1 ? " and \(t.mismatches.count - 1) more" : "")",
+                      systemImage: "exclamationmark.triangle").foregroundStyle(.orange).lineLimit(2)
+            }
+        }
+    }
+
+    func testRun() {
+        trying = true; trial = nil; trialError = nil
+        let engine = model.engine(for: id)
+        Task {
+            do { trial = try await engine.trialRun(id) } catch { trialError = model.message(error) }
+            trying = false
         }
     }
 }

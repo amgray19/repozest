@@ -61,7 +61,7 @@ func engine(for path: String) async -> (Engine, Profile) {
     let p = await profile(for: path)
     let backups = !noBackup && (defaults.object(forKey: "backupsEnabled") as? Bool ?? true)
     let folder = defaults.string(forKey: "backupFolder").flatMap { $0.isEmpty ? nil : $0 }
-    var e = Engine(backupBase: backups ? folder : nil, filterRepo: filterRepo, rules: p.rules(extraAI: defaults.stringArray(forKey: "extraAIPatterns") ?? []),
+    var e = Engine(backupBase: backups ? folder : nil, filterRepo: filterRepo, rules: p.rules(extraAI: (defaults.stringArray(forKey: "extraAIPatterns") ?? []) + ((defaults.object(forKey: "useRemoteAI") as? Bool ?? true) ? defaults.stringArray(forKey: "remoteAI") ?? [] : [])),
                    backupMode: BackupMode(rawValue: defaults.string(forKey: "backupMode") ?? "") ?? .archive) { s in
         FileHandle.standardError.write(Data(s.utf8))
     }

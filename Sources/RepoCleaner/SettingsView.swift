@@ -1,3 +1,4 @@
+import FinderSync
 import RepoCleanerCore
 import SwiftUI
 
@@ -212,6 +213,16 @@ struct CleaningSettings: View {
                 Text("Matched by each tool's bot address, never by a person's name.")
             }
             Section {
+                Toggle("Use RepoCleaner's list of new AI tools", isOn: $model.useRemoteAI)
+                if model.useRemoteAI {
+                    ForEach(model.remoteAI, id: \.self) { Text($0.trimmingCharacters(in: CharacterSet(charactersIn: "<>"))).font(.callout.monospaced()) }
+                }
+            } header: {
+                Text("Published List")
+            } footer: {
+                Text("RepoCleaner checks its GitHub repository once a day for AI tools added since this version. Only exact bot addresses and GitHub [bot] names are used, and the preview shows every change before a clean.")
+            }
+            Section {
                 StringListEditor(items: $model.extraAI, placeholder: "bot@example.com")
             } header: {
                 Text("Also Treat as AI")
@@ -288,6 +299,8 @@ struct BackupUsageView: View {
 
 struct GitHubSettings: View {
     @Environment(AppModel.self) private var model
+    @State private var device: GitHub.DeviceCode?
+    @State private var flow: Task<Void, Never>?
     @State private var token = ""
     @State private var error: String?
     @State private var busy = false
@@ -304,6 +317,26 @@ struct GitHubSettings: View {
                             .help(model.githubSource == "GitHub CLI" ? "Forgets it in RepoCleaner. The GitHub CLI stays signed in, so it's used again at the next launch." : "Deletes the token from your Keychain")
                     }
                 } else {
+                    if let clientID = AppModel.githubClientID {
+                        if let device {
+                            LabeledContent("Enter this code on GitHub") {
+                                Text(device.userCode).font(.title2.monospaced().weight(.semibold)).textSelection(.enabled)
+                            }
+                            HStack {
+                                ProgressView().controlSize(.small)
+                                Text("Waiting for you to approve RepoCleaner in the browser…").foregroundStyle(.secondary)
+                                Spacer()
+                                Button("Open GitHub") { NSWorkspace.shared.open(device.verificationUri) }
+                                Button("Cancel") { flow?.cancel(); self.device = nil }
+                            }
+                        } else {
+                            HStack {
+                                Text("Sign in with your GitHub account in the browser.")
+                                Spacer()
+                                Button("Sign In with GitHub…") { startDevice(clientID) }.keyboardShortcut(.defaultAction)
+                            }
+                        }
+                    }
                     SecureField("Personal access token", text: $token, prompt: Text("github_pat_… or ghp_…"))
                     if let error { Text(error).foregroundStyle(.red) }
                     HStack {
@@ -314,7 +347,6 @@ struct GitHubSettings: View {
                             Task { error = await model.signIn(token: token.trimmingCharacters(in: .whitespaces)); busy = false; if error == nil { token = "" } }
                         }
                         .disabled(token.trimmingCharacters(in: .whitespaces).isEmpty || busy)
-                        .keyboardShortcut(.defaultAction)
                     }
                 }
             } header: {
@@ -324,6 +356,22 @@ struct GitHubSettings: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    private func startDevice(_ clientID: String) {
+        error = nil
+        flow = Task {
+            do {
+                let code = try await GitHub.startDeviceFlow(clientID: clientID)
+                device = code
+                NSPasteboard.general.clearContents(); NSPasteboard.general.setString(code.userCode, forType: .string)
+                NSWorkspace.shared.open(code.verificationUri)
+                let t = try await GitHub.finishDeviceFlow(clientID: clientID, code)
+                error = await model.signIn(token: t)
+            } catch is CancellationError {
+            } catch { self.error = model.message(error) }
+            device = nil
+        }
     }
 }
 
@@ -346,7 +394,18 @@ struct GeneralSettings: View {
             } header: {
                 Text("Watching")
             } footer: {
-                Text("With the menu bar on, RepoCleaner keeps running after you close its window and re-reads your repositories on this Mac on schedule. Nothing is cleaned or pushed on its own.")
+                Text("With the menu bar on, RepoCleaner keeps running after you close its window and re-reads your repositories on this Mac on schedule. Nothing is pushed on its own, and only repositories set to clean new commits automatically are cleaned.")
+            }
+            Section {
+                LabeledContent("Finder badges") {
+                    Text(FIFinderSyncController.isExtensionEnabled ? "On" : "Off").foregroundStyle(.secondary)
+                }
+                HStack {
+                    Spacer()
+                    Button("Manage in System Settings…") { FIFinderSyncController.showExtensionManagementInterface() }
+                }
+            } footer: {
+                Text("A badge on a repository's folder in Finder shows it needs cleaning. Turn on RepoCleaner under Login Items & Extensions > Finder.")
             }
             Section {
                 LabeledContent("Command-line tool") {

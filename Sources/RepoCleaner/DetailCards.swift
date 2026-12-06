@@ -90,6 +90,17 @@ struct SafetyCard: View {
             Divider()
             hook
             Divider()
+            Toggle(isOn: Binding(get: { repo.autoClean }, set: { on in model.update(repo.id) { $0.autoClean = on } })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Clean new commits automatically")
+                    Text(model.watchHours == 0
+                         ? "Turn on Check the list again in Settings > General first."
+                         : "Each time the list is checked, commits that aren't pushed yet are cleaned on this Mac. Nothing is pushed, and nothing already pushed changes.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+            }
+            .toggleStyle(.switch).disabled(model.running || repo.notYours || (model.watchHours == 0 && !repo.autoClean))
+            Divider()
             secrets
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -150,6 +161,7 @@ struct SafetyCard: View {
 struct GitHubCard: View {
     @Environment(AppModel.self) private var model
     let repo: Repo
+    @State private var graph: (text: String, icon: String, color: Color)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -165,10 +177,11 @@ struct GitHubCard: View {
                     Text("Other people may have copies. A force-push leaves their clones and forks on the old history until they clone again.")
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
+                if let graph { Label(graph.text, systemImage: graph.icon).font(.callout).foregroundStyle(graph.color).fixedSize(horizontal: false, vertical: true) }
                 HStack {
-                    Text("Your pull request descriptions can carry the same AI footers.").font(.callout).foregroundStyle(.secondary)
+                    Text("Your pull request and issue descriptions and comments can carry the same AI footers.").font(.callout).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Clean Pull Requests…") { model.cleanPullRequests(repo.id) }.disabled(model.running || repo.notYours)
+                    Button("Clean on GitHub…") { model.cleanGitHubText(repo.id) }.disabled(model.running || repo.notYours)
                 }
             } else {
                 Text(model.githubLogin == nil
@@ -179,6 +192,28 @@ struct GitHubCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
+        .task(id: "\(repo.id)-\(repo.github?.defaultBranch ?? "")-\(repo.info.analysis.commits)") { await loadGraph() }
+    }
+
+    /// Whether the commits that are yours after a clean will show on your GitHub contribution graph.
+    private func loadGraph() async {
+        graph = nil
+        guard let g = repo.github else { return }
+        if g.parent != nil {
+            graph = ("Commits in a fork count toward your contribution graph only after they're merged into the original repository.", "info.circle", .secondary)
+            return
+        }
+        guard let count = try? await model.engine(for: repo.id).graphCount(repo.id, branch: g.defaultBranch), count.yours > 0 else { return }
+        let n = plural(count.yours, "commit", "commits")
+        let email = model.profile(forPath: repo.id).identity.email.lowercased()
+        guard let account = await model.accountEmails() else { return }
+        if account.emails.contains(email) {
+            graph = ("\(n) on \(g.defaultBranch) will count toward your contribution graph.", "square.grid.3x3.fill", .green)
+        } else if account.complete {
+            graph = ("\(email) isn't a verified address on your GitHub account, so \(n) on \(g.defaultBranch) won't show on your contribution graph. Add it in GitHub's email settings.", "exclamationmark.triangle", .orange)
+        } else {
+            graph = ("\(n) on \(g.defaultBranch) will be yours. They count toward your contribution graph if \(email) is a verified address on your GitHub account.", "square.grid.3x3", .secondary)
+        }
     }
 }
 
@@ -187,6 +222,7 @@ struct AIShareCard: View {
     @Environment(AppModel.self) private var model
     let repo: Repo
     @State private var share: AIShare?
+    @State private var image: NSImage?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -197,6 +233,11 @@ struct AIShareCard: View {
                     .disabled(repo.info.isClean || repo.status == .inspecting)
                 Button { saveImage() } label: { Label("Save Image…", systemImage: "square.and.arrow.down") }
                     .disabled(share == nil)
+                if let image, let share {
+                    ShareLink(item: Image(nsImage: image), subject: Text("AI in \(repo.name)"),
+                              message: Text("\(share.percent)% of commits in \(repo.name) had an AI tool as author, co-author, or footer. Made with RepoCleaner by Leftward Labs."),
+                              preview: SharePreview("AI in \(repo.name)", image: Image(nsImage: image)))
+                }
             }
             if let share {
                 AIShareChart(name: repo.name, share: share)
@@ -209,16 +250,20 @@ struct AIShareCard: View {
         .task(id: "\(repo.id)-\(repo.info.analysis.commits)-\(repo.info.lastCommit?.timeIntervalSince1970 ?? 0)") {
             let engine = model.engine(for: repo.id), rules = model.rules(for: repo.id)
             share = (try? await engine.commits(repo.id)).map { rules.aiShare($0) }
+            image = share.flatMap(render)
         }
     }
 
-    private func saveImage() {
-        guard let share else { return }
+    private func render(_ share: AIShare) -> NSImage? {
         let view = AIShareChart(name: repo.name, share: share, standalone: true)
             .padding(28).frame(width: 760).background(Color(nsColor: .windowBackgroundColor))
         let renderer = ImageRenderer(content: view)
         renderer.scale = 2
-        guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
+        return renderer.nsImage
+    }
+
+    private func saveImage() {
+        guard let image, let tiff = image.tiffRepresentation,
               let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "\(repo.name) AI share.png"

@@ -10,11 +10,12 @@ enum CleanMethod: String, CaseIterable, Identifiable, Codable {
 }
 
 enum DirtyAction: String, CaseIterable, Identifiable, Codable {
-    case skip, asIs, commit
+    case skip, stash, asIs, commit
     var id: Self { self }
     var title: String {
         switch self {
         case .skip: "Skip this repository"
+        case .stash: "Set changes aside, clean, then put them back"
         case .asIs: "Force-push as is, without cleaning"
         case .commit: "Commit everything, then clean"
         }
@@ -58,6 +59,8 @@ struct Repo: Identifiable {
     var largeFiles: [LargeFile] = []
     /// What GitHub says about the remote, when signed in.
     var github: GitHubRepo?
+    /// Cleans new, unpushed commits each time the list is checked again.
+    var autoClean = false
     var name: String { (id as NSString).lastPathComponent }
     var notYours: Bool { access == .no }
     var needsYou: Bool {
@@ -111,6 +114,7 @@ struct SavedRepo: Codable, Equatable {
     var profile: Profile.ID?
     var scope: Scope?
     var method: CleanMethod?
+    var autoClean: Bool?
 }
 
 struct SavedProfiles: Codable {
@@ -121,7 +125,7 @@ struct SavedProfiles: Codable {
 @Observable final class AppModel {
     static let shared = AppModel()
 
-    var repos: [Repo] = [] { didSet { saveRepos() } }
+    var repos: [Repo] = [] { didSet { saveRepos(); writeFinderStatus() } }
     var selection: Repo.ID?
     var profiles: [Profile] = [] { didSet { saveProfiles() } }
     var defaultProfileID: Profile.ID? { didSet { saveProfiles() } }
@@ -148,6 +152,10 @@ struct SavedProfiles: Codable {
     var backupFolder: String { didSet { UserDefaults.standard.set(backupFolder, forKey: "backupFolder") } }
     var backupMode: BackupMode { didSet { UserDefaults.standard.set(backupMode.rawValue, forKey: "backupMode") } }
     var extraAI: [String] { didSet { UserDefaults.standard.set(extraAI, forKey: "extraAIPatterns") } }
+    /// AI identities from RepoCleaner's published list, checked and refreshed daily.
+    var remoteAI: [String] { didSet { UserDefaults.standard.set(remoteAI, forKey: "remoteAI") } }
+    var useRemoteAI: Bool { didSet { UserDefaults.standard.set(useRemoteAI, forKey: "useRemoteAI"); refresh() } }
+    var allAI: [String] { extraAI + (useRemoteAI ? remoteAI : []) }
     var scanHidden: Bool { didSet { UserDefaults.standard.set(scanHidden, forKey: "scanHidden") } }
     /// Off means local undo points are the only safety copy.
     var backupsEnabled: Bool { didSet { UserDefaults.standard.set(backupsEnabled, forKey: "backupsEnabled"); Task { await checkSetup() } } }
@@ -170,6 +178,7 @@ struct SavedProfiles: Codable {
     var githubLogin: String?
     var githubSource: String?
     @ObservationIgnored var githubToken: String?
+    @ObservationIgnored var githubEmails: (emails: Set<String>, complete: Bool)?
 
     @ObservationIgnored private let logSink: AsyncStream<String>.Continuation
 
@@ -179,6 +188,8 @@ struct SavedProfiles: Codable {
         backupMode = BackupMode(rawValue: d.string(forKey: "backupMode") ?? "") ?? .archive
         sort = RepoSort(rawValue: d.string(forKey: "sort") ?? "") ?? .name
         extraAI = d.stringArray(forKey: "extraAIPatterns") ?? []
+        remoteAI = d.stringArray(forKey: "remoteAI") ?? []
+        useRemoteAI = d.object(forKey: "useRemoteAI") as? Bool ?? true
         scanHidden = d.bool(forKey: "scanHidden")
         backupsEnabled = d.object(forKey: "backupsEnabled") as? Bool ?? true
         keepBackups = d.integer(forKey: "keepBackups")
@@ -250,13 +261,13 @@ struct SavedProfiles: Codable {
     // MARK: Engines
 
     /// The engine for no repo in particular: backups, setup, finding repos.
-    var engine: Engine { engine(rules: defaultProfile.rules(extraAI: extraAI)) }
+    var engine: Engine { engine(rules: defaultProfile.rules(extraAI: allAI)) }
     func engine(for path: String) -> Engine {
-        var e = engine(rules: profile(forPath: path).rules(extraAI: extraAI))
+        var e = engine(rules: profile(forPath: path).rules(extraAI: allAI))
         e.scope = repo(path)?.scope ?? Scope()
         return e
     }
-    func rules(for path: String) -> Rules { profile(forPath: path).rules(extraAI: extraAI) }
+    func rules(for path: String) -> Rules { profile(forPath: path).rules(extraAI: allAI) }
     private func engine(rules: Rules) -> Engine {
         let sink = logSink
         var e = Engine(backupBase: backupFolder.isEmpty ? nil : backupFolder, filterRepo: Self.filterRepoPath, rules: rules,
@@ -292,10 +303,22 @@ struct SavedProfiles: Codable {
         return try? JSONDecoder().decode(type, from: data)
     }
 
+    @ObservationIgnored private var lastFinderStatus = Data()
+
+    /// What the Finder extension badges: every repository in the list, and the ones that need cleaning.
+    private func writeFinderStatus() {
+        guard loaded else { return }
+        let status: [String: [String]] = ["repos": repos.map(\.id).sorted(), "needs": needingClean.map(\.id).sorted()]
+        guard let data = try? JSONSerialization.data(withJSONObject: status, options: .sortedKeys), data != lastFinderStatus else { return }
+        lastFinderStatus = data
+        try? data.write(to: Self.supportFolder.appendingPathComponent("finder.json"), options: .atomic)
+    }
+
     private func saveRepos() {
         guard loaded else { return }
         let saved = repos.map { SavedRepo(path: $0.id, include: $0.includeOverride, dirtyAction: $0.dirtyAction, profile: $0.profileOverride,
-                                          scope: $0.scope.isAll ? nil : $0.scope, method: $0.method == .rewrite ? nil : $0.method) }
+                                          scope: $0.scope.isAll ? nil : $0.scope, method: $0.method == .rewrite ? nil : $0.method,
+                                          autoClean: $0.autoClean ? true : nil) }
         guard saved != lastSaved else { return }   // status changes alone never touch the disk
         lastSaved = saved
         Self.write(saved, to: "repos.json")
@@ -396,7 +419,7 @@ struct SavedProfiles: Codable {
             }
             var r = Repo(id: s.path)
             r.includeOverride = s.include; r.dirtyAction = s.dirtyAction; r.profileOverride = s.profile
-            r.scope = s.scope ?? Scope(); r.method = s.method ?? .rewrite
+            r.scope = s.scope ?? Scope(); r.method = s.method ?? .rewrite; r.autoClean = s.autoClean ?? false
             repos.append(r)
         }
         lastSaved = saved.filter { s in repos.contains { $0.id == s.path } }
@@ -405,6 +428,7 @@ struct SavedProfiles: Codable {
         selection = selection ?? repos.first?.id
         await checkSetup(showIfNeeded: true)
         await connectGitHub()
+        await refreshAIList()
         startWatcher()
         await inspectAll(repos.map(\.id))
         if autoUpdate, Date().timeIntervalSince(UserDefaults.standard.object(forKey: "lastUpdateCheck") as? Date ?? .distantPast) > 86_400 {
@@ -547,7 +571,7 @@ struct SavedProfiles: Codable {
     /// "This is me": the address joins the repo's profile, and every repo is re-read.
     func claim(_ email: String, in repoID: String) {
         var p = profile(forPath: repoID)
-        guard Rules.isAddress(email), !p.rules(extraAI: extraAI).isMine(email) else { return }
+        guard Rules.isAddress(email), !p.rules(extraAI: allAI).isMine(email) else { return }
         p.aliases.append(email)
         updateProfile(p)
     }
@@ -621,6 +645,7 @@ struct SavedProfiles: Codable {
         guard r.info.dirty else { return .clean(commit: false) }
         switch r.dirtyAction {
         case .skip: return nil
+        case .stash: return .clean(commit: false)
         case .asIs: return .asIs
         case .commit: return .clean(commit: true)
         }
@@ -741,6 +766,9 @@ struct SavedProfiles: Codable {
             case .asIs:
                 try await checkRemote(id, engine)
             case .clean(let commit):
+                let aside = repo(id)?.dirtyAction == .stash && repo(id)?.info.dirty == true
+                if aside { setStatus(id, "Setting your changes aside"); _ = try await engine.setAside(id) }
+                do {
                 try await checkRemote(id, engine)
                 if commit { setStatus(id, "Committing changes"); try await engine.commitAll(id) }
                 if repo(id)?.method == .mailmap {
@@ -772,6 +800,11 @@ struct SavedProfiles: Codable {
                     guard v.ok else { throw Failure("Verification failed, so nothing was pushed. Undo Last Clean puts it back.") }
                 }
                 if profile.setRepoEmail { try await engine.setLocalIdentity(id) }
+                } catch {
+                    if aside { do { try await engine.putBack(id) } catch { append("ERROR: \(message(error))\n") } }
+                    throw error
+                }
+                if aside { setStatus(id, "Putting your changes back"); try await engine.putBack(id); append("Your uncommitted changes are back.\n") }
             }
             let info = try await engine.inspect(id)
             update(id) { $0.info = info; $0.includeOverride = nil }

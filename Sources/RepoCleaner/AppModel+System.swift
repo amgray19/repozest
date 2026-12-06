@@ -37,6 +37,7 @@ extension AppModel {
 
     func watchOnce() async {
         guard !running else { return }
+        await autoCleanNew()
         var newly: [String] = []
         for r in repos where !r.notYours && r.olderThan == nil {
             let before = r.info.isClean
@@ -48,6 +49,55 @@ extension AppModel {
         if !newly.isEmpty {
             notify(plural(newly.count, "repository needs", "repositories need") + " cleaning again",
                    "New AI co-author lines or commits to claim in \(newly.prefix(4).joined(separator: ", "))\(newly.count > 4 ? " and more" : "").")
+        }
+    }
+
+    /// For repositories set to clean new commits automatically: cleans commits that aren't pushed yet, on this Mac only.
+    /// A dirty tree is left for next time; nothing is pushed, and nothing already pushed changes.
+    func autoCleanNew() async {
+        let targets = repos.filter { $0.autoClean && !$0.notYours && $0.olderThan == nil }
+        guard !targets.isEmpty, !running else { return }
+        running = true
+        defer { running = false }
+        var cleaned: [String] = []
+        for r in targets {
+            let e = engine(for: r.id)
+            do {
+                guard try await !e.inspect(r.id).dirty, try await e.cleanUnpushed(r.id, dryRun: true) > 0 else { continue }
+                append("\n===== \(r.name): cleaning new commits =====\n")
+                try await e.saveUndo(r.id)
+                update(r.id) { $0.undoDate = Date() }
+                let n = try await e.cleanUnpushed(r.id)
+                cleaned.append("\(r.name) (\(n))")
+            } catch {
+                append("\(r.name): new commits not cleaned: \(message(error))\n")
+            }
+        }
+        if !cleaned.isEmpty {
+            notify("New commits cleaned", "Cleaned on this Mac, not pushed: \(cleaned.prefix(4).joined(separator: ", "))\(cleaned.count > 4 ? " and more" : "").")
+        }
+    }
+
+    // MARK: Published AI list
+
+    /// Downloads RepoCleaner's list of AI identities at most once a day. Keeps the last good list when offline.
+    func refreshAIList(force: Bool = false) async {
+        let d = UserDefaults.standard
+        guard force || Date().timeIntervalSince(d.object(forKey: "remoteAIChecked") as? Date ?? .distantPast) > 86_400,
+              let repo = Bundle.main.object(forInfoDictionaryKey: "RCUpdateRepo") as? String else { return }
+        var requests = [URLRequest(url: URL(string: "https://raw.githubusercontent.com/\(repo)/main/ai-identities.json")!)]
+        if let token = githubToken {
+            var r = URLRequest(url: URL(string: "https://api.github.com/repos/\(repo)/contents/ai-identities.json")!)
+            r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            r.setValue("application/vnd.github.raw+json", forHTTPHeaderField: "Accept")
+            requests.append(r)
+        }
+        for req in requests {
+            guard let (data, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode == 200 else { continue }
+            let list = Rules.remoteAI(data)
+            d.set(Date(), forKey: "remoteAIChecked")
+            if list != remoteAI { remoteAI = list; if useRemoteAI { refresh() } }
+            return
         }
     }
 
