@@ -6,7 +6,18 @@ struct SidebarView: View {
 
     var body: some View {
         @Bindable var model = model
-        List(selection: $model.selection) {
+        // The list stops at the footer instead of scrolling underneath it, so neither is ever see-through.
+        VStack(spacing: 0) {
+            if !model.failed.isEmpty && !model.running { FailureBanner().padding(.top, 6) }
+            repoList
+            Divider()
+            IdentityFooter().background(.background)
+        }
+    }
+
+    private var repoList: some View {
+        @Bindable var model = model
+        return List(selection: $model.selection) {
             if !model.repos.isEmpty {
                 Section("Repositories") {
                     ForEach(model.repos) { repo in
@@ -20,10 +31,6 @@ struct SidebarView: View {
                 ContentUnavailableView("No Repositories", systemImage: "tray", description: Text("Drop repository folders here."))
             }
         }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if !model.failed.isEmpty && !model.running { FailureBanner() }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) { IdentityFooter() }
     }
 }
 
