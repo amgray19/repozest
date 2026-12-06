@@ -98,6 +98,7 @@ struct SafetyCard: View {
                          : "Each time the list is checked, commits that aren't pushed yet are cleaned on this Mac. Nothing is pushed, and nothing already pushed changes.")
                         .font(.callout).foregroundStyle(.secondary)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .toggleStyle(.switch).disabled(model.running || repo.notYours || (model.watchHours == 0 && !repo.autoClean))
             Divider()
