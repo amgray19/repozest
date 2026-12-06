@@ -61,7 +61,10 @@ extension AppModel {
     }
     static let cliLink = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/repocleaner")
 
-    var cliInstalled: Bool { (try? FileManager.default.destinationOfSymbolicLink(atPath: Self.cliLink.path)) == Self.cliSource?.path }
+    var cliInstalled: Bool {
+        guard let source = Self.cliSource?.path else { return false }
+        return (try? FileManager.default.destinationOfSymbolicLink(atPath: Self.cliLink.path)) == source
+    }
 
     /// Links ~/.local/bin/repocleaner to the copy inside the app, so it updates with the app.
     func installCLI() {
