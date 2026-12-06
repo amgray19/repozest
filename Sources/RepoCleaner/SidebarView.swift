@@ -125,8 +125,8 @@ struct IdentityFooter: View {
             }
             HStack(spacing: 6) {
                 Circle().fill(problem == nil ? Color.green : Color.orange).frame(width: 7, height: 7).accessibilityHidden(true)
-                Text(problem == nil ? "Backups go to \((model.backupFolder as NSString).lastPathComponent)" : "Backups unavailable")
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(problem == nil ? (model.backupFolder as NSString).abbreviatingWithTildeInPath : "Backups unavailable")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
             .help(problem ?? model.backupFolder)
             .id(volumes)
