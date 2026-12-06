@@ -154,11 +154,13 @@ extension Engine {
         !((try? await git(repo, ["config", "user.signingkey"])) ?? "").isEmpty
     }
 
-    /// Signs every commit you committed with your Git signing key (GPG or SSH), since rewriting dropped the old signatures.
+    /// Signs, with your Git signing key (GPG or SSH), every commit whose author and committer are both you after the clean:
+    /// your own work and your AI tools'. A commit someone else wrote, or one carrying your address without being yours to vouch for,
+    /// only gets signed if its author is you. Rewriting dropped the old signatures.
     public func resign(_ repo: String) async throws {
         guard await canSign(repo) else { throw Failure("No signing key is set (git config user.signingkey), so commits were not signed.") }
         let refs = try await scopedRefs(repo) ?? ["--branches", "--tags"]
-        let filter = #"if [ "$GIT_COMMITTER_EMAIL" = "$RC_SIGN_EMAIL" ]; then git commit-tree -S "$@"; else git commit-tree "$@"; fi"#
+        let filter = #"if [ "$GIT_COMMITTER_EMAIL" = "$RC_SIGN_EMAIL" ] && [ "$GIT_AUTHOR_EMAIL" = "$RC_SIGN_EMAIL" ]; then git commit-tree -S "$@"; else git commit-tree "$@"; fi"#
         try await must("git", ["filter-branch", "-f", "--commit-filter", filter, "--tag-name-filter", "cat", "--"] + refs, in: repo,
                        env: ["FILTER_BRANCH_SQUELCH_WARNING": "1", "RC_SIGN_EMAIL": rules.identity.email],
                        shown: "git filter-branch (sign commits by \(rules.identity.email))")

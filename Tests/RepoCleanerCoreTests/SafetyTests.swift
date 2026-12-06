@@ -124,8 +124,12 @@ private func shas(_ f: Fixture) async throws -> String {
     let e = f.engine()
     try await e.rewrite(f.repo)
     try await e.resign(f.repo)
-    let signed = try await Fixture.git(["log", "--format=%ce %G?"], in: f.repo)
     #expect(try await Fixture.git(["cat-file", "commit", "HEAD"], in: f.repo).contains("gpgsig"))
+    let signed = try await Fixture.git(["log", "--format=%ae %H"], in: f.repo).split(separator: "\n")
+    for line in signed {
+        let parts = line.split(separator: " "), body = try await Fixture.git(["cat-file", "commit", String(parts[1])], in: f.repo)
+        #expect(body.contains("gpgsig") == (parts[0] == "owner@example.com"), "only your own commits are signed")
+    }
     #expect(try await Fixture.git(["for-each-ref", "refs/original"], in: f.repo).isEmpty)
     #expect(try await e.inspect(f.repo).isClean)
     #expect(!signed.isEmpty)
@@ -158,4 +162,30 @@ private func shas(_ f: Fixture) async throws -> String {
     #expect(await e.hookState(f.repo) == .none)
     try await Fixture.git(["config", "core.hooksPath", ".husky"], in: f.repo)
     if case .blocked = await e.hookState(f.repo) {} else { Issue.record("another tool's hooks are left alone") }
+}
+
+@Test func cleaningTextMatchesTheRewrite() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let message = "feat: x\n\nBody.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-Authored-By: Claude <noreply@anthropic.com>\nCo-authored-by: Pat Human <pat@example.com>\nCo-authored-by: Me <me-old@example.com>"
+    try await f.commit("Sole Owner", "owner@example.com", message)
+    try await f.engine().rewrite(f.repo)
+    let rewritten = try await Fixture.git(["log", "-1", "--format=%B"], in: f.repo)
+    #expect(f.rules.clean(text: message) + "\n" == rewritten, "Swift and the filter-repo callback clean a message identically")
+}
+
+@Test func protectionBodyKeepsEverySettingButForcePush() throws {
+    let get = """
+    {"required_status_checks":{"strict":true,"contexts":["ci"],"checks":[{"context":"ci","app_id":null}]},
+     "enforce_admins":{"enabled":true},"required_pull_request_reviews":{"dismiss_stale_reviews":true,"required_approving_review_count":1,
+     "dismissal_restrictions":{"users":[{"login":"pat"}],"teams":[],"apps":[]}},
+     "restrictions":{"users":[],"teams":[{"slug":"core"}],"apps":[]},"allow_force_pushes":{"enabled":false},"lock_branch":{"enabled":false}}
+    """
+    let g = try JSONSerialization.jsonObject(with: Data(get.utf8)) as! [String: Any]
+    let put = GitHub.putBody(g, allowForce: true), back = GitHub.putBody(g, allowForce: nil)
+    #expect(put["allow_force_pushes"] as? Bool == true && back["allow_force_pushes"] as? Bool == false)
+    #expect(back["enforce_admins"] as? Bool == true)
+    #expect(((back["required_status_checks"] as? [String: Any])?["checks"] as? [[String: Any]])?.first?["context"] as? String == "ci")
+    #expect(((back["required_pull_request_reviews"] as? [String: Any])?["dismissal_restrictions"] as? [String: Any])?["users"] as? [String] == ["pat"])
+    #expect((back["restrictions"] as? [String: Any])?["teams"] as? [String] == ["core"])
+    #expect(GitHub.slug("git@github.com:Owner/Repo.git")! == ("owner", "repo"))
 }

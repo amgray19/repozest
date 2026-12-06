@@ -72,6 +72,9 @@ public struct SetupItem: Identifiable, Sendable, Equatable {
     public let title: String
     public let detail: String
     public let ok: Bool
+    public init(id: String, kind: Kind, title: String, detail: String, ok: Bool) {
+        self.id = id; self.kind = kind; self.title = title; self.detail = detail; self.ok = ok
+    }
 }
 
 /// Which refs a clean touches. Everything by default; leaving tags out keeps release tags pointing at the history they were made from.

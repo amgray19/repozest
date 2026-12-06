@@ -2,6 +2,13 @@ import AppKit
 import RepoCleanerCore
 import SwiftUI
 
+/// Rewrite history and force-push, or add a .mailmap and push normally (nothing anyone has cloned changes).
+enum CleanMethod: String, CaseIterable, Identifiable, Codable {
+    case rewrite, mailmap
+    var id: Self { self }
+    var title: String { self == .rewrite ? "Rewrite history" : "Add a .mailmap (no force-push)" }
+}
+
 enum DirtyAction: String, CaseIterable, Identifiable, Codable {
     case skip, asIs, commit
     var id: Self { self }
@@ -24,8 +31,8 @@ enum RepoStatus: Equatable {
 }
 
 struct Verification: Equatable {
-    var trailers: Int, toClaim: Int, kept: Int
-    var ok: Bool { trailers == 0 && toClaim == 0 }
+    var trailers: Int, toClaim: Int, kept: Int, footers = 0
+    var ok: Bool { trailers == 0 && toClaim == 0 && footers == 0 }
 }
 
 struct Repo: Identifiable {
@@ -40,6 +47,17 @@ struct Repo: Identifiable {
     var access = WriteAccess.unknown
     /// Set when another copy in the list shares this remote and this one trails it: that copy's path.
     var olderThan: String?
+    var scope = Scope()
+    var method = CleanMethod.rewrite
+    /// When the last clean's local undo point was saved, if it is still within 7 days.
+    var undoDate: Date?
+    var hook = HookState.none
+    /// Secrets found by a scan; the ticked ones are removed in the next clean.
+    var secrets: [SecretFinding]?
+    var removeSecrets: Set<SecretFinding.ID> = []
+    var largeFiles: [LargeFile] = []
+    /// What GitHub says about the remote, when signed in.
+    var github: GitHubRepo?
     var name: String { (id as NSString).lastPathComponent }
     var notYours: Bool { access == .no }
     var needsYou: Bool {
@@ -67,6 +85,11 @@ struct PendingRun: Identifiable {
 struct RunResult: Identifiable {
     let id: String
     let status: RepoStatus
+    var before = Analysis()
+    var verification: Verification?
+    var backup: String?
+    var secretsRemoved = 0
+    var started = Date(), finished = Date()
     var name: String { (id as NSString).lastPathComponent }
 }
 
@@ -86,6 +109,8 @@ struct SavedRepo: Codable, Equatable {
     var include: Bool?
     var dirtyAction: DirtyAction
     var profile: Profile.ID?
+    var scope: Scope?
+    var method: CleanMethod?
 }
 
 struct SavedProfiles: Codable {
@@ -124,6 +149,11 @@ struct SavedProfiles: Codable {
     var backupMode: BackupMode { didSet { UserDefaults.standard.set(backupMode.rawValue, forKey: "backupMode") } }
     var extraAI: [String] { didSet { UserDefaults.standard.set(extraAI, forKey: "extraAIPatterns") } }
     var scanHidden: Bool { didSet { UserDefaults.standard.set(scanHidden, forKey: "scanHidden") } }
+    /// Off means local undo points are the only safety copy.
+    var backupsEnabled: Bool { didSet { UserDefaults.standard.set(backupsEnabled, forKey: "backupsEnabled"); Task { await checkSetup() } } }
+    var keepBackups: Int { didSet { UserDefaults.standard.set(keepBackups, forKey: "keepBackups") } }
+    var showPreview: Repo.ID?
+    var showAddresses = false
 
     @ObservationIgnored private let logSink: AsyncStream<String>.Continuation
 
@@ -134,6 +164,8 @@ struct SavedProfiles: Codable {
         sort = RepoSort(rawValue: d.string(forKey: "sort") ?? "") ?? .name
         extraAI = d.stringArray(forKey: "extraAIPatterns") ?? []
         scanHidden = d.bool(forKey: "scanHidden")
+        backupsEnabled = d.object(forKey: "backupsEnabled") as? Bool ?? true
+        keepBackups = d.integer(forKey: "keepBackups")
         // One ordered stream, so output from background processes lands in the console in sequence.
         let (stream, sink) = AsyncStream.makeStream(of: String.self)
         logSink = sink
@@ -199,12 +231,18 @@ struct SavedProfiles: Codable {
 
     /// The engine for no repo in particular: backups, setup, finding repos.
     var engine: Engine { engine(rules: defaultProfile.rules(extraAI: extraAI)) }
-    func engine(for path: String) -> Engine { engine(rules: profile(forPath: path).rules(extraAI: extraAI)) }
+    func engine(for path: String) -> Engine {
+        var e = engine(rules: profile(forPath: path).rules(extraAI: extraAI))
+        e.scope = repo(path)?.scope ?? Scope()
+        return e
+    }
     func rules(for path: String) -> Rules { profile(forPath: path).rules(extraAI: extraAI) }
     private func engine(rules: Rules) -> Engine {
         let sink = logSink
-        return Engine(backupBase: backupFolder.isEmpty ? nil : backupFolder, filterRepo: Self.filterRepoPath, rules: rules,
-                      backupMode: backupMode) { sink.yield($0) }
+        var e = Engine(backupBase: backupFolder.isEmpty ? nil : backupFolder, filterRepo: Self.filterRepoPath, rules: rules,
+                       backupMode: backupMode) { sink.yield($0) }
+        e.keepBackups = keepBackups
+        return e
     }
 
     // MARK: Saving
@@ -236,7 +274,8 @@ struct SavedProfiles: Codable {
 
     private func saveRepos() {
         guard loaded else { return }
-        let saved = repos.map { SavedRepo(path: $0.id, include: $0.includeOverride, dirtyAction: $0.dirtyAction, profile: $0.profileOverride) }
+        let saved = repos.map { SavedRepo(path: $0.id, include: $0.includeOverride, dirtyAction: $0.dirtyAction, profile: $0.profileOverride,
+                                          scope: $0.scope.isAll ? nil : $0.scope, method: $0.method == .rewrite ? nil : $0.method) }
         guard saved != lastSaved else { return }   // status changes alone never touch the disk
         lastSaved = saved
         Self.write(saved, to: "repos.json")
@@ -337,6 +376,7 @@ struct SavedProfiles: Codable {
             }
             var r = Repo(id: s.path)
             r.includeOverride = s.include; r.dirtyAction = s.dirtyAction; r.profileOverride = s.profile
+            r.scope = s.scope ?? Scope(); r.method = s.method ?? .rewrite
             repos.append(r)
         }
         lastSaved = saved.filter { s in repos.contains { $0.id == s.path } }
@@ -387,8 +427,14 @@ struct SavedProfiles: Codable {
         return older
     }
 
+    /// Why a clean can't run its safety copy right now, or nil.
+    var backupProblem: String? { backupsEnabled ? engine.backupProblem : nil }
+
     func checkSetup(showIfNeeded: Bool = false) async {
-        setupItems = await engine.setup()
+        setupItems = await engine.setup().map { item in
+            guard item.kind == .backups, !backupsEnabled else { return item }
+            return SetupItem(id: item.id, kind: item.kind, title: item.title, detail: "Off. Each clean keeps a local undo point for 7 days instead.", ok: true)
+        }
         if showIfNeeded, setupItems.contains(where: { !$0.ok }) { showSetup = true }
     }
 
@@ -447,8 +493,10 @@ struct SavedProfiles: Codable {
 
     func inspect(_ id: String) async {
         do {
-            let info = try await engine(for: id).inspect(id)
-            update(id) { $0.info = info; if $0.status == .inspecting { $0.status = .ready } }
+            let e = engine(for: id)
+            let info = try await e.inspect(id)
+            let undo = await e.undoPoint(id)?.date, hook = await e.hookState(id)
+            update(id) { $0.info = info; $0.undoDate = undo; $0.hook = hook; if $0.status == .inspecting { $0.status = .ready } }
         } catch { update(id) { $0.status = .error(message(error)) } }
     }
 
@@ -564,7 +612,7 @@ struct SavedProfiles: Codable {
                 alert("Set a name and email first", "The \(profile(forPath: first.0).label) profile, used by \((first.0 as NSString).lastPathComponent), has no Git identity. Set it in Settings > Profiles.")
                 return
             }
-            if let problem = engine.backupProblem { alert("Backups aren't available", problem); return }
+            if let problem = backupProblem { alert("Backups aren't available", problem); return }
         }
         if confirm.map({ !$0 }) ?? autoPush { start(run, push: true) } else { pendingRun = run }
     }
@@ -576,14 +624,24 @@ struct SavedProfiles: Codable {
         running = true; stopRequested = false; done = 0; total = run.jobs.count
         Task {
             var ran: [String] = []
+            report = [:]
             for (id, job) in run.jobs {
                 if stopRequested { break }
+                let started = Date()
                 await process(id, job, push: push)
+                report[id]?.started = started
                 ran.append(id)
                 done += 1
             }
             running = false; stopRequested = false
-            lastRun = ran.compactMap { id in repo(id).map { RunResult(id: id, status: $0.status) } }
+            lastRun = ran.compactMap { id in
+                repo(id).map { r in
+                    var result = report[id] ?? RunResult(id: id, status: r.status)
+                    result = RunResult(id: id, status: r.status, before: result.before, verification: result.verification, backup: result.backup,
+                                       secretsRemoved: result.secretsRemoved, started: result.started, finished: Date())
+                    return result
+                }
+            }
             if ran.count > 1 { showResults = true }
             finished()
         }
@@ -604,7 +662,7 @@ struct SavedProfiles: Codable {
     func pushNow(_ id: String) { run(only: [id], job: .push) }
     func takeRemote(_ id: String) {
         if case .remoteAhead(.alreadyRewritten, _) = repo(id)?.status {
-            if let problem = engine.backupProblem { alert("Backups aren't available", problem); return }
+            if let problem = backupProblem { alert("Backups aren't available", problem); return }
             guard alert("Use the remote's version of \((id as NSString).lastPathComponent)?",
                         "This copy is backed up first, then its branches are moved to the remote's cleaned history. The files stay the same.",
                         confirm: "Use Remote Version") else { return }
@@ -617,20 +675,36 @@ struct SavedProfiles: Codable {
     }
     func retryFailed() { run(only: failed.map(\.id), job: .push, confirm: false) }
 
+    /// Details for the run report, filled in as each repo runs.
+    @ObservationIgnored private var report: [String: RunResult] = [:]
+
+    /// A safety copy before history changes: the backup folder when backups are on, and always a local undo point.
+    private func safetyCopy(_ id: String, _ engine: Engine) async throws {
+        if backupsEnabled {
+            setStatus(id, "Backing up")
+            report[id]?.backup = try await engine.backup(id)
+        }
+        setStatus(id, "Saving an undo point")
+        try await engine.saveUndo(id)
+        update(id) { $0.undoDate = Date() }
+    }
+
     private func process(_ id: String, _ job: Job, push: Bool) async {
         let engine = engine(for: id)
         let profile = profile(forPath: id)
         let name = (id as NSString).lastPathComponent
         append("\n===== \(name) (\(profile.label): \(profile.identity.line)) =====\n")
-        update(id) { $0.verification = nil }
+        update(id) { $0.verification = nil; $0.largeFiles = [] }
+        report[id] = RunResult(id: id, status: .ready, before: repo(id)?.info.analysis ?? Analysis())
+        var force = true
         do {
             if repo(id)?.notYours == true { throw Failure("The remote doesn't accept pushes from you, so RepoCleaner leaves this repository alone.") }
             switch job {
             case .takeRemote:
                 setStatus(id, "Checking the remote")
-                // The check is expected to report the gap here; only a reset to a cleaned remote needs a backup first.
+                // The check is expected to report the gap here; only a reset to a cleaned remote needs a safety copy first.
                 do { try await engine.checkRemoteNotAhead(id) } catch let gap as RemoteAhead {
-                    if gap.gap == .alreadyRewritten { setStatus(id, "Backing up"); try await engine.backup(id) }
+                    if gap.gap == .alreadyRewritten { try await safetyCopy(id, engine) }
                 }
                 setStatus(id, "Updating from the remote"); try await engine.takeRemote(id)
                 let info = try await engine.inspect(id)
@@ -643,21 +717,49 @@ struct SavedProfiles: Codable {
             case .clean(let commit):
                 try await checkRemote(id, engine)
                 if commit { setStatus(id, "Committing changes"); try await engine.commitAll(id) }
-                setStatus(id, "Backing up"); try await engine.backup(id)
-                setStatus(id, "Rewriting history"); try await engine.rewrite(id)
-                setStatus(id, "Verifying")
-                let a = try await engine.inspect(id).analysis
-                let v = Verification(trailers: a.trailers, toClaim: a.toClaim, kept: a.kept)
-                update(id) { $0.verification = v }
-                append("Verified: \(v.trailers) AI co-author trailers remain, \(v.toClaim) commits still not yours, \(v.kept) other contributors kept.\n")
-                guard v.ok else { throw Failure("Verification failed, so nothing was pushed. The backup is safe.") }
+                if repo(id)?.method == .mailmap {
+                    setStatus(id, "Writing .mailmap")
+                    let n = try await engine.writeMailmap(id)
+                    append(n == 0 ? ".mailmap already credits every address.\n" : "Added \(plural(n, "line", "lines")) to .mailmap and committed it.\n")
+                    force = false
+                } else {
+                    try await safetyCopy(id, engine)
+                    setStatus(id, "Rewriting history"); try await engine.rewrite(id)
+                    if let r = repo(id), let found = r.secrets {
+                        let chosen = found.filter { r.removeSecrets.contains($0.id) }
+                        if !chosen.isEmpty {
+                            setStatus(id, "Removing secrets"); try await engine.removeSecrets(id, chosen)
+                            report[id]?.secretsRemoved = chosen.count
+                            update(id) { $0.secrets = nil; $0.removeSecrets = [] }
+                        }
+                    }
+                    if profile.signCommits {
+                        if await engine.canSign(id) { setStatus(id, "Signing commits"); try await engine.resign(id) }
+                        else { append("Not signed: this repository has no signing key (git config user.signingkey).\n") }
+                    }
+                    setStatus(id, "Verifying")
+                    let a = try await engine.inspect(id).analysis
+                    let v = Verification(trailers: a.trailers, toClaim: a.toClaim, kept: a.kept, footers: a.footers)
+                    update(id) { $0.verification = v }
+                    report[id]?.verification = v
+                    append("Verified: \(v.trailers) AI co-author trailers and \(v.footers) AI footer lines remain, \(v.toClaim) commits still not yours, \(v.kept) other contributors kept.\n")
+                    guard v.ok else { throw Failure("Verification failed, so nothing was pushed. Undo Last Clean puts it back.") }
+                }
                 if profile.setRepoEmail { try await engine.setLocalIdentity(id) }
             }
             let info = try await engine.inspect(id)
             update(id) { $0.info = info; $0.includeOverride = nil }
-            guard !info.origin.isEmpty else { update(id) { $0.status = .done("Cleaned on this Mac") }; return }
-            guard push else { update(id) { $0.status = .skipped("Cleaned, not pushed") }; return }
-            try await self.push(id, engine)
+            let done = force ? "Cleaned" : "Credited with .mailmap"
+            guard !info.origin.isEmpty else { update(id) { $0.status = .done("\(done) on this Mac") }; return }
+            guard push else { update(id) { $0.status = .skipped("\(done), not pushed") }; return }
+            setStatus(id, "Checking file sizes")
+            let big = try await engine.largeFiles(id)
+            if !big.isEmpty {
+                append("Not pushed: \(big.map { "\($0.path) (\($0.bytes / 1_048_576) MB)" }.joined(separator: ", ")) exceed GitHub's 100 MB limit.\n")
+                update(id) { $0.largeFiles = big; $0.status = .tooLarge }
+                return
+            }
+            try await self.push(id, engine, force: force)
         } catch let gap as RemoteAhead {
             append("STOPPED: \(message(gap))\n")
             update(id) { $0.status = .remoteAhead(gap.gap, gap.branches) }
@@ -679,12 +781,12 @@ struct SavedProfiles: Codable {
         }
     }
 
-    private func push(_ id: String, _ engine: Engine) async throws {
+    private func push(_ id: String, _ engine: Engine, force: Bool = true) async throws {
         setStatus(id, "Pushing")
-        let result = try await engine.push(id)
+        let result = try await engine.push(id, force: force)
         update(id) {
             $0.status = switch result {
-            case .ok: .done("Pushed")
+            case .ok: .done(force ? "Pushed" : "Credited with .mailmap and pushed")
             case .tooLarge: .tooLarge
             case .protected: .protected
             case .auth: .auth
@@ -695,7 +797,7 @@ struct SavedProfiles: Codable {
 
     func stripAndRetry(_ id: String) {
         guard !running, let r = repo(id) else { return }
-        if let problem = engine.backupProblem { alert("Backups aren't available", problem); return }
+        if let problem = backupProblem { alert("Backups aren't available", problem); return }
         guard alert("Strip large files from \(r.name)?",
                     "RepoCleaner backs it up first, then removes every file over 95 MB from its entire history and pushes again. Only the backup can bring those files back.",
                     confirm: "Strip and Push", destructive: true) else { return }
@@ -703,7 +805,7 @@ struct SavedProfiles: Codable {
         running = true; done = 0; total = 1
         Task {
             do {
-                setStatus(id, "Backing up"); try await engine.backup(id)
+                try await safetyCopy(id, engine)
                 setStatus(id, "Stripping files over 95 MB"); try await engine.stripBigFiles(id)
                 let info = try await engine.inspect(id)
                 update(id) { $0.info = info }

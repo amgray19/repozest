@@ -10,6 +10,10 @@ public struct Profile: Codable, Identifiable, Sendable, Equatable {
     public var folders: [String] = []
     /// After a clean, set this identity in the repo's own Git config so new commits match.
     public var setRepoEmail = false
+    /// Stored optional so profiles saved before signing existed still load.
+    private var sign: Bool?
+    /// Sign the commits a clean credits to this identity with the Git signing key.
+    public var signCommits: Bool { get { sign ?? false } set { sign = newValue } }
 
     public init(label: String, identity: Identity, aliases: [String] = [], folders: [String] = []) {
         self.label = label; self.identity = identity; self.aliases = aliases; self.folders = folders
