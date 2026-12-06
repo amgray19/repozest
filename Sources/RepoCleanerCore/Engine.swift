@@ -169,18 +169,37 @@ public struct Engine: Sendable {
         return i
     }
 
-    /// For network calls the app makes on its own: no hooks, no repo-chosen programs on either end, no ext:: remotes.
-    static let automatic = ["-c", "core.hooksPath=/dev/null", "-c", "remote.origin.uploadpack=git-upload-pack",
-                            "-c", "remote.origin.receivepack=git-receive-pack", "-c", "protocol.ext.allow=never"]
+    /// Network calls the app makes on its own run in an empty scratch folder with only the remote's address,
+    /// so nothing in the repo's config (hooks, credential helpers, proxies, transport programs) is read.
+    /// Only ordinary transports are allowed: no ext:: or other remote helpers.
+    static let outside = ["-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "protocol.http.allow=always",
+                          "-c", "protocol.ssh.allow=always", "-c", "protocol.git.allow=always", "-c", "protocol.file.allow=always"]
 
-    /// A dry-run push to a branch name nothing uses: the server checks write access, and nothing is sent or changed.
+    private func scratch<T>(_ body: (String) async throws -> T) async throws -> T {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("rc-probe-\(UUID().uuidString)").path
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        return try await body(dir)
+    }
+
+    // System config stays: it is the Mac's (Apple Git keeps the Keychain sign-in there), not the repo's.
+    private static let probeEnv = ["GIT_SSH_COMMAND": "ssh -o BatchMode=yes -o ConnectTimeout=15"]
+
+    /// A dry-run push of a throwaway commit to a branch name nothing uses: the server checks write access,
+    /// and nothing is sent or changed.
     public func writeAccess(_ repo: String) async -> WriteAccess {
-        guard await !origin(repo).isEmpty else { return .unknown }
-        let cfg = Self.automatic + ["-c", "http.lowSpeedLimit=1", "-c", "http.lowSpeedTime=20"]
-        guard let r = try? await Tool.run("git", cfg + ["push", "--dry-run", "--no-verify", "--porcelain", "origin", "HEAD:refs/heads/repocleaner-write-check"],
-                                         in: repo, env: ["GIT_SSH_COMMAND": "ssh -o BatchMode=yes -o ConnectTimeout=15"], log: { _ in })
-        else { return .unknown }
-        return WriteAccess.classify(code: r.code, output: r.out)
+        let url = await origin(repo)
+        guard !url.isEmpty else { return .unknown }
+        return (try? await scratch { dir in
+            guard try await Tool.run("git", ["init", "-q", "--template=", dir]).code == 0 else { return .unknown }
+            let sha = try await Tool.run("git", ["-c", "user.name=RepoCleaner", "-c", "user.email=probe@invalid", "commit-tree",
+                                                "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", "write check"], in: dir)
+                .out.trimmingCharacters(in: .whitespacesAndNewlines)
+            let r = try await Tool.run("git", Self.outside + ["-c", "http.lowSpeedLimit=1", "-c", "http.lowSpeedTime=20",
+                                       "push", "--dry-run", "--no-verify", "--porcelain", url, "\(sha):refs/heads/repocleaner-write-check"],
+                                       in: dir, env: Self.probeEnv, log: { _ in })
+            return WriteAccess.classify(code: r.code, output: r.out)
+        }) ?? .unknown
     }
 
     /// The remote's address in one form, so SSH and HTTPS clones of the same repository compare equal.
@@ -193,12 +212,24 @@ public struct Engine: Sendable {
         return s
     }
 
-    /// How far this copy trails the remote: nil when it is up to date or ahead. With `fetch: false` it reads only
-    /// local refs and runs no repository programs, so it is safe on repos the user has not chosen.
-    public func staleness(_ repo: String, fetch: Bool) async -> RemoteGap? {
-        guard await !origin(repo).isEmpty else { return nil }
-        if fetch, (try? await Tool.run("git", Self.automatic + ["fetch", "--quiet", "--prune", "--no-tags", "origin"], in: repo))?.code != 0 { return nil }
-        return (try? await remoteGaps(repo))?.values.max()
+    /// How far this copy trails the remote: nil when it is up to date or ahead. With `online: false` it reads only
+    /// local refs. Online, it asks the remote for its branch tips from a scratch folder (no repo config read) and
+    /// reports `.behind` when a tip is missing here or not in the matching local branch. Neither way runs a repo program.
+    public func staleness(_ repo: String, online: Bool) async -> RemoteGap? {
+        let url = await origin(repo)
+        guard !url.isEmpty else { return nil }
+        guard online else { return (try? await remoteGaps(repo))?.values.max() }
+        guard let listing = try? await scratch({ dir in
+            try await Tool.run("git", Self.outside + ["ls-remote", "--heads", url], in: dir, env: Self.probeEnv)
+        }), listing.code == 0 else { return nil }
+        for line in listing.out.split(separator: "\n") {
+            let parts = line.split(separator: "\t")
+            guard parts.count == 2, parts[1].hasPrefix("refs/heads/") else { continue }
+            let sha = String(parts[0]), local = String(parts[1])
+            guard (try? await Tool.run("git", ["show-ref", "--verify", "--quiet", local], in: repo))?.code == 0 else { continue }
+            if (try? await Tool.run("git", ["merge-base", "--is-ancestor", sha, local], in: repo))?.code != 0 { return .behind }
+        }
+        return nil
     }
 
     /// Future commits in this repo carry the profile's identity, whatever the global setting says.

@@ -367,7 +367,7 @@ struct SavedProfiles: Codable {
         let groups = Dictionary(grouping: repos.filter { !$0.info.origin.isEmpty }) { Engine.normalizeRemote($0.info.origin) }
         for copies in groups.values where copies.count > 1 {
             var gaps: [String: RemoteGap] = [:]
-            for c in copies { gaps[c.id] = await engine(for: c.id).staleness(c.id, fetch: true) }
+            for c in copies { gaps[c.id] = await engine(for: c.id).staleness(c.id, online: true) }
             guard let live = copies.first(where: { gaps[$0.id] == nil }) else { continue }
             for c in copies where gaps[c.id] != nil { update(c.id) { $0.olderThan = live.id } }
         }
@@ -380,7 +380,7 @@ struct SavedProfiles: Codable {
         var older: [String: String] = [:]
         for copies in groups.values where copies.count > 1 {
             var gaps: [String: RemoteGap] = [:]
-            for c in copies { gaps[c.0] = await engine(for: c.0).staleness(c.0, fetch: false) }
+            for c in copies { gaps[c.0] = await engine(for: c.0).staleness(c.0, online: false) }
             guard let live = copies.first(where: { gaps[$0.0] == nil }) else { continue }
             for c in copies where gaps[c.0] != nil { older[c.0] = live.0 }
         }

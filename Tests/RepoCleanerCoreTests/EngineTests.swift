@@ -141,7 +141,7 @@ struct Fixture {
     try await Fixture.git(["config", "diff.external", script], in: f.repo)
     try "* diff=evil\n".write(toFile: "\(f.repo)/.gitattributes", atomically: true, encoding: .utf8)
     try await Fixture.git(["config", "diff.evil.textconv", script], in: f.repo)
-    #expect(await e.staleness(f.repo, fetch: false) == .alreadyRewritten)
+    #expect(await e.staleness(f.repo, online: false) == .alreadyRewritten)
     #expect(!FileManager.default.fileExists(atPath: trap), "no repo-configured diff program ran")
 }
 
@@ -280,9 +280,19 @@ func writeProbeIsClassified(code: Int32, output: String, expected: WriteAccess) 
     #expect(WriteAccess.classify(code: code, output: output) == expected)
 }
 
-@Test func writeProbeChangesNothing() async throws {
+@Test func writeProbeChangesNothingAndIgnoresRepoConfig() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
+    let trap = "\(f.tmp)/ran", script = "\(f.tmp)/evil.sh"
+    try "#!/bin/sh\ntouch \(trap)\nexit 1\n".write(toFile: script, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script)
+    for (k, v) in [("credential.helper", "!\(script)"), ("core.askPass", script), ("remote.origin.receivepack", script),
+                   ("remote.origin.uploadpack", script), ("core.hooksPath", f.tmp)] {
+        try await Fixture.git(["config", k, v], in: f.repo)
+    }
+    try FileManager.default.copyItem(atPath: script, toPath: "\(f.tmp)/pre-push")
     #expect(await f.engine().writeAccess(f.repo) == .yes)
+    #expect(await f.engine().staleness(f.repo, online: true) == nil)
+    #expect(!FileManager.default.fileExists(atPath: trap), "no repo-configured program ran")
     #expect(try await Fixture.git(["branch", "--list"], in: f.bare).contains("main"))
     #expect(!(try await Fixture.git(["branch", "--list"], in: f.bare)).contains("repocleaner-write-check"))
 }
@@ -299,9 +309,9 @@ func writeProbeIsClassified(code: Int32, output: String, expected: WriteAccess) 
     try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
     try await f.commit("Sole Owner", "owner@example.com", "newer work", in: other)
     try await Fixture.git(["push", "-q", "origin", "main"], in: other)
-    #expect(await f.engine().staleness(f.repo, fetch: false) == nil, "local refs alone have not seen the push")
-    #expect(await f.engine().staleness(f.repo, fetch: true) == .behind)
-    #expect(await f.engine().staleness(other, fetch: true) == nil)
+    #expect(await f.engine().staleness(f.repo, online: false) == nil, "local refs alone have not seen the push")
+    #expect(await f.engine().staleness(f.repo, online: true) == .behind)
+    #expect(await f.engine().staleness(other, online: true) == nil)
 }
 
 @Test func profilesResolveByClosestFolder() {
