@@ -64,7 +64,14 @@ public struct Rules: Sendable {
     }
 
     var mine: Set<String> {
-        Set(([identity.email] + aliases).map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty })
+        Set(([identity.email] + aliases).map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter(Self.isAddress))
+    }
+
+    /// local@domain with no spaces or brackets. Anything looser could make a stray string match other people.
+    public static func isAddress(_ s: String) -> Bool {
+        let parts = s.split(separator: "@", omittingEmptySubsequences: false)
+        return parts.count == 2 && !parts[0].isEmpty && !parts[1].isEmpty
+            && !s.contains(where: { $0.isWhitespace || "<>".contains($0) })
     }
     var literals: [String] { extraAI.map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty } }
 
@@ -81,10 +88,14 @@ public struct Rules: Sendable {
         return isAI("\(name) <\(email)>") ? .ai : .kept
     }
 
-    /// A trailer is removed when it names an AI tool or you; a person's trailer stays.
+    static let bracketed = try! NSRegularExpression(pattern: #"<([^>]*)>"#)
+
+    /// A trailer is removed when it names an AI tool or exactly one of your addresses; a person's trailer stays.
     public func strips(trailer value: String) -> Bool {
-        let v = value.lowercased()
-        return isAI(value) || mine.contains { v.contains($0) }
+        if isAI(value) { return true }
+        guard let m = Self.bracketed.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)),
+              let r = Range(m.range(at: 1), in: value) else { return false }
+        return isMine(String(value[r]))
     }
 
     /// A hint, not a rule: an address with your login or email username, or your first and last name.
@@ -153,7 +164,8 @@ public struct Rules: Sendable {
             commit.committer_name, commit.committer_email = name, email
         def trailer(m):
             v = m.group(1)
-            return b"" if ours(v) or any(x in v.lower() for x in mine) else m.group(0)
+            a = re.search(rb"<([^>]*)>", v)
+            return b"" if ours(v) or (a is not None and a.group(1).strip().lower() in mine) else m.group(0)
         msg = re.sub(rb"(?im)^[ \t]*co-authored-by:([^\n]*)(?:\n|$)", trailer, commit.message)
         if msg != commit.message:
             commit.message = re.sub(rb"\n{3,}", b"\n\n", msg).rstrip() + b"\n"

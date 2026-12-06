@@ -238,7 +238,7 @@ public struct Engine: Sendable {
                 guard try await git(repo, ["--no-optional-locks", "status", "--porcelain"]).isEmpty else {
                     throw Failure("Uncommitted changes, so \(b) was not updated. Commit or stash them first.")
                 }
-                try await must("git", gap == .behind ? ["merge", "--ff-only", "origin/\(b)"] : ["reset", "--keep", "origin/\(b)"], in: repo)
+                try await must("git", gap == .behind ? ["merge", "--ff-only", "refs/remotes/origin/\(b)"] : ["reset", "--keep", "refs/remotes/origin/\(b)"], in: repo)
             } else {
                 try await must("git", ["update-ref", "refs/heads/\(b)", "refs/remotes/origin/\(b)"], in: repo)
             }

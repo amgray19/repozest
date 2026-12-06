@@ -210,7 +210,7 @@ enum Job { case push, asIs, clean(commit: Bool), takeRemote }
 
     /// "This is me": the address joins your other addresses and every repo is re-read.
     func claim(_ email: String) {
-        guard !email.isEmpty, !rules.isMine(email) else { return }
+        guard Rules.isAddress(email), !rules.isMine(email) else { return }
         aliases.append(email)
         refresh()
     }

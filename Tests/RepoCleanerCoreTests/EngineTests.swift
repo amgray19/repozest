@@ -224,6 +224,18 @@ func pushRejectionsAreClassified(output: String, expected: PushResult) {
     #expect(r.role("Andrew Gray", "amgray19@Owners-MacBook-Pro.local") == .kept)   // a hint only, until you claim it
 }
 
+@Test func yourTrailersMatchByExactAddress() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try await f.commit("Other Person", "other@example.com",
+                       "x\n\nCo-authored-by: Old Me <me-old@example.com>\nCo-authored-by: Look Alike <not-me-old@example.com>")
+    let r = Rules(identity: f.me, aliases: ["me-old@example.com", "e", "a@", "x y@z"])
+    #expect(r.mine == ["owner@example.com", "me-old@example.com"], "malformed aliases are ignored")
+    #expect(r.strips(trailer: " Old Me <ME-OLD@example.com>") && !r.strips(trailer: " Look Alike <not-me-old@example.com>"))
+    try await f.engine().rewrite(f.repo)
+    let msg = try await Fixture.git(["log", "-1", "--format=%B"], in: f.repo)
+    #expect(!msg.contains("<me-old@example.com>") && msg.contains("Look Alike <not-me-old@example.com>"), "Python matches like Swift")
+}
+
 @Test func remoteURLHelpers() {
     #expect(webURL("git@github.com:o/r.git")?.absoluteString == "https://github.com/o/r")
     #expect(webURL("https://github.com/o/r.git")?.absoluteString == "https://github.com/o/r")
