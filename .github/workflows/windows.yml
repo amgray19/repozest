@@ -1,0 +1,32 @@
+# Builds the engine and CLI on Windows and runs their tests: the port's feedback loop while the Windows app is built.
+name: Windows
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      # Third-party action pinned to a commit, not a moving branch.
+      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
+        with:
+          swift-version: swift-6.2-release
+          swift-build: 6.2-RELEASE
+      - uses: actions/checkout@v7
+      - name: Tool versions
+        run: |
+          swift --version
+          git --version
+          python --version
+      - name: Build engine and CLI
+        run: swift build --build-tests
+      - name: Test
+        run: swift test
