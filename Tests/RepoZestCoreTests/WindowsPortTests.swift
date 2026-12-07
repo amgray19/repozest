@@ -60,7 +60,7 @@ final class Locked {
     }
     for (file, text) in [("top.txt", "1"), ("a/b/deep.txt", "2"), (".hidden", "3"), ("web/node_modules/pkg/index.js", "4"),
                          (".git/HEAD", "5"), (".git/repocleaner/undo.bundle", "6"), ("sub/.git/repocleaner/kept", "7"), ("venv", "8")] {
-        try text.write(toFile: "\(src)/\(file)", atomically: true, encoding: .utf8)
+        try Tool.exclusive { try text.write(toFile: "\(src)/\(file)", atomically: true, encoding: .utf8) }
     }
     try fm.createDirectory(atPath: dst, withIntermediateDirectories: true)
     try Engine.copyFolder(src, to: dst, skipping: ["node_modules", ".venv", "venv"], skippingFromRoot: [".git/repocleaner"])
@@ -79,7 +79,7 @@ final class Locked {
     defer { try? fm.removeItem(atPath: tmp) }
     try fm.createDirectory(atPath: "\(tmp)/src", withIntermediateDirectories: true)
     try fm.createDirectory(atPath: "\(tmp)/dst", withIntermediateDirectories: true)
-    try "secret".write(toFile: "\(tmp)/src/locked", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "secret".write(toFile: "\(tmp)/src/locked", atomically: true, encoding: .utf8) }
     let lock = try Locked("\(tmp)/src/locked")
     defer { lock.release() }
     #expect(throws: (any Error).self) { try Engine.copyFolder("\(tmp)/src", to: "\(tmp)/dst") }
@@ -91,10 +91,10 @@ final class Locked {
     let e = f.engine()
     let path = try await e.hookPath(f.repo)
     try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-    try Rules.windowsHook(f.rules.hookScript, python: Tool.path("python3")).write(toFile: path, atomically: true, encoding: .utf8)
+    try Tool.exclusive { try Rules.windowsHook(f.rules.hookScript, python: Tool.path("python3")).write(toFile: path, atomically: true, encoding: .utf8) }
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
     #expect(await e.hookState(f.repo) == .installed)
-    try "x".write(toFile: "\(f.repo)/new.txt", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "x".write(toFile: "\(f.repo)/new.txt", atomically: true, encoding: .utf8) }
     try await Fixture.git(["add", "new.txt"], in: f.repo)
     try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-q", "-m",
                            "new\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-Authored-By: Claude <noreply@anthropic.com>\nCo-authored-by: Pat Human <pat@example.com>"],

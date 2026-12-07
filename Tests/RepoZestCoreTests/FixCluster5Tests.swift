@@ -43,7 +43,7 @@ import Testing
 @Test(.enabled(if: notRoot, "mode 000 does not stop root")) func failedArchiveLeavesNoPartial() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
     let locked = "\(f.repo)/locked"
-    try "secret".write(toFile: locked, atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "secret".write(toFile: locked, atomically: true, encoding: .utf8) }
     let lock = try Locked(locked)
     defer { lock.release() }
     let e = f.engine()
@@ -71,7 +71,7 @@ import Testing
     let obj = "\(f.repo)/.git/objects/\(blob.prefix(2))/\(blob.dropFirst(2))"
     try #require(FileManager.default.fileExists(atPath: obj), "fixture blob must be loose")
     try FileManager.default.removeItem(atPath: obj)
-    try "garbage".write(toFile: obj, atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "garbage".write(toFile: obj, atomically: true, encoding: .utf8) }
     let e = f.engine(.files)
     await #expect(throws: Failure.self) { try await e.backup(f.repo) }
     #expect(e.latestBackup(f.repo) == nil)

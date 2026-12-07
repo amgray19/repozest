@@ -30,9 +30,9 @@ import Testing
 @Test func changesSetAsideComeBackAfterAClean() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
     let e = f.engine()
-    try "edited".write(toFile: "\(f.repo)/tracked.txt", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "edited".write(toFile: "\(f.repo)/tracked.txt", atomically: true, encoding: .utf8) }
     try await Fixture.git(["add", "tracked.txt"], in: f.repo)
-    try "work in progress".write(toFile: "\(f.repo)/notes.txt", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "work in progress".write(toFile: "\(f.repo)/notes.txt", atomically: true, encoding: .utf8) }
     #expect(try await e.setAside(f.repo) != nil)
     #expect(try await !e.inspect(f.repo).dirty)
     try await e.rewrite(f.repo)
@@ -83,12 +83,12 @@ import Testing
 @Test func untrackedFilesDontBlockAClean() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
     let e = f.engine()
-    try "Finder".write(toFile: "\(f.repo)/.DS_Store", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "Finder".write(toFile: "\(f.repo)/.DS_Store", atomically: true, encoding: .utf8) }
     #expect(try await !e.inspect(f.repo).dirty, "an untracked file isn't an uncommitted change")
     try await e.rewrite(f.repo)
     #expect(try String(contentsOfFile: "\(f.repo)/.DS_Store", encoding: .utf8) == "Finder", "the clean leaves it alone")
     #expect(try await e.inspect(f.repo).isClean)
-    try "edited".write(toFile: "\(f.repo)/tracked.txt", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "edited".write(toFile: "\(f.repo)/tracked.txt", atomically: true, encoding: .utf8) }
     _ = try await Fixture.git(["add", "tracked.txt"], in: f.repo)
     #expect(try await e.inspect(f.repo).dirty, "a tracked change still counts")
 }
@@ -96,8 +96,8 @@ import Testing
 @Test func cleanRemovesFinderFilesFromHistory() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
     try FileManager.default.createDirectory(atPath: "\(f.repo)/sub", withIntermediateDirectories: true)
-    try "x".write(toFile: "\(f.repo)/.DS_Store", atomically: true, encoding: .utf8)
-    try "x".write(toFile: "\(f.repo)/sub/.DS_Store", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "x".write(toFile: "\(f.repo)/.DS_Store", atomically: true, encoding: .utf8) }
+    try Tool.exclusive { try "x".write(toFile: "\(f.repo)/sub/.DS_Store", atomically: true, encoding: .utf8) }
     try await f.commit("Sam Owner", "sam@example.com", "oops")
     let e = f.engine()
     #expect(try await e.inspect(f.repo).finderFiles == 1)
@@ -105,8 +105,8 @@ import Testing
     #expect(try await Fixture.git(["log", "--all", "--format=%H", "--", ":(glob)**/.DS_Store"], in: f.repo).isEmpty)
     let i = try await e.inspect(f.repo)
     #expect(i.finderFiles == 0 && i.isClean)
-    try "y".write(toFile: "\(f.repo)/.DS_Store", atomically: true, encoding: .utf8)
-    try "work".write(toFile: "\(f.repo)/notes.txt", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "y".write(toFile: "\(f.repo)/.DS_Store", atomically: true, encoding: .utf8) }
+    try Tool.exclusive { try "work".write(toFile: "\(f.repo)/notes.txt", atomically: true, encoding: .utf8) }
     try await e.commitAll(f.repo)
     #expect(try await Fixture.git(["ls-files"], in: f.repo).contains("notes.txt"))
     #expect(try await !Fixture.git(["ls-files"], in: f.repo).contains(".DS_Store"), "a commit RepoZest makes skips Finder files")
@@ -127,9 +127,9 @@ import Testing
 
 @Test func changedTrackedFinderFileDoesntStopAClean() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
-    try "a".write(toFile: "\(f.repo)/.DS_Store", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "a".write(toFile: "\(f.repo)/.DS_Store", atomically: true, encoding: .utf8) }
     try await f.commit("Sam Owner", "sam@example.com", "committed by mistake")
-    try "b".write(toFile: "\(f.repo)/.DS_Store", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "b".write(toFile: "\(f.repo)/.DS_Store", atomically: true, encoding: .utf8) }
     let e = f.engine()
     #expect(try await !e.inspect(f.repo).dirty, "a changed .DS_Store isn't uncommitted work")
     try await e.commitAll(f.repo)   // nothing to save: no error
@@ -143,9 +143,9 @@ import Testing
     let before = await Engine.backupSize(f.repo)
     #expect(before > 0)
     try FileManager.default.createDirectory(atPath: "\(f.repo)/node_modules", withIntermediateDirectories: true)
-    try Data(count: 5_000_000).write(to: URL(fileURLWithPath: "\(f.repo)/node_modules/big"))
+    try Tool.exclusive { try Data(count: 5_000_000).write(to: URL(fileURLWithPath: "\(f.repo)/node_modules/big")) }
     #expect(await Engine.backupSize(f.repo) == before, "node_modules isn't backed up, so it isn't counted")
-    try Data(count: 5_000_000).write(to: URL(fileURLWithPath: "\(f.repo)/big"))
+    try Tool.exclusive { try Data(count: 5_000_000).write(to: URL(fileURLWithPath: "\(f.repo)/big")) }
     #expect(await Engine.backupSize(f.repo) >= before + 5_000_000)
 }
 

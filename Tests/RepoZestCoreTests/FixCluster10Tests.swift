@@ -6,7 +6,7 @@ import Foundation
     let support = FileManager.default.temporaryDirectory.appendingPathComponent("mig-\(UUID().uuidString)")
     let old = support.appendingPathComponent("RepoCleaner")
     try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
-    try Data("x".utf8).write(to: old.appendingPathComponent("profiles.json"))
+    try Tool.exclusive { try Data("x".utf8).write(to: old.appendingPathComponent("profiles.json")) }
     defer { try? FileManager.default.removeItem(at: support) }
     let suite = UserDefaults(suiteName: "mig-\(UUID().uuidString)")!
     Migration.fromRepoCleaner(support: support, defaults: suite, from: "none.\(UUID().uuidString)")
@@ -21,7 +21,7 @@ import Foundation
     let old = support.appendingPathComponent("RepoCleaner")
     try fm.createDirectory(at: old, withIntermediateDirectories: true)
     let locked = old.appendingPathComponent("locked.json")
-    try Data("x".utf8).write(to: locked)
+    try Tool.exclusive { try Data("x".utf8).write(to: locked) }
     let lock = try Locked(locked.path)
     defer {
         lock.release()
@@ -45,8 +45,8 @@ import Foundation
     let old = support.appendingPathComponent("RepoCleaner"), temp = support.appendingPathComponent("RepoZest.migrating")
     try fm.createDirectory(at: old, withIntermediateDirectories: true)
     try fm.createDirectory(at: temp, withIntermediateDirectories: true)
-    try Data("junk".utf8).write(to: temp.appendingPathComponent("stale.txt"))
-    try Data("x".utf8).write(to: old.appendingPathComponent("profiles.json"))
+    try Tool.exclusive { try Data("junk".utf8).write(to: temp.appendingPathComponent("stale.txt")) }
+    try Tool.exclusive { try Data("x".utf8).write(to: old.appendingPathComponent("profiles.json")) }
     defer { try? fm.removeItem(at: support) }
     let suite = UserDefaults(suiteName: "mig-\(UUID().uuidString)")!
     Migration.fromRepoCleaner(support: support, defaults: suite, from: "none.\(UUID().uuidString)")

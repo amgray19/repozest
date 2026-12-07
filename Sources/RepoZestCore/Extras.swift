@@ -73,7 +73,7 @@ extension Engine {
                     p.arguments = Tool.gitHardening + ["cat-file", "--batch"]
                     p.currentDirectoryURL = URL(fileURLWithPath: repo)
                     p.standardInput = inp; p.standardOutput = out; p.standardError = FileHandle.nullDevice
-                    try p.run()
+                    try Tool.exclusive { try p.run() }
                     // Written from another thread: a large request would otherwise block while the output pipe fills.
                     DispatchQueue.global().async { inp.fileHandleForWriting.write(request); try? inp.fileHandleForWriting.close() }
                     let data = out.fileHandleForReading.readDataToEndOfFile()
@@ -165,8 +165,10 @@ extension Engine {
             if !files.isEmpty { args += ["--invert-paths"] + files.flatMap { ["--path", $0] } }
             if !tokens.isEmpty {
                 let list = "\(dir)/replacements.txt"
-                fm.createFile(atPath: list, contents: Data(tokens.map { Self.replacementRule($0) }.joined(separator: "\n").utf8 + [0x0A]),
-                              attributes: [.posixPermissions: 0o600])
+                _ = Tool.exclusive {
+                    fm.createFile(atPath: list, contents: Data(tokens.map { Self.replacementRule($0) }.joined(separator: "\n").utf8 + [0x0A]),
+                                  attributes: [.posixPermissions: 0o600])
+                }
                 args += ["--replace-text", list]
             }
             func putBack() throws {
@@ -191,7 +193,7 @@ extension Engine {
                 if !add.isEmpty {
                     try fm.createDirectory(atPath: (exclude as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
                     let text = current + (current.isEmpty || current.hasSuffix("\n") ? "" : "\n") + "# Removed from history by RepoZest\n" + add.joined(separator: "\n") + "\n"
-                    try text.write(toFile: exclude, atomically: true, encoding: .utf8)
+                    try Tool.exclusive { try text.write(toFile: exclude, atomically: true, encoding: .utf8) }
                 }
             }
         }
@@ -252,7 +254,7 @@ extension Engine {
         let path = "\(repo)/.mailmap"
         let current = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
         let text = current + (current.isEmpty || current.hasSuffix("\n") ? "" : "\n") + "# Added by RepoZest\n" + lines.joined(separator: "\n") + "\n"
-        try text.write(toFile: path, atomically: true, encoding: .utf8)
+        try Tool.exclusive { try text.write(toFile: path, atomically: true, encoding: .utf8) }
         try await must("git", ["add", ".mailmap"], in: repo)
         try await must("git", ["-c", "user.name=\(rules.identity.name)", "-c", "user.email=\(rules.identity.email)",
                                "commit", "-q", "-m", "Credit commits with .mailmap", "--", ".mailmap"], in: repo)
@@ -288,7 +290,7 @@ extension Engine {
         #else
         let script = rules.hookScript
         #endif
-        try script.write(toFile: path, atomically: true, encoding: .utf8)
+        try Tool.exclusive { try script.write(toFile: path, atomically: true, encoding: .utf8) }
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
         log("Commit hook installed: \(path)\n")
     }

@@ -14,7 +14,11 @@ struct Fixture {
     var rules: Rules { Rules(identity: me, aliases: ["me-old@example.com"]) }
 
     func engine(_ mode: BackupMode = .archive) -> Engine {
-        Engine(backupBase: "\(tmp)/backups", filterRepo: Self.filterRepo, rules: rules, retryDelay: .zero, backupMode: mode) { _ in }
+        Engine(backupBase: "\(tmp)/backups", filterRepo: Self.filterRepo, rules: rules, retryDelay: .zero, backupMode: mode) { s in
+            #if os(Windows)
+            FileHandle.standardError.write(Data("[\((tmp as NSString).lastPathComponent)] \(s)".utf8))   // TEMP diagnostics
+            #endif
+        }
     }
 
     @discardableResult
@@ -26,7 +30,7 @@ struct Fixture {
 
     func commit(_ name: String, _ email: String, _ message: String, in dir: String? = nil) async throws {
         let dir = dir ?? repo
-        try UUID().uuidString.write(toFile: "\(dir)/\(UUID().uuidString)", atomically: true, encoding: .utf8)
+        try Tool.exclusive { try UUID().uuidString.write(toFile: "\(dir)/\(UUID().uuidString)", atomically: true, encoding: .utf8) }
         try await Self.git(["add", "-A"], in: dir)
         try await Self.git(["-c", "user.name=\(name)", "-c", "user.email=\(email)", "-c", "commit.gpgsign=false",
                             "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", message], in: dir)
@@ -83,7 +87,7 @@ struct Fixture {
 
 @Test func refusesToRewriteUncommittedWork() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
-    try "work".write(toFile: "\(f.repo)/unsaved", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "work".write(toFile: "\(f.repo)/unsaved", atomically: true, encoding: .utf8) }
     _ = try await Fixture.git(["add", "unsaved"], in: f.repo)   // a staged file: tracked work a reset --hard would lose
     await #expect(throws: Failure.self) { try await f.engine().rewrite(f.repo) }
     #expect(FileManager.default.fileExists(atPath: "\(f.repo)/unsaved"))
@@ -139,10 +143,10 @@ struct Fixture {
     #expect(try await e.push(other) == .ok)
     try await Fixture.git(["fetch", "-q", "origin"], in: f.repo)
     let trap = "\(f.tmp)/ran", script = "\(f.tmp)/evil.sh"
-    try "#!/bin/sh\ntouch \(trap)\n".write(toFile: script, atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "#!/bin/sh\ntouch \(trap)\n".write(toFile: script, atomically: true, encoding: .utf8) }
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script)
     try await Fixture.git(["config", "diff.external", script], in: f.repo)
-    try "* diff=evil\n".write(toFile: "\(f.repo)/.gitattributes", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "* diff=evil\n".write(toFile: "\(f.repo)/.gitattributes", atomically: true, encoding: .utf8) }
     try await Fixture.git(["config", "diff.evil.textconv", script], in: f.repo)
     #expect(await e.staleness(f.repo, online: false) == .alreadyRewritten)
     #expect(!FileManager.default.fileExists(atPath: trap), "no repo-configured diff program ran")
@@ -174,7 +178,7 @@ struct Fixture {
 @Test func untrustedRepoConfigRunsNothing() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
     let trap = "\(f.tmp)/trap.sh", marker = "\(f.tmp)/TRAP-RAN"
-    try "#!/bin/sh\ntouch '\(marker)'\ncat\n".write(toFile: trap, atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "#!/bin/sh\ntouch '\(marker)'\ncat\n".write(toFile: trap, atomically: true, encoding: .utf8) }
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: trap)
     let e = f.engine()
 
@@ -182,14 +186,14 @@ struct Fixture {
     _ = try await e.inspect(f.repo)
     #expect(!FileManager.default.fileExists(atPath: marker), "core.fsmonitor")
 
-    try "* filter=evil\n".write(toFile: "\(f.repo)/.gitattributes", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "* filter=evil\n".write(toFile: "\(f.repo)/.gitattributes", atomically: true, encoding: .utf8) }
     try await Fixture.git(["config", "filter.evil.clean", trap], in: f.repo)
     _ = try await e.inspect(f.repo, withStatus: false)
     #expect(!FileManager.default.fileExists(atPath: marker), "filter driver")
 
     let tree = try await Fixture.git(["mktree"], in: f.repo).trimmingCharacters(in: .whitespacesAndNewlines)
     let forged = "tree \(tree)\nauthor a <a@a> 1700000000 +0000\ncommitter a <a@a> 1700000000 +0000\ngpgsig -----BEGIN PGP SIGNATURE-----\n AAAA\n -----END PGP SIGNATURE-----\n\nsigned\n"
-    try forged.write(toFile: "\(f.tmp)/forged", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try forged.write(toFile: "\(f.tmp)/forged", atomically: true, encoding: .utf8) }
     let sha = try await Fixture.git(["hash-object", "-t", "commit", "-w", "\(f.tmp)/forged"], in: f.repo).trimmingCharacters(in: .whitespacesAndNewlines)
     try await Fixture.git(["update-ref", "refs/heads/signed", sha], in: f.repo)
     try await Fixture.git(["config", "log.showSignature", "true"], in: f.repo)
@@ -261,7 +265,7 @@ func pushRejectionsAreClassified(output: String, expected: PushResult) {
 @Test func folderBackupSkipsDependenciesAndBothModesAreFound() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
     try FileManager.default.createDirectory(atPath: "\(f.repo)/web/node_modules/pkg", withIntermediateDirectories: true)
-    try "x".write(toFile: "\(f.repo)/web/node_modules/pkg/index.js", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "x".write(toFile: "\(f.repo)/web/node_modules/pkg/index.js", atomically: true, encoding: .utf8) }
     let folder = try await f.engine(.files).backup(f.repo)
     #expect(FileManager.default.fileExists(atPath: "\(folder)/.git/HEAD"))
     #expect(!FileManager.default.fileExists(atPath: "\(folder)/web/node_modules"))
@@ -286,7 +290,7 @@ func writeProbeIsClassified(code: Int32, output: String, expected: WriteAccess) 
 @Test func writeProbeChangesNothingAndIgnoresRepoConfig() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
     let trap = "\(f.tmp)/ran", script = "\(f.tmp)/evil.sh"
-    try "#!/bin/sh\ntouch \(trap)\nexit 1\n".write(toFile: script, atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "#!/bin/sh\ntouch \(trap)\nexit 1\n".write(toFile: script, atomically: true, encoding: .utf8) }
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script)
     for (k, v) in [("credential.helper", "!\(script)"), ("core.askPass", script), ("remote.origin.receivepack", script),
                    ("remote.origin.uploadpack", script), ("core.hooksPath", f.tmp)] {

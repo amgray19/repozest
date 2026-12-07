@@ -47,6 +47,21 @@ public enum Tool {
     /// log.showSignature), and scanned repos are untrusted. Neither override changes commits or pushes.
     static let gitHardening = ["-c", "core.fsmonitor=false", "-c", "log.showSignature=false"]
 
+    #if os(Windows)
+    /// Windows Foundation before Swift 6.5 opens the file behind an atomic write (and createFile) as inheritable, so a
+    /// child process started meanwhile holds it and the write fails with a sharing violation. Those writes and process
+    /// starts take turns under this lock.
+    static let startLock = NSLock()
+    #endif
+
+    /// Runs `body` so that on Windows it never overlaps a process start or an atomic write elsewhere in this process.
+    static func exclusive<T>(_ body: () throws -> T) rethrows -> T {
+        #if os(Windows)
+        startLock.lock(); defer { startLock.unlock() }
+        #endif
+        return try body()
+    }
+
     /// A full path, never searched for: "/x" on the Mac; on Windows "C:\x", "C:/x", and UNC "\\server\share".
     static func isAbsolute(_ p: String) -> Bool {
         #if os(Windows)
@@ -122,7 +137,7 @@ public enum Tool {
         private var process: Process?, cancelled = false
         func start(_ p: Process) throws {
             lock.lock(); defer { lock.unlock() }
-            try p.run()
+            try Tool.exclusive { try p.run() }
             process = p
             if cancelled { p.terminate() }
         }
@@ -158,7 +173,7 @@ public enum Tool {
         // A file, not a pipe: nothing reads stderr while stdout drains, so a full pipe would stall the tool.
         let errURL = log == nil && errors != nil ? tempDir.appendingPathComponent("rz-stderr-\(UUID().uuidString)") : nil
         defer { if let errURL { try? FileManager.default.removeItem(at: errURL) } }
-        let errFile = errURL.flatMap { FileManager.default.createFile(atPath: $0.path, contents: nil) ? try? FileHandle(forWritingTo: $0) : nil }
+        let errFile = errURL.flatMap { u in Tool.exclusive { FileManager.default.createFile(atPath: u.path, contents: nil) } ? try? FileHandle(forWritingTo: u) : nil }
         p.standardError = log == nil ? errFile ?? FileHandle.nullDevice : pipe
         try handle.start(p)
         if let stdin, let input {

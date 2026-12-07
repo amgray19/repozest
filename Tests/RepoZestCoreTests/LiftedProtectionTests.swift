@@ -28,7 +28,7 @@ private func record(_ name: String) -> LiftedProtection {
 
 @Test func liftedProtectionReadsTheOldSingleRecordFile() throws {
     let url = try liftedTemp(); defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
-    try JSONEncoder().encode(record("b")).write(to: url)
+    try Tool.exclusive { try JSONEncoder().encode(record("b")).write(to: url) }
     #expect(LiftedProtection.load(url) == [record("b")])
     LiftedProtection.save(record("a"), owner: "samowner", name: "a", to: url)
     #expect(Set(LiftedProtection.load(url).map(\.name)) == ["a", "b"])
@@ -36,7 +36,7 @@ private func record(_ name: String) -> LiftedProtection {
 
 @Test func liftedProtectionMovesAnUnreadableFileAsideInsteadOfOverwritingIt() throws {
     let url = try liftedTemp(); let dir = url.deletingLastPathComponent(); defer { try? FileManager.default.removeItem(at: dir) }
-    try Data(#"{"format":2,"owner":"samowner"}"#.utf8).write(to: url)
+    try Tool.exclusive { try Data(#"{"format":2,"owner":"samowner"}"#.utf8).write(to: url) }
     LiftedProtection.save(record("a"), owner: "samowner", name: "a", to: url)
     #expect(LiftedProtection.load(url) == [record("a")])
     let bad = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasSuffix(".bad") }

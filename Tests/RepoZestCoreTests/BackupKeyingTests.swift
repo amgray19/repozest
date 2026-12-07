@@ -19,7 +19,7 @@ import Testing
     let e = f.engine()
     let old = "\(f.tmp)/backups/project/backup-20200101000000.tar"
     try FileManager.default.createDirectory(atPath: (old as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-    try Data().write(to: URL(fileURLWithPath: old))
+    try Tool.exclusive { try Data().write(to: URL(fileURLWithPath: old)) }
     #expect(e.backups(f.repo).map(\.path) == [old])
 }
 
@@ -30,7 +30,7 @@ import Testing
     try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
     let now = Date()
     let taken = (0..<10).map { "\(folder)/backup-\(Engine.stamp(now.addingTimeInterval(Double($0)))).tar" }
-    for path in taken { try Data().write(to: URL(fileURLWithPath: path)) }
+    for path in taken { try Tool.exclusive { try Data().write(to: URL(fileURLWithPath: path)) } }
     let dest = try await e.backup(f.repo)
     #expect(!taken.contains(dest), "a same-second archive gets a new name instead of failing at the move")
 }
@@ -40,7 +40,7 @@ import Testing
     let e = f.engine()
     let folder = try #require(e.backupFolder(f.repo))
     try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-    try Data(count: 1234).write(to: URL(fileURLWithPath: "\(folder)/backup-20200101000000.tar.partial"))
+    try Tool.exclusive { try Data(count: 1234).write(to: URL(fileURLWithPath: "\(folder)/backup-20200101000000.tar.partial")) }
     #expect(await e.backupProgress(f.repo) == 1234)
 }
 
@@ -62,7 +62,7 @@ import Testing
     let folder = try #require(e.backupFolder(f.repo))
     try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
     let high = "\(folder)/backup-20300101000000.tar", low = "\(folder)/backup-20200101000000.tar"
-    for p in [high, low] { try Data().write(to: URL(fileURLWithPath: p)) }
+    for p in [high, low] { try Tool.exclusive { try Data().write(to: URL(fileURLWithPath: p)) } }
     try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-3600)], ofItemAtPath: high)
     e.pruneBackups(f.repo, keep: 1)
     #expect(FileManager.default.fileExists(atPath: low) && !FileManager.default.fileExists(atPath: high))

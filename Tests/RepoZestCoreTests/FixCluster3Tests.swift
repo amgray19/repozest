@@ -20,7 +20,7 @@ import Testing
     let oid = try await Fixture.git(["rev-parse", "HEAD:\(file)"], in: f.repo).trimmingCharacters(in: .whitespacesAndNewlines)
     let object = "\(f.repo)/.git/objects/\(oid.prefix(2))/\(oid.dropFirst(2))"
     try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: object)
-    try Data("not a git object".utf8).write(to: URL(fileURLWithPath: object))
+    try Tool.exclusive { try Data("not a git object".utf8).write(to: URL(fileURLWithPath: object)) }
     await #expect(throws: Failure.self) { try await e.backup(f.repo) }
     #expect(e.backups(f.repo).isEmpty, "a backup that failed its check is never offered for restore")
     let parent = try #require(e.backupFolder(f.repo))
@@ -29,8 +29,8 @@ import Testing
 
 @Test func largeFilesStreamedParseKeepsOnlyBigBlobs() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
-    try Data(count: 5000).write(to: URL(fileURLWithPath: "\(f.repo)/big.bin"))
-    try Data(count: 3000).write(to: URL(fileURLWithPath: "\(f.repo)/small.bin"))
+    try Tool.exclusive { try Data(count: 5000).write(to: URL(fileURLWithPath: "\(f.repo)/big.bin")) }
+    try Tool.exclusive { try Data(count: 3000).write(to: URL(fileURLWithPath: "\(f.repo)/small.bin")) }
     try await Fixture.git(["add", "big.bin", "small.bin"], in: f.repo)
     try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-qm", "big"], in: f.repo)
     #expect(try await f.engine().largeFiles(f.repo, over: 4000) == [LargeFile(path: "big.bin", bytes: 5000)])

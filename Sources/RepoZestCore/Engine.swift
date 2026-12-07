@@ -263,7 +263,7 @@ public struct Engine: Sendable {
                 .mapValues { HistoryEntry(key: $0.key, analysis: $0.analysis, finderFiles: $0.finderFiles) }
         }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if let data = try? JSONEncoder().encode(HistoryEnvelope(version: Self.historyVersion, entries: out)) { try? data.write(to: url, options: .atomic) }
+        if let data = try? JSONEncoder().encode(HistoryEnvelope(version: Self.historyVersion, entries: out)) { try? Tool.exclusive { try data.write(to: url, options: .atomic) } }
     }
 
     /// Test hook: forget the in-memory results and let the file load again.
@@ -462,7 +462,8 @@ public struct Engine: Sendable {
 
     func recordRemoteTips(_ repo: String) async throws {
         let tips = try await git(repo, ["for-each-ref", "--format=%(refname:lstrip=3) %(objectname)", "refs/remotes/origin"])
-        try tips.write(toFile: try await remoteTipsFile(repo), atomically: true, encoding: .utf8)
+        let file = try await remoteTipsFile(repo)
+        try Tool.exclusive { try tips.write(toFile: file, atomically: true, encoding: .utf8) }
     }
 
     /// Before a force-push: refuses when origin has commits the local branch lacks, unless that branch is still exactly

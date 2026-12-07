@@ -6,7 +6,7 @@ import Foundation
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     let url = dir.appendingPathComponent("lifted-protection.json")
-    try Data("{not json".utf8).write(to: url)
+    try Tool.exclusive { try Data("{not json".utf8).write(to: url) }
     let r = LiftedProtection.loadChecked(url)
     #expect(r.records.isEmpty)
     let bad = try #require(r.unreadable)
@@ -18,7 +18,7 @@ import Foundation
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     let url = dir.appendingPathComponent("lifted-protection.json")
-    try JSONEncoder().encode([LiftedProtection(owner: "o", name: "n")]).write(to: url)
+    try Tool.exclusive { try JSONEncoder().encode([LiftedProtection(owner: "o", name: "n")]).write(to: url) }
     let r = LiftedProtection.loadChecked(url)
     #expect(r.unreadable == nil && r.records.count == 1)
 }
@@ -27,7 +27,7 @@ import Foundation
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     let url = dir.appendingPathComponent("lifted-protection.json")
-    try Data("{not json".utf8).write(to: url)
+    try Tool.exclusive { try Data("{not json".utf8).write(to: url) }
     #if os(Windows)
     let lock = try Locked(url.path, allowRead: true)   // a read-only folder still allows renames on Windows
     defer { lock.release() }

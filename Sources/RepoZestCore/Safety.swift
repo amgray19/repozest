@@ -106,7 +106,7 @@ extension Engine {
         guard let point = await undoPoint(repo) else { return }
         do {
             let tips = try await git(repo, ["for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", "refs/tags"])
-            try tips.write(toFile: point.path + ".tips", atomically: true, encoding: .utf8)
+            try Tool.exclusive { try tips.write(toFile: point.path + ".tips", atomically: true, encoding: .utf8) }
         } catch {
             log("The undo tip record was not saved, so Undo will list every branch and tag not in the undo point: \(error.localizedDescription)\n")
         }

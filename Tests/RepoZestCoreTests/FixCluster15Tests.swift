@@ -4,7 +4,7 @@ import Testing
 
 @Test func aTokenRepeatedAcrossScanBatchesIsReportedOnce() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
-    for i in 0..<7 { try "n=\(i)\nk=AKIAABCDEFGHIJKLMNOP\n".write(toFile: "\(f.repo)/f\(i).txt", atomically: true, encoding: .utf8) }
+    for i in 0..<7 { try Tool.exclusive { try "n=\(i)\nk=AKIAABCDEFGHIJKLMNOP\n".write(toFile: "\(f.repo)/f\(i).txt", atomically: true, encoding: .utf8) } }
     try await Fixture.git(["add", "-A"], in: f.repo)
     try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-qm", "keys"], in: f.repo)
     var e = f.engine()
@@ -18,7 +18,7 @@ private struct Boom: Error {}
 
 @Test func aFailureAfterTheRewriteStillPutsTheRemovedEnvBack() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
-    try "API_KEY=abc\n".write(toFile: "\(f.repo)/.env", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "API_KEY=abc\n".write(toFile: "\(f.repo)/.env", atomically: true, encoding: .utf8) }
     try await Fixture.git(["add", "-A"], in: f.repo)
     try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-qm", "oops"], in: f.repo)
     var e = f.engine()

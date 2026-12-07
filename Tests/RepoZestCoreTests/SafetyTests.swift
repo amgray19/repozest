@@ -75,7 +75,7 @@ private func shas(_ f: Fixture) async throws -> String {
 
 @Test func largeFilesAreFoundBeforePushing() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
-    try Data(count: 5000).write(to: URL(fileURLWithPath: "\(f.repo)/big.bin"))
+    try Tool.exclusive { try Data(count: 5000).write(to: URL(fileURLWithPath: "\(f.repo)/big.bin")) }
     try await Fixture.git(["add", "big.bin"], in: f.repo)
     try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-qm", "big"], in: f.repo)
     let found = try await f.engine().largeFiles(f.repo, over: 4000)
@@ -101,9 +101,9 @@ private func shas(_ f: Fixture) async throws -> String {
 
 @Test func secretsAreFoundAndRemovedButTheLocalFileStays() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
-    try "API_KEY=abc\n".write(toFile: "\(f.repo)/.env", atomically: true, encoding: .utf8)
-    try "let key = \"AKIAABCDEFGHIJKLMNOP\"\n".write(toFile: "\(f.repo)/config.swift", atomically: true, encoding: .utf8)
-    try "X=1\n".write(toFile: "\(f.repo)/.env.example", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "API_KEY=abc\n".write(toFile: "\(f.repo)/.env", atomically: true, encoding: .utf8) }
+    try Tool.exclusive { try "let key = \"AKIAABCDEFGHIJKLMNOP\"\n".write(toFile: "\(f.repo)/config.swift", atomically: true, encoding: .utf8) }
+    try Tool.exclusive { try "X=1\n".write(toFile: "\(f.repo)/.env.example", atomically: true, encoding: .utf8) }
     try await Fixture.git(["add", "-A"], in: f.repo)
     try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-qm", "oops"], in: f.repo)
     let e = f.engine()
@@ -153,7 +153,7 @@ private func shas(_ f: Fixture) async throws -> String {
     let e = f.engine()
     try await e.installHook(f.repo)
     #expect(await e.hookState(f.repo) == .installed)
-    try "x".write(toFile: "\(f.repo)/new.txt", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "x".write(toFile: "\(f.repo)/new.txt", atomically: true, encoding: .utf8) }
     try await Fixture.git(["add", "new.txt"], in: f.repo)
     try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-q", "-m",
                            "new\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-Authored-By: Claude <noreply@anthropic.com>\nCo-authored-by: Pat Human <pat@example.com>"],
@@ -197,11 +197,11 @@ private func shas(_ f: Fixture) async throws -> String {
     let before = try await shas(f)
     _ = try await e.saveUndo(f.repo)
     try await e.rewrite(f.repo)
-    try "kept".write(toFile: "\(f.repo)/notes.txt", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "kept".write(toFile: "\(f.repo)/notes.txt", atomically: true, encoding: .utf8) }
     await #expect(throws: Failure.self) { try await e.undo(f.repo) }
     #expect(try String(contentsOfFile: "\(f.repo)/notes.txt", encoding: .utf8) == "kept")
     try FileManager.default.removeItem(atPath: "\(f.repo)/notes.txt")
-    try "Finder".write(toFile: "\(f.repo)/.DS_Store", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "Finder".write(toFile: "\(f.repo)/.DS_Store", atomically: true, encoding: .utf8) }
     try await e.undo(f.repo)
     #expect(try await shas(f) == before)
 }
