@@ -51,14 +51,14 @@ import Testing
     #expect(g == GraphCount(yours: 3, total: 4), "yours, your old address, and the bot; not the other person")
 }
 
-@Test func publishedAIListAcceptsOnlyExactIdentities() {
+@Test func publishedAIListAcceptsOnlyExactIdentities() throws {
     let json = #"[{"identity":"Bot@Example.com"},{"identity":"claude[bot]"},{"identity":"anthropic"},{"identity":"a b[bot]"},{"identity":"x@"}]"#
-    let list = Rules.remoteAI(Data(json.utf8))
+    let list = try #require(Rules.remoteAI(Data(json.utf8)))
     #expect(list == ["<bot@example.com>", "claude[bot]"])
     let r = Rules(identity: Identity(name: "Me", email: "me@example.com"), extraAI: list)
     #expect(r.isAI("Bot <bot@example.com>"))
     #expect(!r.isAI("Person <robot@example.com>"), "a longer address doesn't match")
-    #expect(Rules.remoteAI(Data("nope".utf8)).isEmpty)
+    #expect(Rules.remoteAI(Data("nope".utf8)) == nil)
 }
 
 @Test func liftingARulesetKeepsEveryOtherRule() throws {

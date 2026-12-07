@@ -9,6 +9,7 @@ struct PreviewSheet: View {
     @State private var plan: [PlannedChange]?
     @State private var trial: TrialResult?
     @State private var trialError: String?
+    @State private var loadError: String?
     @State private var trying = false
     private let limit = 500
 
@@ -16,10 +17,12 @@ struct PreviewSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("What Cleaning \((id as NSString).lastPathComponent) Changes").font(.title2.weight(.bold))
-                Text(plan.map { "\(plural($0.count, "commit changes", "commits change")). Every commit after the first change also gets a new hash." } ?? "Reading history…")
+                Text(loadError != nil ? "Couldn't read this repository's history." : plan.map { "\(plural($0.count, "commit changes", "commits change")). Every commit after the first change also gets a new hash." } ?? "Reading history…")
                     .foregroundStyle(.secondary)
             }
-            if let plan {
+            if let loadError {
+                Label(loadError, systemImage: "xmark.octagon").foregroundStyle(.red).frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let plan {
                 List(plan.prefix(limit)) { c in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
@@ -35,6 +38,7 @@ struct PreviewSheet: View {
                         }
                         ForEach(c.removedTrailers + c.removedFooters, id: \.self) { line in
                             Text(line).font(.caption.monospaced()).strikethrough().foregroundStyle(.red)
+                                .accessibilityLabel("Removed: \(line)")
                         }
                     }
                     .padding(.vertical, 3)
@@ -59,13 +63,16 @@ struct PreviewSheet: View {
         .frame(width: 760, height: 560)
         .task {
             let engine = model.engine(for: id), rules = model.rules(for: id)
-            plan = (try? await engine.commits(id)).map { rules.plan($0) } ?? []
+            do { plan = await Self.plan(rules, try await engine.commits(id)) } catch { loadError = model.message(error) }
             if UserDefaults.standard.bool(forKey: "trial") { testRun() }   // `-trial YES`, for screenshot checks
         }
     }
 }
 
 extension PreviewSheet {
+    /// Off the main actor: a long history makes this slow.
+    @concurrent static func plan(_ rules: Rules, _ commits: [Commit]) async -> [PlannedChange] { rules.plan(commits) }
+
     @ViewBuilder var trialSummary: some View {
         if let trialError {
             Label(trialError, systemImage: "xmark.octagon").foregroundStyle(.red).lineLimit(2)
@@ -200,7 +207,7 @@ struct GitHubReposSheet: View {
                     if !existing.isEmpty { model.add(existing.map { URL(fileURLWithPath: $0) }) }
                     if toClone.isEmpty { model.showGitHubRepos = false } else { model.clone(toClone, keep: keep) }
                 }
-                    .keyboardShortcut(.defaultAction).prominent().disabled(picked.isEmpty)
+                    .keyboardShortcut(.defaultAction).prominent().disabled(picked.isEmpty || onMac == nil)
             }
         }
         .textSelection(.enabled)

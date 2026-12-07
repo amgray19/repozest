@@ -29,7 +29,17 @@ struct SidebarView: View {
             if model.repos.isEmpty {
                 ContentUnavailableView("No Repositories", systemImage: "tray", description: Text("Drop repository folders here."))
             } else if visible.isEmpty {
-                ContentUnavailableView.search(text: model.search)
+                if model.search.trimmingCharacters(in: .whitespaces).isEmpty {
+                    ContentUnavailableView {
+                        Label("No Repositories Match", systemImage: "line.3.horizontal.decrease.circle")
+                    } description: {
+                        Text("The current filter hides every repository.")
+                    } actions: {
+                        Button("Show All") { model.filter = .all }
+                    }
+                } else {
+                    ContentUnavailableView.search(text: model.search)
+                }
             }
         }
     }
@@ -110,7 +120,7 @@ struct ListControls: View {
                     Divider()
                     ForEach(model.profiles) { p in row(.profile(p.id), p.label) }
                 }
-            } label: { EmptyView() }
+            } label: { Text("Filter") }
             .labelsHidden().fixedSize()
             Spacer()
             Picker(selection: $model.sort) {

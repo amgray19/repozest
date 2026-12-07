@@ -22,9 +22,14 @@ public struct LiftedProtection: Codable, Sendable, Equatable {
 
     /// Saves one repository's record (nil removes it) and leaves other repositories' records alone. Deletes the file when none are left.
     public static func save(_ l: LiftedProtection?, owner: String, name: String, to url: URL) {
+        try? write(l, owner: owner, name: name, to: url)
+    }
+
+    /// Same as `save`, but a failed write throws so a caller can refuse to go on without the record on disk.
+    public static func write(_ l: LiftedProtection?, owner: String, name: String, to url: URL) throws {
         var all = load(url).filter { !($0.owner == owner && $0.name == name) }
         if let l { all.append(l) }
         if all.isEmpty { try? FileManager.default.removeItem(at: url) }
-        else if let data = try? JSONEncoder().encode(all) { try? data.write(to: url, options: .atomic) }
+        else { try JSONEncoder().encode(all).write(to: url, options: .atomic) }
     }
 }

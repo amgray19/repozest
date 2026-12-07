@@ -122,6 +122,12 @@ struct SavedRepo: Codable, Equatable {
     var trashAfterPush: Bool?
 }
 
+/// One saved entry that doesn't decode (a value from a newer RepoZest) is dropped alone, not with the whole list.
+struct Lossy<T: Decodable>: Decodable {
+    let value: T?
+    init(from decoder: Decoder) throws { value = try? T(from: decoder) }
+}
+
 struct SavedProfiles: Codable {
     var profiles: [Profile]
     var defaultID: Profile.ID?
@@ -130,7 +136,7 @@ struct SavedProfiles: Codable {
 @Observable final class AppModel {
     static let shared = AppModel()
 
-    var repos: [Repo] = [] { didSet { saveRepos(); writeFinderStatus() } }
+    var repos: [Repo] = [] { didSet { scheduleSave() } }
     var selection: Repo.ID?
     var profiles: [Profile] = [] { didSet { saveProfiles() } }
     var defaultProfileID: Profile.ID? { didSet { saveProfiles() } }
@@ -147,8 +153,11 @@ struct SavedProfiles: Codable {
     private(set) var done = 0
     private(set) var total = 0
     private(set) var log = ""
+    private(set) var logTail = ""
+    private(set) var hasLog = false
     var showConsole = false
     var scanning: String?
+    var secretsScanning: Set<String> = []
     var candidates: [Candidate] = []
     var showScan = false
     private(set) var setupItems: [SetupItem] = []
@@ -180,6 +189,9 @@ struct SavedProfiles: Codable {
     var watchHours: Int { didSet { UserDefaults.standard.set(watchHours, forKey: "watchHours"); startWatcher() } }
     var autoUpdate: Bool { didSet { UserDefaults.standard.set(autoUpdate, forKey: "autoUpdate") } }
     var lastWatch: Date?
+    // Repo IDs already announced as failing, so a repeat failure doesn't notify again.
+    @ObservationIgnored var notifiedFailures: Set<String> = []
+    @ObservationIgnored var notifiedCleanFailures: Set<String> = []
     var cliRevision = 0
     @ObservationIgnored var watcher: Task<Void, Never>?
     /// Opens the main window from anywhere, including the menu bar after the window was closed.
@@ -267,7 +279,7 @@ struct SavedProfiles: Codable {
 
     func setProfile(_ profile: Profile.ID?, for repoID: String) {
         update(repoID) { $0.profileOverride = profile }
-        Task { update(repoID) { $0.status = .inspecting }; await inspect(repoID) }
+        Task { update(repoID) { if !$0.status.isWorking { $0.status = .inspecting } }; await inspect(repoID) }
     }
 
     // MARK: Engines
@@ -292,6 +304,16 @@ struct SavedProfiles: Codable {
 
     @ObservationIgnored private(set) var loaded = false
     @ObservationIgnored private var lastSaved: [SavedRepo] = []
+    /// Saved repositories on a drive that isn't connected: kept, choices and all, for when it is.
+    @ObservationIgnored private var offline: [SavedRepo] = []
+    @ObservationIgnored private var saveScheduled = false
+
+    /// Every change to the list in one turn of the run loop costs one save and one Finder status write.
+    private func scheduleSave() {
+        guard loaded, !saveScheduled else { return }
+        saveScheduled = true
+        Task { saveScheduled = false; saveRepos(); writeFinderStatus() }
+    }
 
     /// `-dataFolder <path>` on the command line keeps a test copy's list and profiles away from the real ones.
     static var supportFolder: URL {
@@ -302,18 +324,54 @@ struct SavedProfiles: Codable {
         return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("RepoZest")
     }
 
-    private static func write<T: Encodable>(_ value: T, to name: String) {
-        let url = supportFolder.appendingPathComponent(name)
+    @ObservationIgnored private var saveFailureShown = false
+    /// Saved files that couldn't be read or set aside: never written over this session.
+    @ObservationIgnored private var unsafeToSave: Set<String> = []
+
+    @discardableResult
+    private func write<T: Encodable>(_ value: T, to name: String) -> Bool {
+        guard !unsafeToSave.contains(name) else { return false }
+        let folder = Self.supportFolder, url = folder.appendingPathComponent(name)
         do {
-            try FileManager.default.createDirectory(at: supportFolder, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try JSONEncoder().encode(value).write(to: url, options: [.atomic])
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-        } catch { NSLog("RepoZest could not save \(name): \(error)") }
+            return true
+        } catch {
+            NSLog("RepoZest could not save \(name): \(error)")
+            append("ERROR: couldn't save \(name): \(message(error))\n")
+            if !saveFailureShown {
+                saveFailureShown = true
+                let why = message(error)
+                Task { alert("RepoZest couldn't save your choices", "\(why)\n\nChanges to the list and profiles are lost at quit until saving works again. Check free disk space and that \(folder.path) is writable.") }
+            }
+            return false
+        }
     }
 
-    private static func read<T: Decodable>(_ type: T.Type, from name: String) -> T? {
-        guard let data = try? Data(contentsOf: supportFolder.appendingPathComponent(name)) else { return nil }
-        return try? JSONDecoder().decode(type, from: data)
+    /// A file that exists but doesn't decode (hand-edited, damaged, or from a newer RepoZest) is set aside, never written over.
+    private func read<T: Decodable>(_ type: T.Type, from name: String) -> T? {
+        let url = Self.supportFolder.appendingPathComponent(name)
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        do { return try JSONDecoder().decode(type, from: Data(contentsOf: url)) }
+        catch { keepUnreadable(name, move: true, message(error)); return nil }
+    }
+
+    /// Keeps a copy of a saved file RepoZest couldn't fully read, as <name>.unreadable-<date>, and says so.
+    private func keepUnreadable(_ name: String, move: Bool, _ why: String) {
+        let url = Self.supportFolder.appendingPathComponent(name)
+        let stamp = Date().formatted(.iso8601).replacingOccurrences(of: ":", with: "-")
+        let kept = url.deletingLastPathComponent().appendingPathComponent("\(name).unreadable-\(stamp)")
+        do {
+            if move { try FileManager.default.moveItem(at: url, to: kept) } else { try FileManager.default.copyItem(at: url, to: kept) }
+        } catch {
+            unsafeToSave.insert(name)
+            append("ERROR: couldn't read \(name) (\(why)) or keep a copy of it (\(message(error))), so it won't be saved over this session.\n")
+            Task { alert("RepoZest couldn't read \(name)", "\(why)\n\nIt is left untouched in \(url.deletingLastPathComponent().path), and changes made this session aren't saved to it.") }
+            return
+        }
+        append("Couldn't read \(name) (\(why)). A copy was kept as \(kept.path).\n")
+        Task { alert("RepoZest couldn't read \(name)", "\(why)\n\nNothing in it was lost: a copy was kept as \(kept.path).") }
     }
 
     @ObservationIgnored private var lastFinderStatus = Data()
@@ -333,19 +391,19 @@ struct SavedProfiles: Codable {
                                           scope: $0.scope.isAll ? nil : $0.scope, method: $0.method == .rewrite ? nil : $0.method,
                                           autoClean: $0.autoCleanOverride, hook: $0.hookOverride,
                                           trashAfterPush: $0.trashAfterPush ? true : nil) }
+            + offline.filter { o in !repos.contains { $0.id == o.path } }
         guard saved != lastSaved else { return }   // status changes alone never touch the disk
-        lastSaved = saved
-        Self.write(saved, to: "repos.json")
+        if write(saved, to: "repos.json") { lastSaved = saved }   // a failed save is retried at the next change
     }
 
     private func saveProfiles() {
         guard loaded else { return }
-        Self.write(SavedProfiles(profiles: profiles, defaultID: defaultProfileID), to: "profiles.json")
+        write(SavedProfiles(profiles: profiles, defaultID: defaultProfileID), to: "profiles.json")
     }
 
     /// Profiles from disk, or on first launch one "Personal" profile from the global Git identity and the old aliases list.
     private func loadProfiles() async {
-        if let s = Self.read(SavedProfiles.self, from: "profiles.json"), !s.profiles.isEmpty {
+        if let s = read(SavedProfiles.self, from: "profiles.json"), !s.profiles.isEmpty {
             profiles = s.profiles; defaultProfileID = s.defaultID ?? s.profiles.first?.id
             return
         }
@@ -357,8 +415,27 @@ struct SavedProfiles: Codable {
     }
 
     // shortcut: the console keeps the last ~300k characters; write a log file if full history is ever needed
-    func append(_ s: String) { log += s; if log.utf8.count > 400_000 { log = String(log.suffix(300_000)) } }
-    func clearLog() { log = "" }
+    // Appends coalesce: progress output arrives per carriage return, so the log publishes at most every 150 ms.
+    @ObservationIgnored private var logBuffer = LogBuffer()
+    @ObservationIgnored private var logFlush: Task<Void, Never>?
+    func append(_ s: String) {
+        logBuffer.append(s)
+        hasLog = true
+        guard logFlush == nil else { return }
+        logFlush = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            self?.flushLog()
+        }
+    }
+    private func flushLog() {
+        logFlush = nil
+        logBuffer.flush()
+        log = logBuffer.text; logTail = logBuffer.tail
+    }
+    /// The whole log including text still waiting on the coalescing timer.
+    func fullLog() -> String { logFlush?.cancel(); flushLog(); return log }
+    func clearLog() { logFlush?.cancel(); logFlush = nil; logBuffer.clear(); log = ""; logTail = ""; hasLog = false }
 
     // MARK: State
 
@@ -384,7 +461,7 @@ struct SavedProfiles: Codable {
         }
         switch sort {
         case .name: list.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        case .status: list.sort { (rank($0), $0.name) < (rank($1), $1.name) }
+        case .status: list.sort { rank($0) != rank($1) ? rank($0) < rank($1) : $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         case .lastCommit: list.sort { ($0.info.lastCommit ?? .distantPast) > ($1.info.lastCommit ?? .distantPast) }
         }
         return list
@@ -400,7 +477,7 @@ struct SavedProfiles: Codable {
         case .done: { if case .done = r.status { true } else if case .skipped = r.status { true } else { false } }()
         case .notYours: r.notYours
         case .older: r.olderThan != nil
-        case .profile(let id): profile(forPath: r.id).id == id
+        case .profile(let id): (Profile.resolve(r.id, in: profiles, defaultID: defaultProfileID, override: r.profileOverride) ?? defaultProfile).id == id
         }
     }
 
@@ -434,9 +511,19 @@ struct SavedProfiles: Codable {
 
     private func start() async {
         await loadProfiles()
-        let saved = Self.read([SavedRepo].self, from: "repos.json") ?? []
+        let entries = read([Lossy<SavedRepo>].self, from: "repos.json") ?? []
+        let saved = entries.compactMap(\.value)
+        if saved.count < entries.count {
+            keepUnreadable("repos.json", move: false, "\(plural(entries.count - saved.count, "entry", "entries")) couldn't be read")
+        }
         let fm = FileManager.default
         for s in saved {
+            // On a drive that isn't connected (/Volumes/<name> missing): kept, not removed.
+            let parts = s.path.split(separator: "/")
+            if !fm.fileExists(atPath: s.path), parts.count > 1, parts[0] == "Volumes", !fm.fileExists(atPath: "/Volumes/\(parts[1])") {
+                if !offline.contains(where: { $0.path == s.path }) { offline.append(s) }
+                append("Drive not connected, kept in the list for when it is: \(s.path)\n"); continue
+            }
             guard fm.fileExists(atPath: s.path), !repos.contains(where: { $0.id == s.path }) else {
                 append("Removed from the list, folder no longer exists: \(s.path)\n"); continue
             }
@@ -445,7 +532,7 @@ struct SavedProfiles: Codable {
             r.scope = s.scope ?? Scope(); r.method = s.method ?? .rewrite; r.autoCleanOverride = s.autoClean; r.hookOverride = s.hook; r.trashAfterPush = s.trashAfterPush ?? false
             repos.append(r)
         }
-        lastSaved = saved.filter { s in repos.contains { $0.id == s.path } }
+        lastSaved = saved.filter { s in repos.contains { $0.id == s.path } || offline.contains(s) }
         loaded = true
         saveRepos(); saveProfiles()
         selection = selection ?? repos.first?.id
@@ -456,17 +543,26 @@ struct SavedProfiles: Codable {
         await refreshAIList()
         startWatcher()
         await inspectAll(repos.map(\.id))
-        if autoUpdate, Date().timeIntervalSince(UserDefaults.standard.object(forKey: "lastUpdateCheck") as? Date ?? .distantPast) > 86_400 {
+        if autoUpdate, checkIsDue(last: UserDefaults.standard.object(forKey: "lastUpdateCheck") as? Date) {
             await checkForUpdates(userInitiated: false)
         }
     }
 
     /// Reads each repo, then asks each remote whether this Mac may push, then sorts out duplicate copies.
     func inspectAll(_ ids: [String]) async {
-        for id in ids { await inspect(id) }
-        for id in ids { await probe(id) }
+        await forEach(ids) { await self.inspect($0) }
+        await forEach(ids) { await self.probe($0) }
         await markDuplicates()
-        await loadGitHubInfo(ids)
+        await forEach(ids) { await self.loadGitHubInfo([$0]) }
+    }
+
+    /// Runs `body` for each id, a few at a time: each one mostly waits on git or the network.
+    private func forEach(_ ids: [String], width: Int = 5, _ body: @escaping @Sendable @MainActor (String) async -> Void) async {
+        await withTaskGroup(of: Void.self) { group in
+            var next = ids.makeIterator()
+            for _ in 0..<width { if let id = next.next() { group.addTask { await body(id) } } }
+            for await _ in group { if let id = next.next() { group.addTask { await body(id) } } }
+        }
     }
 
     private func probe(_ id: String) async {
@@ -513,21 +609,13 @@ struct SavedProfiles: Codable {
         if showIfNeeded, setupItems.contains(where: { !$0.ok }) { showSetup = true }
     }
 
-    /// Saves the identity to a profile; for the default profile it also becomes the global Git identity.
-    func saveIdentity(_ id: Identity, to profileID: Profile.ID? = nil) async throws {
-        let target = profileID ?? defaultProfile.id
-        if target == defaultProfile.id { try await Engine.save(id) }
-        guard let i = profiles.firstIndex(where: { $0.id == target }) else { return }
-        profiles[i].identity = id
-        await checkSetup()
-        refresh()
-    }
-
     func installCommandLineTools() {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/xcode-select")
         p.arguments = ["--install"]
-        try? p.run()
+        do { try p.run() } catch {
+            alert("Couldn't start the installer", "\(message(error))\n\nRun xcode-select --install in Terminal instead.")
+        }
     }
 
     func chooseBackupFolder() {
@@ -570,6 +658,7 @@ struct SavedProfiles: Codable {
     }
 
     func inspect(_ id: String) async {
+        guard repo(id)?.status.isWorking != true else { return }   // a run is changing it; it re-reads when done
         do {
             let e = engine(for: id)
             // Changes set aside by a run that was cut short come back; a live run's stay aside (start sets running before any setAside).
@@ -587,13 +676,14 @@ struct SavedProfiles: Codable {
                 if let held { $0.status = .error(held) } else if $0.status == .inspecting { $0.status = .ready }
             }
             await applyHook(id)
-        } catch { update(id) { $0.status = .error(message(error)) } }
+        } catch { update(id) { if !$0.status.isWorking { $0.status = .error(message(error)) } } }
     }
 
     func refresh() {
         guard !running else { return }
         Task {
             for r in repos {
+                guard !running else { break }   // a run started mid-loop: leave its repositories alone
                 update(r.id) { $0.status = .inspecting; $0.verification = nil }
                 await inspect(r.id)
             }
@@ -729,11 +819,16 @@ struct SavedProfiles: Codable {
         Task {
             var ran: [String] = []
             report = [:]
+            // Settings and profiles as they were when the run was confirmed: changes made mid-run apply to the next run.
+            let backups = backupsEnabled
+            var setups: [String: (engine: Engine, profile: Profile)] = [:]
+            for (id, _) in run.jobs where setups[id] == nil { setups[id] = (engine(for: id), profile(forPath: id)) }
             for (id, job) in run.jobs {
                 if stopRequested { break }
                 let started = Date()
-                await process(id, job, push: push)
+                await process(id, job, push: push, engine: setups[id]?.engine ?? engine(for: id), profile: setups[id]?.profile ?? profile(forPath: id), backups: backups)
                 report[id]?.started = started
+                report[id]?.finished = Date()
                 ran.append(id)
                 done += 1
             }
@@ -742,7 +837,7 @@ struct SavedProfiles: Codable {
                 repo(id).map { r in
                     var result = report[id] ?? RunResult(id: id, status: r.status)
                     result = RunResult(id: id, status: r.status, before: result.before, verification: result.verification, backup: result.backup,
-                                       secretsRemoved: result.secretsRemoved, started: result.started, finished: Date())
+                                       secretsRemoved: result.secretsRemoved, started: result.started, finished: result.finished)
                     return result
                 }
             }
@@ -786,8 +881,8 @@ struct SavedProfiles: Codable {
     var link: String?
 
     /// A safety copy before history changes: the backup folder when backups are on, and always a local undo point.
-    private func safetyCopy(_ id: String, _ engine: Engine) async throws {
-        if backupsEnabled {
+    private func safetyCopy(_ id: String, _ engine: Engine, backups: Bool) async throws {
+        if backups {
             setStatus(id, "Backing up")
             let total = await Engine.backupSize(id)
             let started = Date()
@@ -811,9 +906,7 @@ struct SavedProfiles: Codable {
         update(id) { $0.undoDate = Date() }
     }
 
-    private func process(_ id: String, _ job: Job, push: Bool) async {
-        let engine = engine(for: id)
-        let profile = profile(forPath: id)
+    private func process(_ id: String, _ job: Job, push: Bool, engine: Engine, profile: Profile, backups: Bool) async {
         let name = (id as NSString).lastPathComponent
         append("\n===== \(name) (\(profile.label): \(profile.identity.line)) =====\n")
         update(id) { $0.verification = nil; $0.largeFiles = [] }
@@ -826,7 +919,7 @@ struct SavedProfiles: Codable {
                 setStatus(id, "Checking the remote")
                 // The check is expected to report the gap here; only a reset to a cleaned remote needs a safety copy first.
                 do { try await engine.checkRemoteNotAhead(id) } catch let gap as RemoteAhead {
-                    if gap.gap == .alreadyRewritten { try await safetyCopy(id, engine) }
+                    if gap.gap == .alreadyRewritten { try await safetyCopy(id, engine, backups: backups) }
                 }
                 setStatus(id, "Updating from the remote"); try await engine.takeRemote(id)
                 let info = try await engine.inspect(id)
@@ -848,7 +941,7 @@ struct SavedProfiles: Codable {
                     append(n == 0 ? ".mailmap already credits every address.\n" : "Added \(plural(n, "line", "lines")) to .mailmap and committed it.\n")
                     force = false
                 } else {
-                    try await safetyCopy(id, engine)
+                    try await safetyCopy(id, engine, backups: backups)
                     setStatus(id, "Rewriting history"); try await engine.rewrite(id)
                     if let r = repo(id), let found = r.secrets {
                         let chosen = found.filter { r.removeSecrets.contains($0.id) }
@@ -872,14 +965,20 @@ struct SavedProfiles: Codable {
                 }
                 if profile.setRepoEmail { try await engine.setLocalIdentity(id) }
                 } catch {
-                    if aside { do { try await engine.putBack(id) } catch { append("ERROR: \(message(error))\n") } }
+                    if aside {
+                        // The card shows this one error, so it must also say where the set-aside changes are.
+                        do { try await engine.putBack(id) } catch let back {
+                            append("ERROR: \(message(back))\n")
+                            throw Failure("\(message(error)) \(message(back))")
+                        }
+                    }
                     throw error
                 }
                 if aside { setStatus(id, "Putting your changes back"); try await engine.putBack(id); append("Your uncommitted changes are back.\n") }
             }
             let info = try await engine.inspect(id)
             update(id) { $0.info = info; $0.includeOverride = nil }
-            let done = force ? "Cleaned" : "Credited with .mailmap"
+            let done = if case .clean = job { force ? "Cleaned" : "Credited with .mailmap" } else { "Left as is" }
             guard !info.origin.isEmpty else { update(id) { $0.status = .done("\(done) on this Mac") }; return }
             guard push else { update(id) { $0.status = .skipped("\(done), not pushed") }; return }
             setStatus(id, "Checking file sizes")
@@ -928,7 +1027,8 @@ struct SavedProfiles: Codable {
     }
 
     func stripAndRetry(_ id: String) {
-        guard !running, let r = repo(id) else { return }
+        // Not Yours repositories are never rewritten or pushed, and only a push that failed on size gets stripped.
+        guard !running, let r = repo(id), !r.notYours, r.status == .tooLarge else { return }
         if let problem = backupProblem { alert("Backups aren't available", problem); return }
         guard alert("Strip large files from \(r.name)?",
                     "RepoZest backs it up first, then removes every file over 95 MB from its entire history and pushes again. Only the backup can bring those files back.",
@@ -937,7 +1037,7 @@ struct SavedProfiles: Codable {
         running = true; done = 0; total = 1
         Task {
             do {
-                try await safetyCopy(id, engine)
+                try await safetyCopy(id, engine, backups: backupsEnabled)
                 setStatus(id, "Stripping files over 95 MB"); try await engine.stripBigFiles(id)
                 let info = try await engine.inspect(id)
                 update(id) { $0.info = info }

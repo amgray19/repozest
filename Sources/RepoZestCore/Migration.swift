@@ -18,7 +18,13 @@ public enum Migration {
         let fm = FileManager.default
         let old = support.appendingPathComponent(oldName), new = support.appendingPathComponent("RepoZest")
         if fm.fileExists(atPath: old.path), !fm.fileExists(atPath: new.path) {
-            do { try fm.copyItem(at: old, to: new) } catch { NSLog("RepoZest could not copy \(old.path): \(error)"); return }   // try again next launch
+            // Copy to a sibling and rename on success, so a failed copy never leaves a partial RepoZest folder.
+            let temp = support.appendingPathComponent("RepoZest.migrating")
+            do {
+                try? fm.removeItem(at: temp)
+                try fm.copyItem(at: old, to: temp)
+                try fm.moveItem(at: temp, to: new)
+            } catch { try? fm.removeItem(at: temp); NSLog("RepoZest could not copy \(old.path): \(error)"); return }   // try again next launch
         }
         for (key, value) in defaults.persistentDomain(forName: oldDomain) ?? [:] where defaults.object(forKey: key) == nil {
             defaults.set(value, forKey: key)

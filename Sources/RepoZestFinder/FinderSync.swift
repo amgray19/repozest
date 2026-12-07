@@ -31,12 +31,20 @@ final class FinderSync: FIFinderSync {
         let date = (try? Self.statusURL.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
         guard date != stamp else { return }
         stamp = date
-        let status = (try? Data(contentsOf: Self.statusURL)).flatMap { try? JSONDecoder().decode(Status.self, from: $0) }
+        let log = Logger(subsystem: "com.leftwardlabs.repozest", category: "finder")
+        var status: Status?
+        do {
+            status = try JSONDecoder().decode(Status.self, from: Data(contentsOf: Self.statusURL))
+        } catch {
+            log.error("could not read finder.json: \(String(describing: type(of: error)), privacy: .public) \(error.localizedDescription, privacy: .private)")
+        }
+        let c = FIFinderSyncController.default()
+        // Reset badges for repositories that left the list, or Finder keeps showing the old one.
+        let kept = Set(status?.repos ?? [])
+        for r in repos where !kept.contains(r) { c.setBadgeIdentifier("", for: URL(fileURLWithPath: r)) }
         repos = status?.repos ?? []
         needs = Set(status?.needs ?? [])
-        Logger(subsystem: "com.leftwardlabs.repozest", category: "finder")
-            .log("watching \(self.repos.count, privacy: .public) repositories, \(self.needs.count, privacy: .public) need cleaning")
-        let c = FIFinderSyncController.default()
+        log.log("watching \(self.repos.count, privacy: .public) repositories, \(self.needs.count, privacy: .public) need cleaning")
         // Watch each repository's parent, where its folder icon is shown, and the repository itself.
         c.directoryURLs = Set(repos.flatMap { [URL(fileURLWithPath: $0), URL(fileURLWithPath: $0).deletingLastPathComponent()] })
         for r in repos { c.setBadgeIdentifier(needs.contains(r) ? "needs" : "", for: URL(fileURLWithPath: r)) }

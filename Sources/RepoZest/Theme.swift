@@ -141,7 +141,7 @@ extension Repo {
 struct Pill: View {
     let text: String, color: Color
     var body: some View {
-        Text(text).font(.caption.weight(.semibold)).foregroundStyle(color)
+        Text(text).font(.caption.weight(.semibold)).foregroundStyle(.primary)
             .padding(.horizontal, 8).padding(.vertical, 3)
             .background(color.opacity(0.14), in: .capsule)
     }
@@ -158,9 +158,4 @@ extension AuthorSummary.Role {
     }
 }
 
-func backupDate(_ name: String) -> Date? {
-    let f = DateFormatter()
-    f.locale = Locale(identifier: "en_US_POSIX")
-    f.dateFormat = "yyyyMMddHHmmss"
-    return f.date(from: String(name.dropFirst("backup-".count).prefix(14)))
-}
+func backupDate(_ name: String) -> Date? { BackupInfo.date(named: name) }

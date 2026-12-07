@@ -132,6 +132,7 @@ struct ProfileEditor: View {
             }
         }
         .formStyle(.grouped)
+        .onChange(of: original) { old, new in draft = draft.rebased(from: old, onto: new) }
     }
 
     private func chooseFolder() -> String? {
@@ -394,6 +395,7 @@ struct GitHubSettings: View {
 
 struct GeneralSettings: View {
     @Environment(AppModel.self) private var model
+    @State private var notificationsDenied = false
 
     var body: some View {
         @Bindable var model = model
@@ -408,6 +410,15 @@ struct GeneralSettings: View {
                     Text("Every day").tag(24)
                 }
                 Toggle("Notify me when a run finishes or a repository needs cleaning again", isOn: $model.notificationsEnabled)
+                if notificationsDenied && model.notificationsEnabled {
+                    HStack {
+                        Text("Notifications are off for RepoZest")
+                        Spacer()
+                        Button("Open System Settings") {
+                            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings")!)
+                        }
+                    }
+                }
             } header: {
                 Text("Watching")
             } footer: {
@@ -454,5 +465,6 @@ struct GeneralSettings: View {
             }
         }
         .formStyle(.grouped)
+        .task { notificationsDenied = await AppModel.notificationsDenied() }
     }
 }

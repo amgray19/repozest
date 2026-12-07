@@ -7,7 +7,26 @@ extension AppModel {
     /// Signs in with a saved or GitHub CLI token, if there is one. Quietly does nothing otherwise.
     func connectGitHub() async {
         guard let found = await GitHub.findToken() else { return }
-        await signIn(token: found.token, source: found.source, save: false)
+        guard let err = await signIn(token: found.token, source: found.source, save: false) else { return }
+        append("GitHub sign-in failed: \(err)\n")
+        if err.hasPrefix(GitHub.rejectedPrefix) {
+            alert("GitHub sign-in expired", "The saved token was rejected. Sign in again in Settings > GitHub.")
+        } else {
+            // Offline or a GitHub outage: keep the token so GitHub features work once the network is back.
+            githubToken = found.token; githubSource = found.source
+            retrySignIn(found.token, source: found.source)
+        }
+    }
+
+    /// After an offline start, tries again a few times so the sign-in completes without a relaunch.
+    private func retrySignIn(_ token: String, source: String) {
+        Task {
+            for delay in [10, 60, 300] {
+                try? await Task.sleep(for: .seconds(delay))
+                guard githubToken == token, githubLogin == nil else { return }
+                if await signIn(token: token, source: source, save: false) == nil { return }
+            }
+        }
     }
 
     /// Checks the token with GitHub before keeping it.
@@ -24,7 +43,10 @@ extension AppModel {
     }
 
     func signOut() {
-        try? GitHub.saveToken(nil)
+        do { try GitHub.saveToken(nil) } catch {
+            alert("Couldn't sign out", message(error))
+            return
+        }
         githubToken = nil; githubLogin = nil; githubSource = nil; githubEmails = nil
         for i in repos.indices { repos[i].github = nil }
     }
@@ -97,8 +119,8 @@ extension AppModel {
 
     private static func loadLifted() -> [LiftedProtection] { LiftedProtection.load(liftedURL) }
 
-    private func saveLifted(_ l: LiftedProtection?, owner: String, name: String) {
-        LiftedProtection.save(l, owner: owner, name: name, to: Self.liftedURL)
+    private func saveLifted(_ l: LiftedProtection?, owner: String, name: String) throws {
+        try LiftedProtection.write(l, owner: owner, name: name, to: Self.liftedURL)
     }
 
     /// Puts back everything recorded, and returns what couldn't be put back.
@@ -122,7 +144,7 @@ extension AppModel {
                 return
             }
             let left = await putBack(l, gh)
-            if left.isEmpty { saveLifted(nil, owner: l.owner, name: l.name); append("Protection on \(l.owner)/\(l.name) put back after an interrupted push.\n") }
+            if left.isEmpty { try? saveLifted(nil, owner: l.owner, name: l.name); append("Protection on \(l.owner)/\(l.name) put back after an interrupted push.\n") }
             else { alert("Protection is still off on \(l.owner)/\(l.name)", "Couldn't put back: \(left.joined(separator: ", ")). Turn it back on in the repository's settings on GitHub.") }
         }
     }
@@ -140,21 +162,23 @@ extension AppModel {
             // Start from an unrestored record for this repository, so its originals are kept.
             var lifted = Self.loadLifted().first { $0.owner == slug.owner && $0.name == slug.name } ?? LiftedProtection(owner: slug.owner, name: slug.name)
             var orgRules: [String] = []
-            var outcome: Result<PushResult, Error>
+            let outcome: Result<PushResult, Error>
             do {
                 for b in branches {
                     // Read first and record, then change: a crash after the change still leaves the original on disk.
                     guard let original = try await gh.forcePushBlock(slug.owner, slug.name, branch: b) else { continue }
                     lifted.branches[b] = try JSONSerialization.data(withJSONObject: original)
-                    self.saveLifted(lifted, owner: slug.owner, name: slug.name)
+                    // Record, then change: the change runs only if the save succeeded. Inline because `original` isn't Sendable.
+                    try self.saveLifted(lifted, owner: slug.owner, name: slug.name)
                     try await gh.allowForcePush(slug.owner, slug.name, branch: b, original: original)
                 }
                 let rs = try await gh.blockingRulesets(slug.owner, slug.name)
                 orgRules = rs.org
                 for rule in rs.repo {
                     lifted.rulesets[rule.id] = rule.rules; lifted.names[rule.id] = rule.name
-                    self.saveLifted(lifted, owner: slug.owner, name: slug.name)
-                    try await gh.setRulesetRules(slug.owner, slug.name, id: rule.id, GitHub.withoutForcePushBlock(rule.rules))
+                    try await GitHub.recordThenChange({ try self.saveLifted(lifted, owner: slug.owner, name: slug.name) }) {
+                        try await gh.setRulesetRules(slug.owner, slug.name, id: rule.id, GitHub.withoutForcePushBlock(rule.rules))
+                    }
                 }
                 outcome = .success(try await engine.push(id))
             } catch { outcome = .failure(error) }
@@ -162,7 +186,7 @@ extension AppModel {
             if !left.isEmpty {
                 throw Failure("Protection couldn't be put back on \(left.joined(separator: ", ")). RepoZest tries again at its next launch; to be safe, turn it back on in the repository's settings on GitHub now.")
             }
-            self.saveLifted(nil, owner: slug.owner, name: slug.name)
+            try? self.saveLifted(nil, owner: slug.owner, name: slug.name)
             if !lifted.branches.isEmpty { self.append("Branch protection restored on \(lifted.branches.keys.sorted().joined(separator: ", ")).\n") }
             if !lifted.rulesets.isEmpty { self.append("Force-push rule put back in: \(lifted.names.values.sorted().joined(separator: ", ")).\n") }
             let result = try outcome.get()
@@ -204,14 +228,16 @@ extension AppModel {
         scanning = "Cloning…"
         Task {
             var added: [URL] = []
+            var failed: [String] = []
             for (i, g) in picks.enumerated() {
                 scanning = "Cloning \(i + 1) of \(picks.count)…"
                 let dest = base.appendingPathComponent(g.name)
                 guard !FileManager.default.fileExists(atPath: dest.path) else { append("Skipped \(g.fullName): \(dest.path) already exists.\n"); continue }
                 let r = try? await Tool.run("git", ["clone", "--quiet", g.cloneUrl, dest.path], log: { [weak self] s in Task { @MainActor in self?.append(s) } })
-                if r?.code == 0 { added.append(dest) } else { append("Couldn't clone \(g.fullName).\n") }
+                if r?.code == 0 { added.append(dest) } else { append("Couldn't clone \(g.fullName).\n"); failed.append(g.fullName) }
             }
             scanning = nil
+            if !failed.isEmpty { alert("Couldn't clone \(failed.joined(separator: ", "))", "The console has the details. For a private repository, check that you're signed in to GitHub.") }
             add(added, trashAfterPush: !keep)
         }
     }

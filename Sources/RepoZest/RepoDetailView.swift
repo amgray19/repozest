@@ -130,8 +130,10 @@ struct StatusCard: View {
         switch repo.status {
         case .tooLarge:
             VStack(alignment: .trailing, spacing: 6) {
-                Button("Strip Files Over 95 MB…") { model.stripAndRetry(repo.id) }
-                    .prominent().disabled(model.running)
+                if !repo.notYours {
+                    Button("Strip Files Over 95 MB…") { model.stripAndRetry(repo.id) }
+                        .prominent().disabled(model.running)
+                }
                 ForEach(repo.largeFiles.prefix(3), id: \.path) { f in
                     Text("\(f.path), \(f.bytes / 1_048_576) MB").font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 }

@@ -42,8 +42,11 @@ struct MethodCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
         .task(id: repo.id) {
-            branches = (try? await Tool.run("git", ["for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"], in: repo.id))?
+            branches = []
+            let found = (try? await Tool.run("git", ["for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"], in: repo.id))?
                 .out.split(separator: "\n").map(String.init) ?? []
+            guard !Task.isCancelled else { return }   // a late result from the previously selected repo
+            branches = found
         }
     }
 
@@ -70,12 +73,17 @@ struct SafetyCard: View {
     let repo: Repo
     @State private var backups: [BackupInfo] = []
 
+    /// The undo point is pruned after `Engine.undoDays`, and `undoDate` isn't refreshed while the app stays open.
+    private var undoDate: Date? {
+        repo.undoDate.flatMap { Date().timeIntervalSince($0) > Double(Engine.undoDays) * 86_400 ? nil : $0 }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Safety").font(.headline)
             HStack(spacing: 10) {
                 Button { model.undo(repo.id) } label: { Label("Undo Last Clean", systemImage: "arrow.uturn.backward") }
-                    .disabled(repo.undoDate == nil || model.running)
+                    .disabled(undoDate == nil || model.running)
                 Menu {
                     ForEach(backups) { b in
                         Button(b.date?.formatted(date: .abbreviated, time: .shortened) ?? b.name) { model.restore(repo.id, b) }
@@ -84,7 +92,7 @@ struct SafetyCard: View {
                 .fixedSize()
                 .disabled(backups.isEmpty || model.running)
             }
-            Text(repo.undoDate.map { "Undo puts every branch and tag back as they were before the clean on \($0.formatted(date: .abbreviated, time: .shortened)). It's kept for \(Engine.undoDays) days." }
+            Text(undoDate.map { "Undo puts every branch and tag back as they were before the clean on \($0.formatted(date: .abbreviated, time: .shortened)). It's kept for \(Engine.undoDays) days." }
                  ?? "After a clean, Undo is available here for \(Engine.undoDays) days.")
                 .font(.callout).foregroundStyle(.secondary)
             Divider()
@@ -118,8 +126,11 @@ struct SafetyCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
         .task(id: "\(repo.id)|\(repo.info.latestBackup ?? "")|\(model.running)") {
+            backups = []
             let e = model.engine(for: repo.id)
-            backups = await e.listBackups(repo.id)
+            let found = await e.listBackups(repo.id)
+            guard !Task.isCancelled else { return }
+            backups = found
         }
     }
 
@@ -147,13 +158,14 @@ struct SafetyCard: View {
                 Text("Keys, tokens, and credential files can be removed in the same clean.").font(.callout).foregroundStyle(.secondary)
             }
             Spacer()
-            Button(repo.secrets == nil ? "Scan History" : "Scan Again") { model.scanSecrets(repo.id) }.disabled(model.running)
+            if model.secretsScanning.contains(repo.id) { ProgressView().controlSize(.small) }
+            Button(model.secretsScanning.contains(repo.id) ? "Scanning\u{2026}" : repo.secrets == nil ? "Scan History" : "Scan Again") { model.scanSecrets(repo.id) }.disabled(model.running || model.secretsScanning.contains(repo.id))
         }
         if let found = repo.secrets {
             if found.isEmpty {
                 Label("No keys, tokens, or credential files found.", systemImage: "checkmark.shield").foregroundStyle(.green)
             } else {
-                ForEach(found) { s in
+                LazyVStack(alignment: .leading) { ForEach(found) { s in
                     Toggle(isOn: Binding(get: { repo.removeSecrets.contains(s.id) },
                                          set: { on in model.update(repo.id) { if on { $0.removeSecrets.insert(s.id) } else { $0.removeSecrets.remove(s.id) } } })) {
                         HStack {
@@ -163,7 +175,7 @@ struct SafetyCard: View {
                         }
                     }
                     .toggleStyle(.checkbox)
-                }
+                } }
                 Text(repo.method == .mailmap
                      ? "Removing secrets rewrites history: switch How to Clean to Rewrite history."
                      : "Ticked items are removed in the next clean: files from every commit (your copy here stays), keys replaced with ***REMOVED***. Removing a key from history doesn't make it safe. Revoke or rotate each one.")
@@ -219,10 +231,11 @@ struct GitHubCard: View {
             graph = ("Commits in a fork count toward your contribution graph only after they're merged into the original repository.", "info.circle", .secondary)
             return
         }
-        guard let count = try? await model.engine(for: repo.id).graphCount(repo.id, branch: g.defaultBranch), count.yours > 0 else { return }
+        guard let count = try? await model.engine(for: repo.id).graphCount(repo.id, branch: g.defaultBranch), count.yours > 0,
+              !Task.isCancelled else { return }
         let n = plural(count.yours, "commit", "commits")
         let email = model.profile(forPath: repo.id).identity.email.lowercased()
-        guard let account = await model.accountEmails() else { return }
+        guard let account = await model.accountEmails(), !Task.isCancelled else { return }
         if account.emails.contains(email) {
             graph = ("\(n) on \(g.defaultBranch) will count toward your contribution graph.", "square.grid.3x3.fill", .green)
         } else if account.complete {
@@ -238,7 +251,7 @@ struct AIShareCard: View {
     @Environment(AppModel.self) private var model
     let repo: Repo
     @State private var share: AIShare?
-    @State private var image: NSImage?
+    @State private var failure: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -249,14 +262,17 @@ struct AIShareCard: View {
                     .disabled(repo.info.isClean || repo.status == .inspecting)
                 Button { saveImage() } label: { Label("Save Image…", systemImage: "square.and.arrow.down") }
                     .disabled(share == nil)
-                if let image, let share {
-                    ShareLink(item: Image(nsImage: image), subject: Text("AI in \(repo.name)"),
+                if let share {
+                    ShareLink(item: AIShareImage(name: repo.name, share: share), subject: Text("AI in \(repo.name)"),
                               message: Text("\(share.percent)% of commits in \(repo.name) had an AI tool as author, co-author, or footer. Made with RepoZest by Leftward Labs."),
-                              preview: SharePreview("AI in \(repo.name)", image: Image(nsImage: image)))
+                              preview: SharePreview("AI in \(repo.name)"))
                 }
             }
             if let share {
                 AIShareChart(name: repo.name, share: share)
+            } else if let failure {
+                Label("Couldn't read history", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                Text(failure).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } else {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 120)
             }
@@ -264,28 +280,51 @@ struct AIShareCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
         .task(id: "\(repo.id)-\(repo.info.analysis.commits)-\(repo.info.lastCommit?.timeIntervalSince1970 ?? 0)") {
+            share = nil
+            failure = nil
             let engine = model.engine(for: repo.id), rules = model.rules(for: repo.id)
-            share = (try? await engine.commits(repo.id)).map { rules.aiShare($0) }
-            image = share.flatMap(render)
+            do {
+                let found = await Self.aiShare(rules, try await engine.commits(repo.id))
+                guard !Task.isCancelled else { return }   // a late result from the previously selected repo
+                share = found
+            } catch {
+                guard !Task.isCancelled else { return }
+                failure = model.message(error)
+            }
         }
     }
 
-    private func render(_ share: AIShare) -> NSImage? {
-        let view = AIShareChart(name: repo.name, share: share, standalone: true)
-            .padding(28).frame(width: 760).background(Color(nsColor: .windowBackgroundColor))
-        let renderer = ImageRenderer(content: view)
-        renderer.scale = 2
-        return renderer.nsImage
-    }
+    /// Off the main actor: a regex pass and a calendar lookup per commit.
+    @concurrent static func aiShare(_ rules: Rules, _ commits: [Commit]) async -> AIShare { rules.aiShare(commits) }
 
     private func saveImage() {
-        guard let image, let tiff = image.tiffRepresentation,
-              let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return }
+        guard let share, let png = AIShareImage(name: repo.name, share: share).png() else { return }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "\(repo.name) AI share.png"
         panel.allowedContentTypes = [.png]
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        try? png.write(to: url)
+        do { try png.write(to: url) } catch { model.alert("Couldn't save the image", error.localizedDescription) }
+    }
+}
+
+/// The chart as a PNG, rendered only when Save Image or Share asks for it.
+nonisolated struct AIShareImage: Transferable {
+    let name: String, share: AIShare
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .png) { item in
+            guard let png = await item.png() else { throw CocoaError(.fileWriteUnknown) }
+            return png
+        }
+    }
+
+    @MainActor func png() -> Data? {
+        let view = AIShareChart(name: name, share: share, standalone: true)
+            .padding(28).frame(width: 760).background(Color(nsColor: .windowBackgroundColor))
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        guard let tiff = renderer.nsImage?.tiffRepresentation else { return nil }
+        return NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
     }
 }
 

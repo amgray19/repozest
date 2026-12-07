@@ -102,7 +102,7 @@ struct AppCommands: Commands {
             Button("Undo Last Clean…") { if let id = model.selection { model.undo(id) } }
                 .disabled(model.repo(model.selection)?.undoDate == nil || model.running)
             Button("Remove from List") { if let id = model.selection { model.remove(id) } }
-                .keyboardShortcut(.delete).disabled(model.selection == nil || model.running)
+                .keyboardShortcut(.delete, modifiers: [.command, .option]).disabled(model.selection == nil || model.running)
             Divider()
             Button("Find My Other Addresses…") { model.showAddresses = true }.disabled(model.repos.isEmpty)
             Toggle("Keep Every Repository Clean as You Commit", isOn: Bindable(model).hookAll)

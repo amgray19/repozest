@@ -61,7 +61,8 @@ public struct GitHub: Sendable {
     /// Saves the token in the login Keychain, or deletes it when nil.
     public static func saveToken(_ token: String?) throws {
         let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]
-        SecItemDelete(base as CFDictionary)
+        let deleted = SecItemDelete(base as CFDictionary)
+        guard deleted == errSecSuccess || deleted == errSecItemNotFound else { throw Failure("Couldn't remove the saved token from the Keychain (\(deleted)).") }
         guard let token, !token.isEmpty else { return }
         var add = base
         add[kSecAttrAccount as String] = "github"
@@ -78,7 +79,10 @@ public struct GitHub: Sendable {
         let n = Engine.normalizeRemote(remote)
         guard n.hasPrefix("github.com/") else { return nil }
         let parts = n.dropFirst("github.com/".count).split(separator: "/")
-        return parts.count == 2 ? (String(parts[0]), String(parts[1])) : nil
+        guard parts.count == 2, parts.allSatisfy({ p in
+            p != "." && p != ".." && p.utf8.allSatisfy { ($0 | 0x20 >= 97 && $0 | 0x20 <= 122) || ($0 >= 48 && $0 <= 57) || $0 == 46 || $0 == 45 || $0 == 95 }
+        }) else { return nil }
+        return (String(parts[0]), String(parts[1]))
     }
 
     static let decoder: JSONDecoder = {
@@ -118,9 +122,18 @@ public struct GitHub: Sendable {
         code == 403 && ((try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["message"] as? String ?? "").contains("Upgrade to GitHub Pro")
     }
 
+    /// Start of the message for a rejected token; the app tells a 401 from an outage by it.
+    public static let rejectedPrefix = "GitHub didn't accept"
+
+    /// Saves the record of what is about to change; the change runs only if the save succeeded.
+    nonisolated(nonsending) public static func recordThenChange(_ save: () throws -> Void, _ change: () async throws -> Void) async throws {
+        try save()
+        try await change()
+    }
+
     static func failure(_ code: Int, _ data: Data) -> Failure {
         let message = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["message"] as? String ?? "HTTP \(code)"
-        return Failure(code == 401 ? "GitHub didn't accept the token. Sign in again in Settings > GitHub." : "GitHub said: \(message)")
+        return Failure(code == 401 ? "\(rejectedPrefix) the token. Sign in again in Settings > GitHub." : "GitHub said: \(message)")
     }
 
     public func login() async throws -> String {

@@ -28,6 +28,15 @@ public struct Profile: Codable, Identifiable, Sendable, Equatable {
             .map(\.count).max()
     }
 
+    /// Keeps the user's edits but picks up aliases claimed elsewhere while an editor was open.
+    /// Alias-specific: other fields changed externally (label, folders, identity) are not merged, so a Save still overwrites them.
+    public func rebased(from old: Profile, onto new: Profile) -> Profile {
+        if self == old { return new }
+        var d = self
+        d.aliases += new.aliases.filter { !old.aliases.contains($0) && !d.aliases.contains($0) }
+        return d
+    }
+
     /// The override if it still exists, else the closest folder match, else the default profile.
     public static func resolve(_ path: String, in profiles: [Profile], defaultID: UUID?, override: UUID? = nil) -> Profile? {
         if let o = override, let p = profiles.first(where: { $0.id == o }) { return p }

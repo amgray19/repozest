@@ -1,15 +1,26 @@
 import Foundation
+import os
 
 /// One dated backup of a repository in the backup folder.
 public struct BackupInfo: Sendable, Identifiable, Equatable {
     public let name: String, path: String
     public var id: String { path }
     public var isArchive: Bool { name.hasSuffix(".tar") }
-    public var date: Date? {
+    public var date: Date? { Self.date(named: name) }
+    /// New stamps are UTC and end in "Z" so a timezone change never shifts them. Older stamps have no "Z" and were local time.
+    /// A formatter per call: DateFormatter is not Sendable, and these run from several threads.
+    static func formatter(utc: Bool) -> DateFormatter {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyyMMddHHmmss"
-        return f.date(from: String(name.dropFirst("backup-".count).prefix(14)))
+        f.timeZone = utc ? TimeZone(identifier: "UTC") : .current
+        f.dateFormat = utc ? "yyyyMMddHHmmss'Z'" : "yyyyMMddHHmmss"
+        return f
+    }
+    public static func date(named name: String) -> Date? {
+        let rest = name.dropFirst("backup-".count)
+        if rest.dropFirst(14).first == "Z" { return formatter(utc: true).date(from: String(rest.prefix(15))) }
+        let legacy = formatter(utc: false)
+        return legacy.date(from: String(rest.prefix(14)))
     }
 }
 
@@ -27,10 +38,7 @@ extension Engine {
     public static let undoDays = 7
 
     static func stamp(_ date: Date = Date()) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyyMMddHHmmss"
-        return f.string(from: date)
+        BackupInfo.formatter(utc: true).string(from: date)
     }
 
     // MARK: Local undo
@@ -185,7 +193,14 @@ extension Engine {
             guard fm.fileExists(atPath: "\(repo)/.git") else { throw Failure("The backup didn't contain \(original.lastPathComponent)/.git.") }
         } catch {
             try? fm.removeItem(at: original)
-            if let t = trashed as URL? { try? fm.moveItem(at: t, to: original) }
+            if let t = trashed as URL? {
+                do { try fm.moveItem(at: t, to: original) }
+                catch let back {
+                    log("Could not put \(original.lastPathComponent) back from the Trash: \(back.localizedDescription)\n")
+                    throw Failure("\(error.localizedDescription) Your original folder is still in the Trash at \(t.path); "
+                                  + "it could not be moved back: \(back.localizedDescription)")
+                }
+            }
             throw error
         }
         log("Restored \(original.lastPathComponent) from \(backup.name). The replaced folder is in the Trash.\n")
@@ -196,12 +211,17 @@ extension Engine {
 
     /// Files in the history in scope that are bigger than GitHub accepts, found before a push instead of after it fails.
     public func largeFiles(_ repo: String, over limit: Int = 100 * 1024 * 1024) async throws -> [LargeFile] {
-        let objects = try await git(repo, ["cat-file", "--batch-all-objects", "--batch-check=%(objecttype) %(objectsize) %(objectname)"])
-        var big: [String: Int] = [:]
-        for line in objects.split(separator: "\n") {
-            let f = line.split(separator: " ")
-            if f.count == 3, f[0] == "blob", let size = Int(f[1]), size > limit { big[String(f[2])] = size }
-        }
+        // Parsed as it streams (whole lines per call), so only the big blobs are kept, not a split of every object.
+        let kept = OSAllocatedUnfairLock(initialState: [String: Int]())
+        let r = try await Tool.run("git", ["cat-file", "--batch-all-objects", "--batch-check=%(objecttype) %(objectsize) %(objectname)"],
+                                   in: repo, log: { chunk in
+            for line in chunk.split(separator: "\n") {
+                let f = line.split(separator: " ")
+                if f.count == 3, f[0] == "blob", let size = Int(f[1]), size > limit { kept.withLock { $0[String(f[2])] = size } }
+            }
+        }, collect: false)
+        guard r.code == 0 else { throw Failure("git cat-file failed (exit \(r.code)) in \((repo as NSString).lastPathComponent)") }
+        var big = kept.withLock { $0 }
         guard !big.isEmpty else { return [] }
         // Only blobs the pushed refs reach count; leftovers from before a rewrite never leave this Mac.
         var found: [LargeFile] = []

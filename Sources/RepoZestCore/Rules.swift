@@ -80,6 +80,7 @@ public struct Rules: Sendable {
         ("Devin", #"devin-ai-integration\[bot\]"#),
     ]
     static let aiPattern = builtInAI.map(\.pattern).joined(separator: "|")
+    static let builtInAIRegexes = builtInAI.map { ($0.label, try! NSRegularExpression(pattern: $0.pattern, options: .caseInsensitive)) }
     static let aiRegex = try! NSRegularExpression(pattern: aiPattern, options: .caseInsensitive)
     static let trailerRegex = try! NSRegularExpression(
         pattern: #"^[ \t]*co-authored-by:([^\n]*)$"#, options: [.caseInsensitive, .anchorsMatchLines])
@@ -98,8 +99,8 @@ public struct Rules: Sendable {
     /// The tool behind an identity or a footer, by its built-in label; extra patterns are "Other AI".
     public func aiTool(_ who: String) -> String? {
         let range = NSRange(who.startIndex..., in: who)
-        if let t = Self.builtInAI.first(where: { (try? NSRegularExpression(pattern: $0.pattern, options: .caseInsensitive))?.firstMatch(in: who, range: range) != nil }) {
-            return t.label
+        if let t = Self.builtInAIRegexes.first(where: { $0.1.firstMatch(in: who, range: range) != nil }) {
+            return t.0
         }
         let w = who.lowercased()
         return literals.contains { w.contains($0) } ? "Other AI" : nil

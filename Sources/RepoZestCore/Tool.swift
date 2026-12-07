@@ -20,7 +20,9 @@ public func webURL(_ remote: String) -> URL? {
     var s = redact(remote)
     s = s.replacingOccurrences(of: #"^(ssh://)?git@([^:/]+)[:/]"#, with: "https://$2/", options: .regularExpression)
     if s.hasSuffix(".git") { s.removeLast(4) }
-    return s.hasPrefix("http") ? URL(string: s) : nil
+    // Only a web page: a repo's own remote URL could otherwise name any app's URL scheme.
+    guard let url = URL(string: s), ["http", "https"].contains(url.scheme?.lowercased()) else { return nil }
+    return url
 }
 
 public enum Tool {
@@ -32,13 +34,15 @@ public enum Tool {
     static let gitHardening = ["-c", "core.fsmonitor=false", "-c", "log.showSignature=false"]
 
     public static func path(_ name: String) throws -> String {
+        if name.hasPrefix("/"), FileManager.default.isExecutableFile(atPath: name) { return name }   // absolute: no PATH search
         for d in dirs where FileManager.default.isExecutableFile(atPath: "\(d)/\(name)") { return "\(d)/\(name)" }
         throw Failure("\(name) was not found. Install Apple's Command Line Tools: xcode-select --install")
     }
 
     /// Runs a tool and waits for it. With `log`, stdout and stderr are merged and streamed as they arrive.
+    /// Without it, stderr is dropped, or handed to `errors` (redacted) once the tool exits.
     public static func run(_ name: String, _ args: [String], in dir: String? = nil,
-                           env: [String: String] = [:], input: Data? = nil, log: Log? = nil) async throws -> (code: Int32, out: String) {
+                           env: [String: String] = [:], input: Data? = nil, log: Log? = nil, errors: Log? = nil, collect: Bool = true) async throws -> (code: Int32, out: String) {
         let exe = try path(name)
         // A stalled HTTPS transfer (git has no default low-speed limit) must not hang forever; callers' own -c settings come later and win.
         let args = name == "git" ? gitHardening + ["-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=60"] + args : args
@@ -47,7 +51,7 @@ public enum Tool {
             try await withCheckedThrowingContinuation { done in
                 // A GCD thread, so a long rewrite or push never ties up Swift's cooperative pool.
                 DispatchQueue.global(qos: .userInitiated).async {
-                    done.resume(with: Result { try runBlocking(exe, args, dir, env, log, input: input, handle: handle) })
+                    done.resume(with: Result { try runBlocking(exe, args, dir, env, log, input: input, handle: handle, errors: errors, collect: collect) })
                 }
             }
         } onCancel: { handle.cancel() }
@@ -71,7 +75,8 @@ public enum Tool {
     }
 
     static func runBlocking(_ exe: String, _ args: [String], _ dir: String?,
-                            _ env: [String: String], _ log: Log?, input: Data? = nil, handle: Handle = Handle()) throws -> (code: Int32, out: String) {
+                            _ env: [String: String], _ log: Log?, input: Data? = nil, handle: Handle = Handle(),
+                            errors: Log? = nil, collect: Bool = true) throws -> (code: Int32, out: String) {
         let p = Process(), pipe = Pipe()
         p.executableURL = URL(fileURLWithPath: exe)
         p.arguments = args
@@ -85,7 +90,11 @@ public enum Tool {
         let stdin = input.map { _ in Pipe() }
         p.standardInput = stdin ?? FileHandle.nullDevice
         p.standardOutput = pipe
-        p.standardError = log == nil ? FileHandle.nullDevice : pipe
+        // A file, not a pipe: nothing reads stderr while stdout drains, so a full pipe would stall the tool.
+        let errURL = log == nil && errors != nil ? FileManager.default.temporaryDirectory.appendingPathComponent("rz-stderr-\(UUID().uuidString)") : nil
+        defer { if let errURL { try? FileManager.default.removeItem(at: errURL) } }
+        let errFile = errURL.flatMap { FileManager.default.createFile(atPath: $0.path, contents: nil) ? try? FileHandle(forWritingTo: $0) : nil }
+        p.standardError = log == nil ? errFile ?? FileHandle.nullDevice : pipe
         try handle.start(p)
         if let stdin, let input {
             // Written from another thread: a large input would otherwise block while the output pipe fills.
@@ -100,7 +109,7 @@ public enum Tool {
         while true {
             let chunk = pipe.fileHandleForReading.availableData
             if chunk.isEmpty { break }
-            all.append(chunk)
+            if collect { all.append(chunk) }   // collect: false streams to `log` only, for huge listings
             pending.append(chunk)
             if let end = pending.lastIndex(where: { $0 == 0x0A || $0 == 0x0D }) {
                 emit(pending[...end])
@@ -109,6 +118,8 @@ public enum Tool {
         }
         emit(pending)
         p.waitUntilExit()
+        try? errFile?.close()
+        if let errURL, let errors { errors(redact(String(decoding: (try? Data(contentsOf: errURL)) ?? Data(), as: UTF8.self))) }
         return (p.terminationStatus, String(decoding: all, as: UTF8.self))
     }
 }

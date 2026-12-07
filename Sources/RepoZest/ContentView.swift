@@ -42,18 +42,18 @@ struct ContentView: View {
             }
             ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItem(placement: .primaryAction) {
-                Toggle(isOn: $model.autoPush) { Label { Text("Auto-Push") } icon: { Image(systemName: "bolt.fill").foregroundStyle(.orange) } }
-                    .toggleStyle(.button).tint(.orange).labelStyle(.titleAndIcon).disabled(model.running)
+                Toggle(isOn: $model.autoPush) { Label("Auto-Push", systemImage: "bolt") }
+                    .toggleStyle(.button).labelStyle(.titleAndIcon).disabled(model.running)
                     .help("Force-push each cleaned repository without asking first")
             }
             ToolbarItem(placement: .primaryAction) {
-                Toggle(isOn: $model.pushOnly) { Label { Text("Push Only") } icon: { Image(systemName: "arrow.up.circle.fill").foregroundStyle(.blue) } }
-                    .toggleStyle(.button).tint(.blue).labelStyle(.titleAndIcon).disabled(model.running)
+                Toggle(isOn: $model.pushOnly) { Label("Push Only", systemImage: "arrow.up.circle") }
+                    .toggleStyle(.button).labelStyle(.titleAndIcon).disabled(model.running)
                     .help("Skip backup and history rewrite; only force-push")
             }
             ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItem(placement: .primaryAction) {
-                Button { model.showConsole.toggle() } label: { Label { Text("Console") } icon: { Image(systemName: "terminal.fill").foregroundStyle(.green) } }
+                Button { model.showConsole.toggle() } label: { Label("Console", systemImage: "terminal") }
                     .labelStyle(.titleAndIcon)
                     .help(model.showConsole ? "Hide Console (⌥⌘L)" : "Show Console (⌥⌘L)")
             }
@@ -75,7 +75,7 @@ struct ContentView: View {
             return true
         }
         .containerBackground(for: .window) { Backdrop() }
-        .frame(minWidth: 1240, minHeight: 620)   // wide enough that every toolbar button shows, never the >> overflow
+        .frame(minWidth: 900, minHeight: 620)   // fits scaled 1024-wide displays; extra toolbar buttons fall into the >> overflow
         .onAppear {
             model.openMain = { [openWindow] in openWindow(id: "main") }
             // Getting Started opens by itself once, on the first launch.
@@ -159,17 +159,17 @@ struct ConsoleView: View {
                 Spacer()
                 Button("Copy Log") {
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(model.log, forType: .string)
+                    NSPasteboard.general.setString(model.fullLog(), forType: .string)
                 }
-                .disabled(model.log.isEmpty)
-                Button("Clear") { model.clearLog() }.disabled(model.log.isEmpty || model.running)
+                .disabled(!model.hasLog)
+                Button("Clear") { model.clearLog() }.disabled(!model.hasLog || model.running)
             }
             .padding(12)
             Divider()
             ScrollView {
-                Text(model.log.isEmpty ? "Output from rsync, git-filter-repo, and git push appears here." : String(model.log.suffix(30_000)))
+                Text(!model.hasLog ? "Output from rsync, git-filter-repo, and git push appears here." : model.logTail)
                     .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(model.log.isEmpty ? .secondary : .primary)
+                    .foregroundStyle(!model.hasLog ? .secondary : .primary)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12)

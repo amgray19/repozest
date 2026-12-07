@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 public struct Inspection: Sendable, Equatable {
     public var origin = ""
@@ -102,6 +103,10 @@ public struct Engine: Sendable {
     public var retryDelay: Duration
     public var backupMode: BackupMode
     public let log: Log
+    /// Limits for one `cat-file --batch` call while scanning for secrets; tests lower them.
+    var scanBatchBlobs = 500, scanBatchBytes = 67_108_864
+    /// Test seam: runs after filter-repo succeeds inside removeSecrets, to exercise the restore-on-failure path.
+    var afterFilterForTests: (@Sendable () throws -> Void)?
 
     public init(backupBase: String?, filterRepo: String, rules: Rules, retryDelay: Duration = .seconds(3),
                 backupMode: BackupMode = .archive, log: @escaping Log) {
@@ -111,9 +116,19 @@ public struct Engine: Sendable {
 
     /// Query that must succeed.
     func git(_ repo: String, _ args: [String]) async throws -> String {
-        let r = try await Tool.run("git", args, in: repo)
-        guard r.code == 0 else { throw Failure("git \(args.first ?? "") failed (exit \(r.code)) in \((repo as NSString).lastPathComponent)") }
+        let err = OSAllocatedUnfairLock(initialState: "")
+        let r = try await Tool.run("git", args, in: repo, errors: { s in err.withLock { $0 = s } })
+        guard r.code == 0 else {
+            throw Failure("git \(args.first ?? "") failed (exit \(r.code)) in \((repo as NSString).lastPathComponent)\(Self.cause(err.withLock { $0 }))")
+        }
         return r.out.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// git's own reason from its stderr (already redacted), so a report shows why, not only the exit code.
+    /// The fatal/error line, not the last one: hints such as the safe.directory command follow it.
+    static func cause(_ stderr: String) -> String {
+        let lines = stderr.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        return (lines.last { $0.hasPrefix("fatal:") || $0.hasPrefix("error:") } ?? lines.last).map { ": \($0)" } ?? ""
     }
 
     /// Streamed command that must succeed.
@@ -186,13 +201,32 @@ public struct Engine: Sendable {
     /// filter programs, while log, config and rev-parse run none.
     public func inspect(_ repo: String, withStatus: Bool = true) async throws -> Inspection {
         var i = Inspection()
-        i.analysis = rules.analyze(try await commits(repo))
+        let key = await historyKey(repo)
+        if let key, let hit = Self.history.withLock({ $0[repo] }), hit.key == key {
+            i.analysis = hit.analysis; i.finderFiles = hit.finderFiles
+        } else {
+            i.analysis = rules.analyze(try await commits(repo))
+            let finder = (try? await git(repo, ["log", "--all", "--format=%H", "--", Self.finderGlob]))?.split(separator: "\n").count
+            i.finderFiles = finder ?? 0
+            if let key, let finder { let a = i.analysis; Self.history.withLock { $0[repo] = (key, a, finder) } }
+        }
         i.dirty = withStatus ? !(try await git(repo, Self.trackedChanges)).isEmpty : false
         i.origin = await origin(repo)
-        i.finderFiles = (try? await git(repo, ["log", "--all", "--format=%H", "--", Self.finderGlob]))?.split(separator: "\n").count ?? 0
         i.latestBackup = latestBackup(repo)
         if let t = try? await git(repo, ["log", "--all", "-1", "--format=%ct"]), let s = TimeInterval(t) { i.lastCommit = Date(timeIntervalSince1970: s) }
         return i
+    }
+
+    /// The last history results per repo. The two full-history logs are the slow part of inspect, which runs several
+    /// times per repo per run, so they are reused while every ref tip, HEAD, the scope, and the rules are unchanged.
+    static let history = OSAllocatedUnfairLock(initialState: [String: (key: String, analysis: Analysis, finderFiles: Int)]())
+
+    /// Changes whenever anything `inspect` reads from history could; nil when the refs can't be read (no caching).
+    func historyKey(_ repo: String) async -> String? {
+        guard let refs = try? await git(repo, ["for-each-ref", "--format=%(objectname) %(refname)"]) else { return nil }
+        let head = (try? await git(repo, ["rev-parse", "--verify", "--quiet", "HEAD"])) ?? ""
+        return [refs, head, scope.revisions.joined(separator: " "), rules.identity.line, rules.aliases.joined(separator: "\n"),
+                rules.extraAI.joined(separator: "\n"), NSUserName()].joined(separator: "\u{1f}")
     }
 
     /// Network calls the app makes on its own run in an empty scratch folder with only the remote's address,
@@ -209,7 +243,10 @@ public struct Engine: Sendable {
     }
 
     // System config stays: it is the Mac's (Apple Git keeps the Keychain sign-in there), not the repo's.
-    static let probeEnv = ["GIT_SSH_COMMAND": "ssh -o BatchMode=yes -o ConnectTimeout=15"]
+    // ServerAlive: a connection that stalls after it opens must end too. LC_ALL=C: the output is matched against English messages.
+    static let englishEnv = ["LC_ALL": "C"]
+    static let probeEnv = ["GIT_SSH_COMMAND": "ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4"]
+        .merging(englishEnv) { a, _ in a }
 
     /// A dry-run push of a throwaway commit to a branch name nothing uses: the server checks write access,
     /// and nothing is sent or changed.
@@ -300,22 +337,30 @@ public struct Engine: Sendable {
         dest += ext
         let partial = dest + ".partial"   // renamed only after the copy succeeds
         let skip = ["node_modules", ".venv", "venv"]
-        switch backupMode {
-        case .archive:
-            try FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true)
-            // Uncompressed: Git objects are already compressed, and one sequential file is what makes it fast.
-            // The undo bundles are a second copy of the history: leave them out.
-            try await must("tar", ["-cf", partial] + skip.flatMap { ["--exclude", $0] } + ["--exclude", "./\(name)/.git/repocleaner"]
-                           + ["-C", (repo as NSString).deletingLastPathComponent, "./" + name])   // "./": a folder named -x or @x is never an option
-        case .files:
-            try FileManager.default.createDirectory(atPath: partial, withIntermediateDirectories: true)
-            try await must("rsync", ["-a"] + skip.map { "--exclude=\($0)" } + ["--exclude=/.git/repocleaner", repo + "/", partial + "/"])
+        do {
+            switch backupMode {
+            case .archive:
+                try FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true)
+                // Uncompressed: Git objects are already compressed, and one sequential file is what makes it fast.
+                // The undo bundles are a second copy of the history: leave them out.
+                try await must("tar", ["-cf", partial] + skip.flatMap { ["--exclude", $0] } + ["--exclude", "./\(name)/.git/repocleaner"]
+                               + ["-C", (repo as NSString).deletingLastPathComponent, "./" + name])   // "./": a folder named -x or @x is never an option
+            case .files:
+                try FileManager.default.createDirectory(atPath: partial, withIntermediateDirectories: true)
+                try await must("rsync", ["-a"] + skip.map { "--exclude=\($0)" } + ["--exclude=/.git/repocleaner", repo + "/", partial + "/"])
+            }
+            try FileManager.default.moveItem(atPath: partial, toPath: dest)
+        } catch {
+            // A .partial is never listed, so pruning never removes it: a failed copy (a full disk, a dropped share) goes now.
+            try? FileManager.default.removeItem(atPath: partial)
+            throw error
         }
-        try FileManager.default.moveItem(atPath: partial, toPath: dest)
         // rsync -a copies the source folder's old mtime, and backups are ordered by mtime.
         try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: dest)
         log("Backup saved: \(dest)\n")
-        try await verifyBackup(dest, of: repo)
+        // A backup that fails the check must not be listed for restore or count toward the keep limit.
+        do { try await verifyBackup(dest, of: repo) }
+        catch { try? FileManager.default.removeItem(atPath: dest); throw error }
         pruneBackups(repo, keep: keepBackups)
         return dest
     }
@@ -442,7 +487,9 @@ public struct Engine: Sendable {
                 [["origin", "refs/heads/*"], ["--tags", "origin"]]
             }
             for refs in sets where ok {
-                let r = try await Tool.run("git", cfg + ["push", "--progress"] + (force ? ["--force"] : []) + refs, in: repo, log: log)
+                // LC_ALL=C: a localized git would print sign-in errors that PushResult.classify can't match.
+                let r = try await Tool.run("git", cfg + ["push", "--progress"] + (force ? ["--force"] : []) + refs, in: repo,
+                                           env: Self.englishEnv, log: log)
                 out += r.out
                 ok = r.code == 0
             }

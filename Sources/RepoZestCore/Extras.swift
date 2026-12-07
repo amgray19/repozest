@@ -79,37 +79,48 @@ extension Engine {
         }
         let check = try await Tool.run("git", ["cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)"], in: repo,
                                        input: Data(paths.keys.joined(separator: "\n").utf8))
-        let blobs = check.out.split(separator: "\n").compactMap { line -> String? in
+        let blobs = check.out.split(separator: "\n").compactMap { line -> (name: String, size: Int)? in
             let f = line.split(separator: " ")
-            return f.count == 3 && f[1] == "blob" && (Int(f[2]) ?? .max) <= 1_048_576 ? String(f[0]) : nil
+            guard f.count == 3, f[1] == "blob", let size = Int(f[2]), size <= 1_048_576 else { return nil }
+            return (String(f[0]), size)
         }
         guard !blobs.isEmpty else { return findings }
-        let p = Process(), out = Pipe(), inp = Pipe()
-        p.executableURL = URL(fileURLWithPath: try Tool.path("git"))
-        p.arguments = Tool.gitHardening + ["cat-file", "--batch"]
-        p.currentDirectoryURL = URL(fileURLWithPath: repo)
-        p.standardInput = inp; p.standardOutput = out; p.standardError = FileHandle.nullDevice
-        try p.run()
-        let request = Data(blobs.joined(separator: "\n").utf8 + [0x0A])
-        DispatchQueue.global().async { inp.fileHandleForWriting.write(request); try? inp.fileHandleForWriting.close() }
-        let data = await Task.detached { out.fileHandleForReading.readDataToEndOfFile() }.value
-        p.waitUntilExit()
+        // Batches of at most scanBatchBlobs blobs or scanBatchBytes per cat-file call, so a big history never sits in memory at once.
+        var batches: [[String]] = [[]], batchBytes = 0
+        for b in blobs {
+            if batches[batches.count - 1].count >= scanBatchBlobs || batchBytes + b.size > scanBatchBytes, !batches[batches.count - 1].isEmpty {
+                batches.append([]); batchBytes = 0
+            }
+            batches[batches.count - 1].append(b.name); batchBytes += b.size
+        }
         var seenTokens = Set<String>()
-        var i = data.startIndex
-        while i < data.endIndex, let nl = data[i...].firstIndex(of: 0x0A) {
-            let header = String(decoding: data[i..<nl], as: UTF8.self).split(separator: " ")
-            guard header.count == 3, let size = Int(header[2]) else { break }
-            let start = data.index(after: nl), end = data.index(start, offsetBy: size)
-            let blob = data[start..<end]
-            i = data.index(after: end)   // the newline after each object
-            guard !blob.prefix(8000).contains(0) else { continue }
-            let text = String(decoding: blob, as: UTF8.self), range = NSRange(text.startIndex..., in: text)
-            for (label, regex) in Self.tokenPatterns {
-                for m in regex.matches(in: text, range: range) {
-                    guard let r = Range(m.range, in: text) else { continue }
-                    let value = String(text[r])
-                    if seenTokens.insert(value).inserted {
-                        findings.append(SecretFinding(kind: .token, label: label, path: paths[String(header[0])] ?? "", preview: Self.mask(value), value: value))
+        for batch in batches {
+            let p = Process(), out = Pipe(), inp = Pipe()
+            p.executableURL = URL(fileURLWithPath: try Tool.path("git"))
+            p.arguments = Tool.gitHardening + ["cat-file", "--batch"]
+            p.currentDirectoryURL = URL(fileURLWithPath: repo)
+            p.standardInput = inp; p.standardOutput = out; p.standardError = FileHandle.nullDevice
+            try p.run()
+            let request = Data(batch.joined(separator: "\n").utf8 + [0x0A])
+            DispatchQueue.global().async { inp.fileHandleForWriting.write(request); try? inp.fileHandleForWriting.close() }
+            let data = await Task.detached { out.fileHandleForReading.readDataToEndOfFile() }.value
+            p.waitUntilExit()
+            var i = data.startIndex
+            while i < data.endIndex, let nl = data[i...].firstIndex(of: 0x0A) {
+                let header = String(decoding: data[i..<nl], as: UTF8.self).split(separator: " ")
+                guard header.count == 3, let size = Int(header[2]) else { break }
+                let start = data.index(after: nl), end = data.index(start, offsetBy: size)
+                let blob = data[start..<end]
+                i = data.index(after: end)   // the newline after each object
+                guard !blob.prefix(8000).contains(0) else { continue }
+                let text = String(decoding: blob, as: UTF8.self), range = NSRange(text.startIndex..., in: text)
+                for (label, regex) in Self.tokenPatterns {
+                    for m in regex.matches(in: text, range: range) {
+                        guard let r = Range(m.range, in: text) else { continue }
+                        let value = String(text[r])
+                        if seenTokens.insert(value).inserted {
+                            findings.append(SecretFinding(kind: .token, label: label, path: paths[String(header[0])] ?? "", preview: Self.mask(value), value: value))
+                        }
                     }
                 }
             }
@@ -141,11 +152,21 @@ extension Engine {
                               attributes: [.posixPermissions: 0o600])
                 args += ["--replace-text", list]
             }
-            try await runFilterRepo(repo, args, shown: "git filter-repo (remove \(plural(files.count, "file", "files")) and \(plural(tokens.count, "key", "keys")) from history)")
-            for path in kept where !fm.fileExists(atPath: "\(repo)/\(path)") {
-                try fm.createDirectory(atPath: ("\(repo)/\(path)" as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-                try fm.copyItem(atPath: "\(dir)/keep/\(path)", toPath: "\(repo)/\(path)")
+            func putBack() throws {
+                for path in kept where !fm.fileExists(atPath: "\(repo)/\(path)") {
+                    try fm.createDirectory(atPath: ("\(repo)/\(path)" as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+                    try fm.copyItem(atPath: "\(dir)/keep/\(path)", toPath: "\(repo)/\(path)")
+                }
             }
+            do {
+                try await runFilterRepo(repo, args, shown: "git filter-repo (remove \(plural(files.count, "file", "files")) and \(plural(tokens.count, "key", "keys")) from history)")
+                try afterFilterForTests?()
+            } catch {
+                do { try putBack() }   // the scratch copy is deleted on exit; don't lose the only working copy
+                catch let e { log("Could not restore \(kept.joined(separator: ", ")): \(e.localizedDescription). Your copy is in \(dir)/keep until this run ends; the undo bundle and backup hold the original history.\n") }
+                throw error
+            }
+            try putBack()
             if !kept.isEmpty {
                 let exclude = try await git(repo, ["rev-parse", "--path-format=absolute", "--git-path", "info/exclude"])
                 let current = (try? String(contentsOfFile: exclude, encoding: .utf8)) ?? ""

@@ -5,6 +5,11 @@ import UserNotifications
 extension AppModel {
     // MARK: Notifications
 
+    /// True when the user has turned RepoZest's notifications off in System Settings.
+    static func notificationsDenied() async -> Bool {
+        await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
+    }
+
     /// Posts a system notification. The first one asks for permission.
     func notify(_ title: String, _ body: String) {
         guard notificationsEnabled else { return }
@@ -38,14 +43,19 @@ extension AppModel {
     func watchOnce() async {
         guard !running else { return }
         await autoCleanNew()
-        var newly: [String] = []
+        var newly: [String] = [], failed: [String] = [], failedRepos: [String] = []
         for r in repos where !r.notYours && r.olderThan == nil {
             let before = r.info.isClean
-            guard let info = try? await engine(for: r.id).inspect(r.id) else { continue }
+            guard let info = try? await engine(for: r.id).inspect(r.id) else { failed.append(r.name); failedRepos.append(r.id); continue }
             update(r.id) { $0.info = info }
             if before && !info.isClean { newly.append(r.name) }
         }
         lastWatch = Date()
+        let failedIDs = Set(failedRepos)
+        if !failedIDs.isSubset(of: notifiedFailures) && !failed.isEmpty {
+            notify("Couldn't check \(plural(failed.count, "repository", "repositories"))", "\(failed.prefix(4).joined(separator: ", "))\(failed.count > 4 ? " and more" : "").")
+        }
+        notifiedFailures = failedIDs   // cleared once a repo checks fine again, so a later failure notifies anew
         if !newly.isEmpty {
             notify(plural(newly.count, "repository needs", "repositories need") + " cleaning again",
                    "New AI co-author lines or commits to claim in \(newly.prefix(4).joined(separator: ", "))\(newly.count > 4 ? " and more" : "").")
@@ -59,7 +69,7 @@ extension AppModel {
         guard !targets.isEmpty, !running else { return }
         running = true
         defer { running = false }
-        var cleaned: [String] = []
+        var cleaned: [String] = [], failed: [String] = [], failedRepos: [String] = []
         for r in targets {
             let e = engine(for: r.id)
             do {
@@ -71,7 +81,13 @@ extension AppModel {
                 cleaned.append("\(r.name) (\(n))")
             } catch {
                 append("\(r.name): new commits not cleaned: \(message(error))\n")
+                failed.append(r.name); failedRepos.append(r.id)
             }
+        }
+        let failedIDs = Set(failedRepos)
+        defer { notifiedCleanFailures = failedIDs }
+        if !failed.isEmpty && !failedIDs.isSubset(of: notifiedCleanFailures) {
+            notify("New commits not cleaned", "Couldn't clean: \(failed.prefix(4).joined(separator: ", "))\(failed.count > 4 ? " and more" : ""). See the console.")
         }
         if !cleaned.isEmpty {
             notify("New commits cleaned", "Cleaned on this Mac, not pushed: \(cleaned.prefix(4).joined(separator: ", "))\(cleaned.count > 4 ? " and more" : "").")
@@ -83,7 +99,7 @@ extension AppModel {
     /// Downloads RepoZest's list of AI identities at most once a day. Keeps the last good list when offline.
     func refreshAIList(force: Bool = false) async {
         let d = UserDefaults.standard
-        guard force || Date().timeIntervalSince(d.object(forKey: "remoteAIChecked") as? Date ?? .distantPast) > 86_400,
+        guard force || checkIsDue(last: d.object(forKey: "remoteAIChecked") as? Date),
               let repo = Bundle.main.object(forInfoDictionaryKey: "RCUpdateRepo") as? String else { return }
         var requests = [URLRequest(url: URL(string: "https://raw.githubusercontent.com/\(repo)/main/ai-identities.json")!)]
         if let token = githubToken {
@@ -94,7 +110,7 @@ extension AppModel {
         }
         for req in requests {
             guard let (data, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode == 200 else { continue }
-            let list = Rules.remoteAI(data)
+            guard let list = Rules.remoteAI(data) else { continue }   // undecodable: keep the last good list, retry next launch
             d.set(Date(), forKey: "remoteAIChecked")
             if list != remoteAI { remoteAI = list; if useRemoteAI { refresh() } }
             return
@@ -177,6 +193,8 @@ extension AppModel {
         do {
             let app = try await Updater.download(release, token: githubToken)
             try await Updater.checkSignature(of: app, matches: Bundle.main.bundleURL)
+            try Updater.checkVersion(of: app, release: release.version, current: Self.version)
+            guard !running else { alert("A run is in progress", "Install the update after it finishes."); return }
             try Updater.replace(Bundle.main.bundleURL, with: app)
             Updater.relaunch(Bundle.main.bundleURL)
         } catch {
@@ -206,14 +224,7 @@ enum Updater {
                        page: page, asset: (asset?[token == nil ? "browser_download_url" : "url"] as? String).flatMap(URL.init))
     }
 
-    static func isNewer(_ a: String, than b: String) -> Bool {
-        let x = a.split(separator: ".").map { Int($0) ?? 0 }, y = b.split(separator: ".").map { Int($0) ?? 0 }
-        for i in 0..<max(x.count, y.count) {
-            let p = i < x.count ? x[i] : 0, q = i < y.count ? y[i] : 0
-            if p != q { return p > q }
-        }
-        return false
-    }
+    static func isNewer(_ a: String, than b: String) -> Bool { isNewerVersion(a, than: b) }
 
     static func download(_ release: Release, token: String?) async throws -> URL {
         guard let url = release.asset else { throw Failure("The release has no app download.") }
@@ -222,7 +233,7 @@ enum Updater {
         let (file, _) = try await URLSession.shared.download(for: req)
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("rc-update-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        guard try await Tool.run("ditto", ["-x", "-k", file.path, dir.path]).code == 0,
+        guard try await Tool.run("/usr/bin/ditto", ["-x", "-k", file.path, dir.path]).code == 0,
               let app = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil).first(where: { $0.pathExtension == "app" }) else {
             throw Failure("The download didn't contain an app.")
         }
@@ -230,7 +241,7 @@ enum Updater {
     }
 
     static func team(_ app: URL) async -> String? {
-        guard let r = try? await Tool.run("codesign", ["-dv", app.path], log: { _ in }) else { return nil }
+        guard let r = try? await Tool.run("/usr/bin/codesign", ["-dv", app.path], log: { _ in }) else { return nil }
         return r.out.split(separator: "\n").first { $0.hasPrefix("TeamIdentifier=") }
             .map { String($0.dropFirst("TeamIdentifier=".count)) }.flatMap { $0 == "not set" ? nil : $0 }
     }
@@ -240,12 +251,20 @@ enum Updater {
         guard await team(current) != nil else {
             throw Failure("This copy of RepoZest isn't signed with a Developer ID, so it can't check who signed the update.")
         }
-        let req = (try? await Tool.run("codesign", ["-d", "-r-", current.path], log: { _ in }))?.out
+        let req = (try? await Tool.run("/usr/bin/codesign", ["-d", "-r-", current.path], log: { _ in }))?.out
             .split(separator: "\n").first { $0.hasPrefix("designated => ") }.map { String($0.dropFirst("designated => ".count)) }
         guard let req, !req.isEmpty else { throw Failure("Couldn't read this copy's code signing requirement.") }
         guard Bundle(url: new)?.bundleIdentifier == Bundle(url: current)?.bundleIdentifier,
-              try await Tool.run("codesign", ["--verify", "--deep", "--strict", "-R=\(req)", new.path], log: { _ in }).code == 0 else {
+              try await Tool.run("/usr/bin/codesign", ["--verify", "--deep", "--strict", "-R=\(req)", new.path], log: { _ in }).code == 0 else {
             throw Failure("The update isn't signed by the same developer.")
+        }
+    }
+
+    /// The download must be the release it came from, and newer than this copy (no downgrade to an older signed build).
+    static func checkVersion(of new: URL, release: String, current: String) throws {
+        let v = Bundle(url: new)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        guard versionMatchesRelease(v, release: release, current: current) else {
+            throw Failure("The downloaded app isn't the version this release announced.")
         }
     }
 

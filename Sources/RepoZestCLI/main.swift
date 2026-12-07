@@ -39,7 +39,14 @@ let command = args.removeFirst()
 struct SavedProfiles: Decodable { var profiles: [Profile]; var defaultID: UUID? }
 struct SavedRepo: Decodable { var path: String; var profile: UUID?; var scope: Scope? }
 let defaults = UserDefaults(suiteName: "com.leftwardlabs.repozest") ?? .standard
-let saved = (try? JSONDecoder().decode(SavedProfiles.self, from: Data(contentsOf: dataFolder.appendingPathComponent("profiles.json"))))
+let profilesURL = dataFolder.appendingPathComponent("profiles.json")
+let saved: SavedProfiles? = {
+    guard let data = try? Data(contentsOf: profilesURL) else { return nil }
+    do { return try JSONDecoder().decode(SavedProfiles.self, from: data) } catch {
+        FileHandle.standardError.write(Data("Warning: \(profilesURL.path) is unreadable, so the global Git identity is used instead of your profiles.\n".utf8))
+        return nil
+    }
+}()
 let list = (try? JSONDecoder().decode([SavedRepo].self, from: Data(contentsOf: dataFolder.appendingPathComponent("repos.json")))) ?? []
 
 let filterRepo: String = {
@@ -108,7 +115,7 @@ do {
     case "preview":
         let r = await target()
         let (e, p) = await engine(for: r)
-        let plan = p.rules(extraAI: []).plan(try await e.commits(r))
+        let plan = e.rules.plan(try await e.commits(r))
         say("\(plural(plan.count, "commit changes", "commits change")):")
         for c in plan {
             say("\(c.sha.prefix(8))  \(c.subject)")
@@ -128,7 +135,7 @@ do {
         let (e, p) = await engine(for: r)
         guard p.identity.isSet else { fail("The \(p.label) profile has no name and email. Set them in the RepoZest app.") }
         say("Profile \(p.label): commits become \(p.identity.line)")
-        if push, await e.writeAccess(r) == .no { fail("The remote doesn't accept pushes from you. RepoZest leaves someone else's project alone.") }
+        if await e.writeAccess(r) == .no { fail("The remote doesn't accept pushes from you. RepoZest leaves someone else's project alone.") }
         do { try await e.checkRemoteNotAhead(r) } catch let gap as RemoteAhead where gap.gap == .behind {
             say("Catching up with the remote first."); try await e.takeRemote(r); try await e.checkRemoteNotAhead(r)
         }

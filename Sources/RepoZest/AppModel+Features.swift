@@ -55,10 +55,12 @@ extension AppModel {
     // MARK: Secrets and hook
 
     func scanSecrets(_ id: String) {
-        guard !running else { return }
+        guard !running, !secretsScanning.contains(id) else { return }
         let engine = engine(for: id)
         update(id) { $0.secrets = nil }
+        secretsScanning.insert(id)
         Task {
+            defer { secretsScanning.remove(id) }
             do {
                 let found = try await engine.scanSecrets(id)
                 update(id) { $0.secrets = found; $0.removeSecrets = Set(found.map(\.id)) }
@@ -128,7 +130,7 @@ extension AppModel {
     func exportReport() {
         guard !lastRun.isEmpty else { return }
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "RepoZest Run \(Date().formatted(.iso8601.year().month().day())).md"
+        panel.nameFieldStringValue = "RepoZest Run \(Date().formatted(Date.VerbatimFormatStyle(format: "\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits)", locale: nil, timeZone: .current, calendar: .current))).md"
         panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText, .commaSeparatedText]
         panel.message = "Save as .md for a readable report, or .csv for a spreadsheet."
         guard panel.runModal() == .OK, let url = panel.url else { return }

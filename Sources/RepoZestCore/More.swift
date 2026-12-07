@@ -127,9 +127,12 @@ extension Engine {
 extension Rules {
     /// The AI identities in RepoZest's published list that are safe to use: exact addresses (matched with their brackets,
     /// so a longer address can't match) and GitHub app names ending in [bot]. Anything else is dropped.
-    public static func remoteAI(_ data: Data) -> [String] {
+    /// Returns nil when the data doesn't decode, so callers keep their last good list. Accepts a bare array or `{"identities": [...]}`.
+    public static func remoteAI(_ data: Data) -> [String]? {
         struct Entry: Decodable { let identity: String }
-        guard let list = try? JSONDecoder().decode([Entry].self, from: data) else { return [] }
+        struct Wrapped: Decodable { let identities: [Entry] }
+        let decoder = JSONDecoder()
+        guard let list = (try? decoder.decode([Entry].self, from: data)) ?? (try? decoder.decode(Wrapped.self, from: data))?.identities else { return nil }
         return list.compactMap { e in
             let s = e.identity.trimmingCharacters(in: .whitespaces).lowercased()
             if isAddress(s) { return "<\(s)>" }
@@ -137,4 +140,27 @@ extension Rules {
             return nil
         }
     }
+}
+
+/// True when `a` is a later dotted version than `b` (missing parts count as 0).
+public func isNewerVersion(_ a: String, than b: String) -> Bool {
+    let x = a.split(separator: ".").map { Int($0) ?? 0 }, y = b.split(separator: ".").map { Int($0) ?? 0 }
+    for i in 0..<max(x.count, y.count) {
+        let p = i < x.count ? x[i] : 0, q = i < y.count ? y[i] : 0
+        if p != q { return p > q }
+    }
+    return false
+}
+
+/// The downloaded app's version must equal the announced release and be newer than the running copy.
+public func versionMatchesRelease(_ downloaded: String, release: String, current: String) -> Bool {
+    !downloaded.isEmpty && !isNewerVersion(release, than: downloaded) && !isNewerVersion(downloaded, than: release)
+        && isNewerVersion(downloaded, than: current)
+}
+
+/// True when a daily check is due. A stored date in the future (clock once set ahead) counts as due.
+public func checkIsDue(last: Date?, now: Date = Date(), interval: TimeInterval = 86_400) -> Bool {
+    guard let last else { return true }
+    let age = now.timeIntervalSince(last)
+    return age > interval || age < 0
 }

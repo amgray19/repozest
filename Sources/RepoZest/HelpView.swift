@@ -296,7 +296,7 @@ extension HelpTopic {
         | ⇧⌘L | Last Run Results
         | ⌥⌘R | Show in Finder
         | ⌥⌘L | Show or Hide Console
-        | ⌘⌫ | Remove from List
+        | ⌥⌘⌫ | Remove from List
         | ⌘, | Settings
         | ⌘? | RepoZest Help
         """),
