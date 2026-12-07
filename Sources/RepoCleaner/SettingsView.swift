@@ -205,6 +205,17 @@ struct CleaningSettings: View {
         @Bindable var model = model
         Form {
             Section {
+                Toggle("Keep it clean as you commit", isOn: $model.hookAll)
+                Toggle("Clean unpushed commits on a schedule", isOn: $model.autoCleanAll)
+                if model.autoCleanAll && model.watchHours == 0 {
+                    Text("Needs Check the list again turned on in General.").font(.callout).foregroundStyle(.orange)
+                }
+            } header: {
+                Text("Every Repository")
+            } footer: {
+                Text("The defaults for every repository in your list, including ones you add later. A repository's own switch, in its Safety card, overrides them. Repositories with a commit hook of their own keep it, and RepoCleaner's hook isn't added there.")
+            }
+            Section {
                 ForEach(Rules.builtInAI.map { $0.label }, id: \.self) { label in
                     LabeledContent(label) { Image(systemName: "checkmark").foregroundStyle(.secondary) }
                 }

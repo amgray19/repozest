@@ -68,18 +68,34 @@ extension AppModel {
     }
 
     func setHook(_ id: String, on: Bool) {
+        update(id) { $0.hookOverride = on }
         solo(id, on ? "Installing the commit hook" : "Removing the commit hook") { on ? try await $0.installHook(id) : try await $0.removeHook(id) }
     }
 
-    func installHookEverywhere() {
-        guard !running else { return }
+    /// Installs the hook where it is wanted and missing: this repository's choice, else the every-repository setting.
+    /// Repositories with a hook of their own stay as they are.
+    func applyHook(_ id: String) async {
+        guard let r = repo(id), !r.notYours, r.hook == .none, r.hookOverride ?? hookAll else { return }
+        do {
+            try await engine(for: id).installHook(id)
+            update(id) { $0.hook = .installed }
+            append("\(r.name): commit hook installed.\n")
+        } catch { append("\(r.name): commit hook not installed: \(message(error))\n") }
+    }
+
+    /// Turning the every-repository setting on installs the hook everywhere; turning it off removes it from
+    /// repositories that were only following the setting.
+    func applyHookAll(was: Bool) {
+        guard hookAll != was, loaded else { return }
         Task {
-            var installed = 0, skipped: [String] = []
-            for r in repos where !r.notYours && r.olderThan == nil && r.hook != .installed {
-                do { try await engine(for: r.id).installHook(r.id); installed += 1 } catch { skipped.append(r.name) }
+            for r in repos {
+                if hookAll { await applyHook(r.id) }
+                else if r.hookOverride == nil, r.hook == .installed {
+                    do { try await engine(for: r.id).removeHook(r.id); update(r.id) { $0.hook = .none } } catch {
+                        append("\(r.name): commit hook not removed: \(message(error))\n")
+                    }
+                }
             }
-            append("Commit hook installed in \(plural(installed, "repository", "repositories"))" + (skipped.isEmpty ? ".\n" : "; skipped \(skipped.joined(separator: ", ")) (they have their own hooks).\n"))
-            refresh()
         }
     }
 

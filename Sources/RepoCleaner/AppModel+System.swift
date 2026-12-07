@@ -55,7 +55,7 @@ extension AppModel {
     /// For repositories set to clean unpushed commits on a schedule: cleans commits that aren't pushed yet, on this Mac only.
     /// A dirty tree is left for next time; nothing is pushed, and nothing already pushed changes.
     func autoCleanNew() async {
-        let targets = repos.filter { $0.autoClean && !$0.notYours && $0.olderThan == nil }
+        let targets = repos.filter { autoCleans($0) && !$0.notYours && $0.olderThan == nil }
         guard !targets.isEmpty, !running else { return }
         running = true
         defer { running = false }

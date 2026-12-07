@@ -159,12 +159,25 @@ struct IdentityFooter: View {
                     .buttonStyle(.borderless)
                     .help("Edit Profiles").accessibilityLabel("Edit Profiles")
             }
-            HStack(spacing: 6) {
-                Circle().fill(problem == nil ? Color.green : Color.orange).frame(width: 7, height: 7).accessibilityHidden(true)
-                Text(!model.backupsEnabled ? "Backups off, 7-day undo only" : problem == nil ? (model.backupFolder as NSString).abbreviatingWithTildeInPath : "Backups unavailable")
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Circle().fill(!model.backupsEnabled ? Color.secondary : problem == nil ? Color.green : Color.orange)
+                        .frame(width: 7, height: 7).accessibilityHidden(true)
+                    Text("Backup Location:").font(.caption.weight(.semibold))
+                    Spacer()
+                    Button(model.backupFolder.isEmpty ? "Select…" : "Change…") { model.chooseBackupFolder() }
+                        .buttonStyle(.link).font(.caption).disabled(model.running)
+                }
+                // The whole path, wrapped across lines, so it is never cut off.
+                Text(model.backupFolder.isEmpty ? "None selected" : (model.backupFolder as NSString).abbreviatingWithTildeInPath)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+                if !model.backupsEnabled {
+                    Text("Backups off, 7-day undo only").font(.caption).foregroundStyle(.secondary)
+                } else if let problem, !model.backupFolder.isEmpty {
+                    Text(problem).font(.caption).foregroundStyle(.orange).frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
-            .help(problem ?? model.backupFolder)
             .id(volumes)
         }
         .padding(14)

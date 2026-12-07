@@ -59,8 +59,9 @@ struct Repo: Identifiable {
     var largeFiles: [LargeFile] = []
     /// What GitHub says about the remote, when signed in.
     var github: GitHubRepo?
-    /// Cleans new, unpushed commits each time the list is checked again.
-    var autoClean = false
+    /// This repository's own choice for scheduled cleaning and the commit hook; nil follows the setting for every repository.
+    var autoCleanOverride: Bool?
+    var hookOverride: Bool?
     var name: String { (id as NSString).lastPathComponent }
     var notYours: Bool { access == .no }
     var needsYou: Bool {
@@ -115,6 +116,7 @@ struct SavedRepo: Codable, Equatable {
     var scope: Scope?
     var method: CleanMethod?
     var autoClean: Bool?
+    var hook: Bool?
 }
 
 struct SavedProfiles: Codable {
@@ -154,6 +156,11 @@ struct SavedProfiles: Codable {
     var extraAI: [String] { didSet { UserDefaults.standard.set(extraAI, forKey: "extraAIPatterns") } }
     /// AI identities from RepoCleaner's published list, checked and refreshed daily.
     var remoteAI: [String] { didSet { UserDefaults.standard.set(remoteAI, forKey: "remoteAI") } }
+    /// Every repository gets the commit hook unless it opts out; added repositories get it too.
+    var hookAll: Bool { didSet { UserDefaults.standard.set(hookAll, forKey: "hookAll"); applyHookAll(was: oldValue) } }
+    /// Every repository cleans unpushed commits on a schedule unless it opts out.
+    var autoCleanAll: Bool { didSet { UserDefaults.standard.set(autoCleanAll, forKey: "autoCleanAll") } }
+    func autoCleans(_ r: Repo) -> Bool { r.autoCleanOverride ?? autoCleanAll }
     var useRemoteAI: Bool { didSet { UserDefaults.standard.set(useRemoteAI, forKey: "useRemoteAI"); refresh() } }
     var allAI: [String] { extraAI + (useRemoteAI ? remoteAI : []) }
     var scanHidden: Bool { didSet { UserDefaults.standard.set(scanHidden, forKey: "scanHidden") } }
@@ -190,6 +197,8 @@ struct SavedProfiles: Codable {
         extraAI = d.stringArray(forKey: "extraAIPatterns") ?? []
         remoteAI = d.stringArray(forKey: "remoteAI") ?? []
         useRemoteAI = d.object(forKey: "useRemoteAI") as? Bool ?? true
+        hookAll = d.bool(forKey: "hookAll")
+        autoCleanAll = d.bool(forKey: "autoCleanAll")
         scanHidden = d.bool(forKey: "scanHidden")
         backupsEnabled = d.object(forKey: "backupsEnabled") as? Bool ?? true
         keepBackups = d.integer(forKey: "keepBackups")
@@ -278,7 +287,7 @@ struct SavedProfiles: Codable {
 
     // MARK: Saving
 
-    @ObservationIgnored private var loaded = false
+    @ObservationIgnored private(set) var loaded = false
     @ObservationIgnored private var lastSaved: [SavedRepo] = []
 
     /// `-dataFolder <path>` on the command line keeps a test copy's list and profiles away from the real ones.
@@ -318,7 +327,7 @@ struct SavedProfiles: Codable {
         guard loaded else { return }
         let saved = repos.map { SavedRepo(path: $0.id, include: $0.includeOverride, dirtyAction: $0.dirtyAction, profile: $0.profileOverride,
                                           scope: $0.scope.isAll ? nil : $0.scope, method: $0.method == .rewrite ? nil : $0.method,
-                                          autoClean: $0.autoClean ? true : nil) }
+                                          autoClean: $0.autoCleanOverride, hook: $0.hookOverride) }
         guard saved != lastSaved else { return }   // status changes alone never touch the disk
         lastSaved = saved
         Self.write(saved, to: "repos.json")
@@ -419,7 +428,7 @@ struct SavedProfiles: Codable {
             }
             var r = Repo(id: s.path)
             r.includeOverride = s.include; r.dirtyAction = s.dirtyAction; r.profileOverride = s.profile
-            r.scope = s.scope ?? Scope(); r.method = s.method ?? .rewrite; r.autoClean = s.autoClean ?? false
+            r.scope = s.scope ?? Scope(); r.method = s.method ?? .rewrite; r.autoCleanOverride = s.autoClean; r.hookOverride = s.hook
             repos.append(r)
         }
         lastSaved = saved.filter { s in repos.contains { $0.id == s.path } }
@@ -547,7 +556,13 @@ struct SavedProfiles: Codable {
             let e = engine(for: id)
             let info = try await e.inspect(id)
             let undo = await e.undoPoint(id)?.date, hook = await e.hookState(id)
-            update(id) { $0.info = info; $0.undoDate = undo; $0.hook = hook; if $0.status == .inspecting { $0.status = .ready } }
+            update(id) {
+                $0.info = info; $0.undoDate = undo; $0.hook = hook
+                // A hook put in by hand, before or outside the every-repository setting, is this repository's own choice.
+                if hook == .installed, $0.hookOverride == nil, !hookAll { $0.hookOverride = true }
+                if $0.status == .inspecting { $0.status = .ready }
+            }
+            await applyHook(id)
         } catch { update(id) { $0.status = .error(message(error)) } }
     }
 

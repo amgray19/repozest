@@ -90,7 +90,7 @@ struct SafetyCard: View {
             Divider()
             hook
             Divider()
-            Toggle(isOn: Binding(get: { repo.autoClean }, set: { on in model.update(repo.id) { $0.autoClean = on } })) {
+            Toggle(isOn: Binding(get: { model.autoCleans(repo) }, set: { on in model.update(repo.id) { $0.autoCleanOverride = on } })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Clean unpushed commits on a schedule")
                     Text("When RepoCleaner rechecks your list, it cleans the commits you haven't pushed yet, here on this Mac. Your next push is a normal push. Nothing already on GitHub changes, and nothing is pushed for you."
@@ -99,7 +99,7 @@ struct SafetyCard: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .toggleStyle(.switch).disabled(model.running || repo.notYours || (model.watchHours == 0 && !repo.autoClean))
+            .toggleStyle(.switch).disabled(model.running || repo.notYours || (model.watchHours == 0 && !model.autoCleans(repo)))
             Divider()
             secrets
         }

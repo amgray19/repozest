@@ -93,7 +93,7 @@ struct AppCommands: Commands {
                 .keyboardShortcut(.delete).disabled(model.selection == nil || model.running)
             Divider()
             Button("Find My Other Addresses…") { model.showAddresses = true }.disabled(model.repos.isEmpty)
-            Button("Install Commit Hook in All Repositories") { model.installHookEverywhere() }.disabled(model.repos.isEmpty || model.running)
+            Toggle("Keep Every Repository Clean as You Commit", isOn: Bindable(model).hookAll)
             Divider()
             Button("Setup Check…") { Task { await model.checkSetup(); model.showSetup = true } }
         }
