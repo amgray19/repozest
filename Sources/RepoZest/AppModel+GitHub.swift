@@ -93,19 +93,12 @@ extension AppModel {
 
     // MARK: Branch protection and rulesets
 
-    /// Protection lifted for a push, saved to disk before anything changes, so it is put back even if RepoZest quits mid-push.
-    struct LiftedProtection: Codable {
-        var owner: String, name: String
-        var branches: [String: Data] = [:]   // branch: original protection body
-        var rulesets: [Int: Data] = [:]      // ruleset ID: original rules
-        var names: [Int: String] = [:]
-    }
-
     static var liftedURL: URL { supportFolder.appendingPathComponent("lifted-protection.json") }
 
-    private func saveLifted(_ l: LiftedProtection?) {
-        if let l, let data = try? JSONEncoder().encode(l) { try? data.write(to: Self.liftedURL, options: .atomic) }
-        else { try? FileManager.default.removeItem(at: Self.liftedURL) }
+    private static func loadLifted() -> [LiftedProtection] { LiftedProtection.load(liftedURL) }
+
+    private func saveLifted(_ l: LiftedProtection?, owner: String, name: String) {
+        LiftedProtection.save(l, owner: owner, name: name, to: Self.liftedURL)
     }
 
     /// Puts back everything recorded, and returns what couldn't be put back.
@@ -123,14 +116,15 @@ extension AppModel {
 
     /// At launch: protection left lifted by an interrupted push goes back on.
     func restoreLiftedProtection() async {
-        guard let data = try? Data(contentsOf: Self.liftedURL), let l = try? JSONDecoder().decode(LiftedProtection.self, from: data) else { return }
-        guard let gh = gitHub else {
-            alert("Branch protection is still off", "A push through protection on \(l.owner)/\(l.name) was interrupted. Sign in to GitHub in Settings so RepoZest can turn it back on, or turn it back on in the repository's settings on GitHub.")
-            return
+        for l in Self.loadLifted() {
+            guard let gh = gitHub else {
+                alert("Branch protection is still off", "A push through protection on \(l.owner)/\(l.name) was interrupted. Sign in to GitHub in Settings so RepoZest can turn it back on, or turn it back on in the repository's settings on GitHub.")
+                return
+            }
+            let left = await putBack(l, gh)
+            if left.isEmpty { saveLifted(nil, owner: l.owner, name: l.name); append("Protection on \(l.owner)/\(l.name) put back after an interrupted push.\n") }
+            else { alert("Protection is still off on \(l.owner)/\(l.name)", "Couldn't put back: \(left.joined(separator: ", ")). Turn it back on in the repository's settings on GitHub.") }
         }
-        let left = await putBack(l, gh)
-        if left.isEmpty { saveLifted(nil); append("Protection on \(l.owner)/\(l.name) put back after an interrupted push.\n") }
-        else { alert("Protection is still off on \(l.owner)/\(l.name)", "Couldn't put back: \(left.joined(separator: ", ")). Turn it back on in the repository's settings on GitHub.") }
     }
 
     /// Allows force pushes on each protected branch and removes only the force-push rule from blocking rulesets, pushes,
@@ -143,7 +137,8 @@ extension AppModel {
         solo(id, "Pushing through branch protection") { engine in
             let branches = try await Tool.run("git", ["for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"], in: id).out
                 .split(separator: "\n").map(String.init)
-            var lifted = LiftedProtection(owner: slug.owner, name: slug.name)
+            // Start from an unrestored record for this repository, so its originals are kept.
+            var lifted = Self.loadLifted().first { $0.owner == slug.owner && $0.name == slug.name } ?? LiftedProtection(owner: slug.owner, name: slug.name)
             var orgRules: [String] = []
             var outcome: Result<PushResult, Error>
             do {
@@ -151,14 +146,14 @@ extension AppModel {
                     // Read first and record, then change: a crash after the change still leaves the original on disk.
                     guard let original = try await gh.forcePushBlock(slug.owner, slug.name, branch: b) else { continue }
                     lifted.branches[b] = try JSONSerialization.data(withJSONObject: original)
-                    self.saveLifted(lifted)
+                    self.saveLifted(lifted, owner: slug.owner, name: slug.name)
                     try await gh.allowForcePush(slug.owner, slug.name, branch: b, original: original)
                 }
                 let rs = try await gh.blockingRulesets(slug.owner, slug.name)
                 orgRules = rs.org
                 for rule in rs.repo {
                     lifted.rulesets[rule.id] = rule.rules; lifted.names[rule.id] = rule.name
-                    self.saveLifted(lifted)
+                    self.saveLifted(lifted, owner: slug.owner, name: slug.name)
                     try await gh.setRulesetRules(slug.owner, slug.name, id: rule.id, GitHub.withoutForcePushBlock(rule.rules))
                 }
                 outcome = .success(try await engine.push(id))
@@ -167,7 +162,7 @@ extension AppModel {
             if !left.isEmpty {
                 throw Failure("Protection couldn't be put back on \(left.joined(separator: ", ")). RepoZest tries again at its next launch; to be safe, turn it back on in the repository's settings on GitHub now.")
             }
-            self.saveLifted(nil)
+            self.saveLifted(nil, owner: slug.owner, name: slug.name)
             if !lifted.branches.isEmpty { self.append("Branch protection restored on \(lifted.branches.keys.sorted().joined(separator: ", ")).\n") }
             if !lifted.rulesets.isEmpty { self.append("Force-push rule put back in: \(lifted.names.values.sorted().joined(separator: ", ")).\n") }
             let result = try outcome.get()
