@@ -27,7 +27,12 @@ cp Resources/git-filter-repo "$APP/Contents/Resources/"
 cp -R Resources/Brand "$APP/Contents/Resources/"
 cp Resources/Licenses/* "$APP/Contents/Resources/Licenses/"
 cp LICENSE "$APP/Contents/Resources/Licenses/RepoZest-LICENSE.txt"
-swift scripts/icon.swift build/AppIcon.iconset
+# The icon is drawn in LeftwardLabs (docs/brand/repozest/repozest-icon.svg); Resources/AppIcon-1024.png is its macOS render.
+mkdir -p build/AppIcon.iconset
+for pt in 16 32 128 256 512; do
+  sips -z $pt $pt Resources/AppIcon-1024.png --out build/AppIcon.iconset/icon_${pt}x${pt}.png >/dev/null
+  sips -z $((pt*2)) $((pt*2)) Resources/AppIcon-1024.png --out build/AppIcon.iconset/icon_${pt}x${pt}@2x.png >/dev/null
+done
 iconutil -c icns build/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
 xattr -cr "$APP"
 codesign --force --options runtime "${SIGN[@]}" "$APP/Contents/Helpers/repozest"
