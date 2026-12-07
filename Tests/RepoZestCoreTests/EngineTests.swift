@@ -107,6 +107,7 @@ struct Fixture {
     let other = "\(f.tmp)/other"
     try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
     let e = f.engine()
+    try await e.checkRemoteNotAhead(other)
     try await e.rewrite(other)
     #expect(try await e.push(other) == .ok)
     await #expect(throws: RemoteAhead(gap: .alreadyRewritten, branches: ["main"])) { try await e.checkRemoteNotAhead(f.repo) }
@@ -133,6 +134,7 @@ struct Fixture {
     let other = "\(f.tmp)/other"
     try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
     let e = f.engine()
+    try await e.checkRemoteNotAhead(other)
     try await e.rewrite(other)
     #expect(try await e.push(other) == .ok)
     try await Fixture.git(["fetch", "-q", "origin"], in: f.repo)
@@ -339,4 +341,27 @@ func writeProbeIsClassified(code: Int32, output: String, expected: WriteAccess) 
     #expect(Palette.contrast(0xFFFFFF, Palette.brandFill) >= 4.5, "white label on the filled accent")
     for bg in [0xFFFFFF, 0xECECEC] { #expect(Palette.contrast(Palette.brandTextLight, bg) >= 4.5, "light text on \(bg)") }
     for bg in [0x1E1E1E, 0x2D2D2D] { #expect(Palette.contrast(Palette.brandTextDark, bg) >= 4.5, "dark text on \(bg)") }
+}
+
+@Test func forcePushRefusesRemoteCommitsThatArrivedAfterTheCheck() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    try await e.checkRemoteNotAhead(f.repo)
+    try await e.rewrite(f.repo)
+    let other = "\(f.tmp)/other"
+    try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
+    try await f.commit("Teammate", "mate@example.com", "remote work", in: other)
+    try await Fixture.git(["push", "-q", "origin", "main"], in: other)
+    // A Push Again after a stopped clean: the remote moved, so the push refuses instead of discarding the teammate's commit.
+    await #expect(throws: RemoteAhead.self) { _ = try await e.push(f.repo) }
+    #expect(try await Fixture.git(["log", "-1", "--format=%s", "main"], in: f.bare).hasPrefix("remote work"))
+}
+
+@Test func forcePushAfterACleanStillGoesThroughWhenTheRemoteIsUnchanged() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    try await e.checkRemoteNotAhead(f.repo)
+    try await e.rewrite(f.repo)
+    #expect(try await e.push(f.repo) == .ok)
+    #expect(try await e.push(f.repo) == .ok, "Push Again on an already pushed clean")
 }

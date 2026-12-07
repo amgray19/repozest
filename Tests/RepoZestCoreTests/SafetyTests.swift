@@ -89,6 +89,7 @@ private func shas(_ f: Fixture) async throws -> String {
     let tagBefore = try await Fixture.git(["rev-parse", "v1"], in: f.repo)
     var e = f.engine()
     e.scope = Scope(branches: ["main"], tags: false)
+    try await e.checkRemoteNotAhead(f.repo)   // as every clean does first; it records the tips a later force-push checks
     try await e.rewrite(f.repo)
     #expect(try await e.inspect(f.repo).isClean, "clean within the scope")
     #expect(try await Fixture.git(["rev-parse", "v1"], in: f.repo) == tagBefore)

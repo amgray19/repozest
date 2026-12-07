@@ -383,6 +383,35 @@ public struct Engine: Sendable {
         try await must("git", ["fetch", "--prune", "--no-tags", "origin"], in: repo)
         let gaps = try await remoteGaps(repo)
         if let worst = gaps.values.max() { throw RemoteAhead(gap: worst, branches: gaps.keys.sorted()) }
+        try await recordRemoteTips(repo)
+    }
+
+    /// Origin's branch tips as of the last check that passed, kept in .git (filter-repo rewrites refs, not files there).
+    /// A later force-push may replace a remote branch only while it still sits at that tip.
+    func remoteTipsFile(_ repo: String) async throws -> String {
+        let path = try await git(repo, ["rev-parse", "--git-path", "repozest-remote-tips"])
+        return path.hasPrefix("/") ? path : "\(repo)/\(path)"
+    }
+
+    func recordRemoteTips(_ repo: String) async throws {
+        let tips = try await git(repo, ["for-each-ref", "--format=%(refname:lstrip=3) %(objectname)", "refs/remotes/origin"])
+        try tips.write(toFile: try await remoteTipsFile(repo), atomically: true, encoding: .utf8)
+    }
+
+    /// Before a force-push: refuses when origin has commits the local branch lacks, unless that branch is still exactly
+    /// where the last passing check saw it (the gap is then this app's own rewrite, not someone else's work).
+    func checkForcePushSafe(_ repo: String) async throws {
+        try await must("git", ["fetch", "--prune", "--no-tags", "origin"], in: repo)
+        let gaps = try await remoteGaps(repo)
+        guard !gaps.isEmpty else { return }
+        var seen: [String: String] = [:]
+        for line in ((try? String(contentsOfFile: try await remoteTipsFile(repo), encoding: .utf8)) ?? "").split(separator: "\n") {
+            let f = line.split(separator: " ", maxSplits: 1)
+            if f.count == 2 { seen[String(f[0])] = String(f[1]) }
+        }
+        var moved: [String: RemoteGap] = [:]
+        for (b, gap) in gaps where try await git(repo, ["rev-parse", "refs/remotes/origin/\(b)"]) != seen[b] { moved[b] = gap }
+        if let worst = moved.values.max() { throw RemoteAhead(gap: worst, branches: moved.keys.sorted()) }
     }
 
     /// Branches where origin has commits the local branch lacks, and how they differ. Call after a fetch.
@@ -475,6 +504,8 @@ public struct Engine: Sendable {
     /// Force-pushes every branch and tag in scope; `force: false` pushes only the current branch, as a normal push.
     public func push(_ repo: String, force: Bool = true) async throws -> PushResult {
         guard await !origin(repo).isEmpty else { return .failed("No origin remote.") }
+        // Every force-push, whichever button started it, refuses to discard remote commits it hasn't seen.
+        if force { try await checkForcePushSafe(repo) }
         // Large rewritten repos otherwise time out mid-push.
         let cfg = ["-c", "http.postBuffer=524288000", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=60"]
         for attempt in 1...3 {
