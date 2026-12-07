@@ -61,6 +61,29 @@ extension Engine {
         return "regex:\(pattern)==>***REMOVED***"
     }
 
+    /// Raw `git cat-file --batch` output for one batch. The blocking read and waitUntilExit run on a GCD thread, never on
+    /// the caller's executor: from an async context (main actor included) waitUntilExit could hang (2026-12-07, parallel tests).
+    static func catFileBatch(_ repo: String, _ request: Data) async throws -> Data {
+        let exe = try Tool.path("git")
+        return try await withCheckedThrowingContinuation { done in
+            DispatchQueue.global(qos: .userInitiated).async {
+                done.resume(with: Result {
+                    let p = Process(), out = Pipe(), inp = Pipe()
+                    p.executableURL = URL(fileURLWithPath: exe)
+                    p.arguments = Tool.gitHardening + ["cat-file", "--batch"]
+                    p.currentDirectoryURL = URL(fileURLWithPath: repo)
+                    p.standardInput = inp; p.standardOutput = out; p.standardError = FileHandle.nullDevice
+                    try p.run()
+                    // Written from another thread: a large request would otherwise block while the output pipe fills.
+                    DispatchQueue.global().async { inp.fileHandleForWriting.write(request); try? inp.fileHandleForWriting.close() }
+                    let data = out.fileHandleForReading.readDataToEndOfFile()
+                    p.waitUntilExit()
+                    return data
+                })
+            }
+        }
+    }
+
     static func mask(_ s: String) -> String { s.count <= 10 ? String(repeating: "•", count: s.count) : "\(s.prefix(6))…\(s.suffix(2))" }
 
     /// Credentials files and keys anywhere in the history in scope. Reads blobs up to 1 MB, skipping binary files.
@@ -95,16 +118,7 @@ extension Engine {
         }
         var seenTokens = Set<String>()
         for batch in batches {
-            let p = Process(), out = Pipe(), inp = Pipe()
-            p.executableURL = URL(fileURLWithPath: try Tool.path("git"))
-            p.arguments = Tool.gitHardening + ["cat-file", "--batch"]
-            p.currentDirectoryURL = URL(fileURLWithPath: repo)
-            p.standardInput = inp; p.standardOutput = out; p.standardError = FileHandle.nullDevice
-            try p.run()
-            let request = Data(batch.joined(separator: "\n").utf8 + [0x0A])
-            DispatchQueue.global().async { inp.fileHandleForWriting.write(request); try? inp.fileHandleForWriting.close() }
-            let data = await Task.detached { out.fileHandleForReading.readDataToEndOfFile() }.value
-            p.waitUntilExit()
+            let data = try await Self.catFileBatch(repo, Data(batch.joined(separator: "\n").utf8 + [0x0A]))
             var i = data.startIndex
             while i < data.endIndex, let nl = data[i...].firstIndex(of: 0x0A) {
                 let header = String(decoding: data[i..<nl], as: UTF8.self).split(separator: " ")

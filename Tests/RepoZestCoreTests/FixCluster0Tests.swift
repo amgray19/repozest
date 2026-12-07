@@ -14,15 +14,17 @@ import Foundation
 import Synchronization
 
 @Test func toolRunDeliversRedactedStderrAndRemovesTempFile() async throws {
-    let tmp = FileManager.default.temporaryDirectory
-    let before = Set((try? FileManager.default.contentsOfDirectory(atPath: tmp.path))?.filter { $0.hasPrefix("rz-stderr-") } ?? [])
+    // A private folder: other tests running in parallel create rz-stderr files in the shared temp directory.
+    let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("rz-test-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: tmp) }
     let got = Mutex("")
-    let r = try await Tool.run("/bin/sh", ["-c", "echo 'fail https://user:tok@github.com/o/r' >&2; echo out"], errors: { s in got.withLock { $0 = s } })
+    let r = try Tool.runBlocking("/bin/sh", ["-c", "echo 'fail https://user:tok@github.com/o/r' >&2; echo out"], nil, [:], nil,
+                                 errors: { s in got.withLock { $0 = s } }, tempDir: tmp)
     #expect(r.out == "out\n")
     #expect(got.withLock { $0 }.contains("https://github.com/o/r"))
     #expect(!got.withLock { $0 }.contains("tok"))
-    let after = Set((try? FileManager.default.contentsOfDirectory(atPath: tmp.path))?.filter { $0.hasPrefix("rz-stderr-") } ?? [])
-    #expect(after.subtracting(before).isEmpty)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: tmp.path).isEmpty)
 }
 
 @Test func toolRunCollectFalseStillStreamsLog() async throws {

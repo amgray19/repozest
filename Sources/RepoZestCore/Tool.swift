@@ -76,7 +76,8 @@ public enum Tool {
 
     static func runBlocking(_ exe: String, _ args: [String], _ dir: String?,
                             _ env: [String: String], _ log: Log?, input: Data? = nil, handle: Handle = Handle(),
-                            errors: Log? = nil, collect: Bool = true) throws -> (code: Int32, out: String) {
+                            errors: Log? = nil, collect: Bool = true,
+                            tempDir: URL = FileManager.default.temporaryDirectory) throws -> (code: Int32, out: String) {
         let p = Process(), pipe = Pipe()
         p.executableURL = URL(fileURLWithPath: exe)
         p.arguments = args
@@ -91,7 +92,7 @@ public enum Tool {
         p.standardInput = stdin ?? FileHandle.nullDevice
         p.standardOutput = pipe
         // A file, not a pipe: nothing reads stderr while stdout drains, so a full pipe would stall the tool.
-        let errURL = log == nil && errors != nil ? FileManager.default.temporaryDirectory.appendingPathComponent("rz-stderr-\(UUID().uuidString)") : nil
+        let errURL = log == nil && errors != nil ? tempDir.appendingPathComponent("rz-stderr-\(UUID().uuidString)") : nil
         defer { if let errURL { try? FileManager.default.removeItem(at: errURL) } }
         let errFile = errURL.flatMap { FileManager.default.createFile(atPath: $0.path, contents: nil) ? try? FileHandle(forWritingTo: $0) : nil }
         p.standardError = log == nil ? errFile ?? FileHandle.nullDevice : pipe
