@@ -73,3 +73,9 @@ import Testing
     #expect(GitHub.notOnPlan(403, refusal))
     #expect(!GitHub.notOnPlan(403, Data(#"{"message":"Resource not accessible by integration"}"#.utf8)), "a missing permission is still an error")
 }
+
+@Test func gitHubTextLosesClaudeFooterAndTrailer() {
+    let r = Rules(identity: Identity(name: "Sam Owner", email: "sam@example.com"))
+    let body = "Adds f.txt.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-Authored-By: Claude <noreply@anthropic.com>"
+    #expect(r.clean(text: body) == "Adds f.txt.\n")
+}

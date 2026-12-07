@@ -90,6 +90,8 @@ public struct GitHub: Sendable {
     func send(_ method: String, _ path: String, body: Any? = nil) async throws -> (Data, Int) {
         var req = URLRequest(url: URL(string: "https://api.github.com\(path)")!)
         req.httpMethod = method
+        // GitHub marks responses cacheable for 60 seconds; a re-check right after a change must see the change.
+        req.cachePolicy = .reloadIgnoringLocalCacheData
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         req.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
