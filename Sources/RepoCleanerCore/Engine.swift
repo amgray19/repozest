@@ -326,6 +326,8 @@ public struct Engine: Sendable {
 
     public func commitAll(_ repo: String) async throws {
         try await must("git", ["add", "-A", "--", ".", ":(glob,exclude)**/.DS_Store"], in: repo)
+        // Nothing staged means there's nothing to save; git commit would fail.
+        guard try await Tool.run("git", Tool.gitHardening + ["diff", "--cached", "--quiet"], in: repo).code != 0 else { return }
         try await must("git", ["commit", "-m", "Save uncommitted changes before history cleanup"], in: repo)
     }
 
@@ -383,7 +385,8 @@ public struct Engine: Sendable {
 
     /// Changes to tracked files only. filter-repo's cleanup is git reset --hard, which never touches untracked files,
     /// and a rewrite only removes paths, so untracked files (like Finder's .DS_Store) are never at risk.
-    static let trackedChanges = ["--no-optional-locks", "status", "--porcelain", "--untracked-files=no"]
+    /// .DS_Store changes don't count either: every clean removes those files from history.
+    static let trackedChanges = ["--no-optional-locks", "status", "--porcelain", "--untracked-files=no", "--", ".", ":(glob,exclude)**/.DS_Store"]
 
     func runFilterRepo(_ repo: String, _ args: [String], env: [String: String] = [:], shown: String) async throws {
         // filter-repo --force hard-resets the working tree, so uncommitted work would be destroyed.

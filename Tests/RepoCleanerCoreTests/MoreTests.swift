@@ -124,3 +124,16 @@ import Testing
     try await e.rewrite(f.repo)
     #expect(try await !Fixture.git(["log", "--all", "--format=%B"], in: f.repo).contains("Claude-Session"), "the Python rewrite removes it too")
 }
+
+@Test func changedTrackedFinderFileDoesntStopAClean() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try "a".write(toFile: "\(f.repo)/.DS_Store", atomically: true, encoding: .utf8)
+    try await f.commit("Sam Owner", "sam@example.com", "committed by mistake")
+    try "b".write(toFile: "\(f.repo)/.DS_Store", atomically: true, encoding: .utf8)
+    let e = f.engine()
+    #expect(try await !e.inspect(f.repo).dirty, "a changed .DS_Store isn't uncommitted work")
+    try await e.commitAll(f.repo)   // nothing to save: no error
+    try await e.rewrite(f.repo)
+    #expect(try await Fixture.git(["log", "--all", "--format=%H", "--", ":(glob)**/.DS_Store"], in: f.repo).isEmpty)
+    #expect(try await e.inspect(f.repo).isClean)
+}
