@@ -603,7 +603,8 @@ public struct Engine: Sendable {
 
     #if os(Windows)
     static let filterRepoLauncher = """
-    import runpy, subprocess, sys
+    import platform, runpy, subprocess, sys
+    platform.system()   # cached before the pin: on Windows the first call may ask cmd for "ver", which isn't git
     git, script = sys.argv[1], sys.argv[2]
     start = subprocess.Popen.__init__
     def pinned(self, args, *rest, **kw):
