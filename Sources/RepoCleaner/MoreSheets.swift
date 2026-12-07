@@ -130,18 +130,29 @@ struct AddressesSheet: View {
 
 /// Your GitHub repositories that aren't on this Mac yet.
 struct GitHubReposSheet: View {
+    private var cloneLabel: String {
+        let chosen = (all ?? []).filter { picked.contains($0.id) }
+        let existing = chosen.filter { onMac?[Engine.normalizeRemote($0.cloneUrl)] != nil }.count
+        return existing == chosen.count && existing > 0 ? "Add \(existing)" : existing == 0 ? "Clone \(chosen.count)…" : "Add \(existing), Clone \(chosen.count - existing)…"
+    }
+
     @Environment(AppModel.self) private var model
     @State private var all: [GitHubRepo]?
     @State private var picked: Set<GitHubRepo.ID> = []
     @State private var keep = true
     @State private var error: String?
     @State private var search = ""
+    /// Clones already on this Mac but not in the list, by normalized remote; nil while the home folder is searched.
+    @State private var onMac: [String: String]?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Add from GitHub").font(.title2.weight(.bold))
-                Text("Your repositories that aren't in the list. Choose some to clone and add.").foregroundStyle(.secondary)
+                Text("Your repositories that aren't in the list. Ones already on this Mac are added from where they are; the rest are cloned.").foregroundStyle(.secondary)
+                if onMac == nil && all != nil {
+                    HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Looking for copies already on this Mac…").font(.callout).foregroundStyle(.secondary) }
+                }
             }
             if let error { Text(error).foregroundStyle(.red) }
             if let all {
@@ -151,9 +162,14 @@ struct GitHubReposSheet: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(g.fullName).font(.headline)
-                            Text(g.pushedAt.map { "Pushed \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "").font(.caption).foregroundStyle(.secondary)
+                            if let path = onMac?[Engine.normalizeRemote(g.cloneUrl)] {
+                                Text("On this Mac at \((path as NSString).abbreviatingWithTildeInPath)").font(.caption).foregroundStyle(.secondary)
+                            } else {
+                                Text(g.pushedAt.map { "Pushed \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "").font(.caption).foregroundStyle(.secondary)
+                            }
                         }
                         Spacer()
+                        if onMac?[Engine.normalizeRemote(g.cloneUrl)] != nil { Pill(text: "On this Mac", color: .green) }
                         if g.private { Pill(text: "Private", color: .secondary) }
                         if g.fork { Pill(text: "Fork", color: .orange) }
                     }
@@ -171,7 +187,13 @@ struct GitHubReposSheet: View {
             HStack {
                 Spacer()
                 Button("Cancel") { model.showGitHubRepos = false }.keyboardShortcut(.cancelAction)
-                Button("Clone \(picked.count)…") { model.clone((all ?? []).filter { picked.contains($0.id) }, keep: keep) }
+                Button(cloneLabel) {
+                    let chosen = (all ?? []).filter { picked.contains($0.id) }
+                    let existing = chosen.compactMap { onMac?[Engine.normalizeRemote($0.cloneUrl)] }
+                    let toClone = chosen.filter { onMac?[Engine.normalizeRemote($0.cloneUrl)] == nil }
+                    if !existing.isEmpty { model.add(existing.map { URL(fileURLWithPath: $0) }) }
+                    if toClone.isEmpty { model.showGitHubRepos = false } else { model.clone(toClone, keep: keep) }
+                }
                     .keyboardShortcut(.defaultAction).prominent().disabled(picked.isEmpty)
             }
         }
@@ -183,7 +205,14 @@ struct GitHubReposSheet: View {
             do {
                 let local = Set(model.repos.map { Engine.normalizeRemote($0.info.origin) })
                 all = try await gh.myRepos().filter { !local.contains(Engine.normalizeRemote($0.cloneUrl)) }
-            } catch { self.error = model.message(error) }
+            } catch { self.error = model.message(error); return }
+            // Reads only each clone's config for its remote, so nothing in an unchosen repository runs.
+            var found: [String: String] = [:]
+            for path in await Engine.findReposInBackground(under: FileManager.default.homeDirectoryForCurrentUser, hidden: model.scanHidden) {
+                let remote = Engine.normalizeRemote(await model.engine.origin(path))
+                if !remote.isEmpty, found[remote] == nil { found[remote] = path }
+            }
+            onMac = found
         }
     }
 }
