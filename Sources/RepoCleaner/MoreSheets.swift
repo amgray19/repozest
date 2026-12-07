@@ -144,6 +144,8 @@ struct GitHubReposSheet: View {
     @State private var search = ""
     /// Clones already on this Mac but not in the list, by normalized remote; nil while the home folder is searched.
     @State private var onMac: [String: String]?
+    /// Remotes more than one folder claims: shown, never added automatically, because a copied or downloaded folder can claim any remote.
+    @State private var ambiguous: [String: [String]] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -162,7 +164,10 @@ struct GitHubReposSheet: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(g.fullName).font(.headline)
-                            if let path = onMac?[Engine.normalizeRemote(g.cloneUrl)] {
+                            if let paths = ambiguous[Engine.normalizeRemote(g.cloneUrl)] {
+                                Text("\(paths.count) copies on this Mac: \(paths.map { ($0 as NSString).abbreviatingWithTildeInPath }.joined(separator: ", ")). Add the one you mean with Add Repositories.")
+                                    .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                            } else if let path = onMac?[Engine.normalizeRemote(g.cloneUrl)] {
                                 Text("On this Mac at \((path as NSString).abbreviatingWithTildeInPath)").font(.caption).foregroundStyle(.secondary)
                             } else {
                                 Text(g.pushedAt.map { "Pushed \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "").font(.caption).foregroundStyle(.secondary)
@@ -170,10 +175,11 @@ struct GitHubReposSheet: View {
                         }
                         Spacer()
                         if onMac?[Engine.normalizeRemote(g.cloneUrl)] != nil { Pill(text: "On this Mac", color: .green) }
-                        if g.private { Pill(text: "Private", color: .secondary) }
+                        VisibilityPill(isPrivate: g.private)
                         if g.fork { Pill(text: "Fork", color: .orange) }
                     }
                     .tag(g.id)
+                    .selectionDisabled(ambiguous[Engine.normalizeRemote(g.cloneUrl)] != nil)
                 }
                 .listStyle(.bordered(alternatesRowBackgrounds: true))
             } else if error == nil {
@@ -207,12 +213,21 @@ struct GitHubReposSheet: View {
                 all = try await gh.myRepos().filter { !local.contains(Engine.normalizeRemote($0.cloneUrl)) }
             } catch { self.error = model.message(error); return }
             // Reads only each clone's config for its remote, so nothing in an unchosen repository runs.
-            var found: [String: String] = [:]
-            for path in await Engine.findReposInBackground(under: FileManager.default.homeDirectoryForCurrentUser, hidden: model.scanHidden) {
+            let home = FileManager.default.homeDirectoryForCurrentUser.path
+            var all: [String: [String]] = [:]
+            for path in await Engine.findReposInBackground(under: URL(fileURLWithPath: home), hidden: model.scanHidden)
+            where !path.hasPrefix(home + "/Downloads/") && !path.hasPrefix(home + "/.Trash/") {
                 let remote = Engine.normalizeRemote(await model.engine.origin(path))
-                if !remote.isEmpty, found[remote] == nil { found[remote] = path }
+                if !remote.isEmpty { all[remote, default: []].append(path) }
             }
-            onMac = found
+            onMac = all.compactMapValues { $0.count == 1 ? $0[0] : nil }
+            ambiguous = all.filter { $0.value.count > 1 }
         }
     }
+}
+
+/// Public or Private, each in its own color, wherever a GitHub repository is shown.
+struct VisibilityPill: View {
+    let isPrivate: Bool
+    var body: some View { Pill(text: isPrivate ? "Private" : "Public", color: isPrivate ? .purple : .blue) }
 }

@@ -180,7 +180,7 @@ struct GitHubCard: View {
             Text("GitHub").font(.headline)
             if let g = repo.github {
                 HStack(spacing: 8) {
-                    Pill(text: g.private ? "Private" : "Public", color: g.private ? .secondary : .orange)
+                    VisibilityPill(isPrivate: g.private)
                     if g.forksCount > 0 { Pill(text: plural(g.forksCount, "fork", "forks"), color: .orange) }
                     if let p = g.parent { Pill(text: "Fork of \(p.fullName)", color: .orange) }
                     if g.permissions?.admin == true { Pill(text: "You're an admin", color: .secondary) }
