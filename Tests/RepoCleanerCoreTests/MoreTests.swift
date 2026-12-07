@@ -79,3 +79,16 @@ import Testing
     let body = "Adds f.txt.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-Authored-By: Claude <noreply@anthropic.com>"
     #expect(r.clean(text: body) == "Adds f.txt.\n")
 }
+
+@Test func untrackedFilesDontBlockAClean() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    try "Finder".write(toFile: "\(f.repo)/.DS_Store", atomically: true, encoding: .utf8)
+    #expect(try await !e.inspect(f.repo).dirty, "an untracked file isn't an uncommitted change")
+    try await e.rewrite(f.repo)
+    #expect(try String(contentsOfFile: "\(f.repo)/.DS_Store", encoding: .utf8) == "Finder", "the clean leaves it alone")
+    #expect(try await e.inspect(f.repo).isClean)
+    try "edited".write(toFile: "\(f.repo)/tracked.txt", atomically: true, encoding: .utf8)
+    _ = try await Fixture.git(["add", "tracked.txt"], in: f.repo)
+    #expect(try await e.inspect(f.repo).dirty, "a tracked change still counts")
+}

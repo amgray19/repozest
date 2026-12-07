@@ -185,7 +185,7 @@ public struct Engine: Sendable {
     public func inspect(_ repo: String, withStatus: Bool = true) async throws -> Inspection {
         var i = Inspection()
         i.analysis = rules.analyze(try await commits(repo))
-        i.dirty = withStatus ? !(try await git(repo, ["--no-optional-locks", "status", "--porcelain"])).isEmpty : false
+        i.dirty = withStatus ? !(try await git(repo, Self.trackedChanges)).isEmpty : false
         i.origin = await origin(repo)
         i.latestBackup = latestBackup(repo)
         if let t = try? await git(repo, ["log", "--all", "-1", "--format=%ct"]), let s = TimeInterval(t) { i.lastCommit = Date(timeIntervalSince1970: s) }
@@ -375,10 +375,14 @@ public struct Engine: Sendable {
         if gaps.values.contains(.alreadyRewritten) { try await must("git", ["fetch", "--tags", "--force", "origin"], in: repo) }
     }
 
+    /// Changes to tracked files only. filter-repo's cleanup is git reset --hard, which never touches untracked files,
+    /// and a rewrite only removes paths, so untracked files (like Finder's .DS_Store) are never at risk.
+    static let trackedChanges = ["--no-optional-locks", "status", "--porcelain", "--untracked-files=no"]
+
     func runFilterRepo(_ repo: String, _ args: [String], env: [String: String] = [:], shown: String) async throws {
         // filter-repo --force hard-resets the working tree, so uncommitted work would be destroyed.
-        guard try await git(repo, ["--no-optional-locks", "status", "--porcelain"]).isEmpty else {
-            throw Failure("Uncommitted changes, so history was not rewritten.")
+        guard try await git(repo, Self.trackedChanges).isEmpty else {
+            throw Failure("Files changed after RepoCleaner checked this repository, so history was not rewritten. Choose what to do with them under Uncommitted changes, then run again.")
         }
         let url = await origin(repo)
         let result: Result<Void, Error>

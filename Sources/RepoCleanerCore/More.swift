@@ -91,7 +91,7 @@ extension Engine {
     /// Stashes uncommitted and untracked changes under a ref of RepoCleaner's own, so a clean can run on a clean tree.
     /// Returns the stash commit, or nil when there was nothing to set aside.
     public func setAside(_ repo: String) async throws -> String? {
-        guard try await !git(repo, ["--no-optional-locks", "status", "--porcelain"]).isEmpty else { return nil }
+        guard try await !git(repo, Self.trackedChanges).isEmpty else { return nil }
         try await must("git", ["stash", "push", "--include-untracked", "--quiet", "-m", "RepoCleaner: set aside during a clean"], in: repo)
         let sha = try await git(repo, ["rev-parse", "refs/stash"])
         try await must("git", ["update-ref", Self.asideRef, sha], in: repo)

@@ -84,6 +84,7 @@ struct Fixture {
 @Test func refusesToRewriteUncommittedWork() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
     try "work".write(toFile: "\(f.repo)/unsaved", atomically: true, encoding: .utf8)
+    _ = try await Fixture.git(["add", "unsaved"], in: f.repo)   // a staged file: tracked work a reset --hard would lose
     await #expect(throws: Failure.self) { try await f.engine().rewrite(f.repo) }
     #expect(FileManager.default.fileExists(atPath: "\(f.repo)/unsaved"))
     #expect(try await f.engine().inspect(f.repo).dirty)

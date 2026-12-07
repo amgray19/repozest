@@ -168,7 +168,7 @@ extension HelpTopic {
 
         ## Uncommitted changes
 
-        Each repository's **Uncommitted changes** setting decides what happens when it has work that isn't committed:
+        Each repository's **Uncommitted changes** setting decides what happens when files Git tracks have changes that aren't committed. Untracked files, like the .DS_Store files Finder makes, don't count: a clean never touches them.
 
         **Skip this repository** leaves it out of the run.
 

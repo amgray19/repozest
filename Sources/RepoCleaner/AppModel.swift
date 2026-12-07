@@ -841,6 +841,8 @@ struct SavedProfiles: Codable {
         } catch {
             append("ERROR: \(message(error))\n")
             update(id) { $0.status = .error(message(error)) }
+            // Re-read so changes that appeared mid-run show up, with the Uncommitted changes choices.
+            await inspect(id)
         }
     }
 
