@@ -111,3 +111,16 @@ import Testing
     #expect(try await Fixture.git(["ls-files"], in: f.repo).contains("notes.txt"))
     #expect(try await !Fixture.git(["ls-files"], in: f.repo).contains(".DS_Store"), "a commit RepoCleaner makes skips Finder files")
 }
+
+@Test func claudeSessionLinkIsRemoved() async throws {
+    let r = Rules(identity: Identity(name: "Sam Owner", email: "sam@example.com"))
+    let msg = "Add state rules\n\nClaude-Session: https://claude.ai/code/session_01AbC\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+    #expect(r.clean(text: msg) == "Add state rules\n")
+    #expect(r.footers(in: "Notes\n\nClaude-Session: https://example.com/x").isEmpty, "only claude.ai links")
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try await f.commit("Sam Owner", "sam@example.com", msg)
+    let e = f.engine()
+    #expect(try await e.inspect(f.repo).analysis.footers >= 1)
+    try await e.rewrite(f.repo)
+    #expect(try await !Fixture.git(["log", "--all", "--format=%B"], in: f.repo).contains("Claude-Session"), "the Python rewrite removes it too")
+}

@@ -85,7 +85,8 @@ public struct Rules: Sendable {
         pattern: #"^[ \t]*co-authored-by:([^\n]*)$"#, options: [.caseInsensitive, .anchorsMatchLines])
     /// A whole line that only says an AI tool generated the commit, such as "🤖 Generated with [Claude Code](https://claude.com/claude-code)".
     /// Shared with the Python callback, so it uses only syntax both engines read the same way.
-    static let footerPattern = #"^[ \t]*(?:\x{1F916}[ \t]*)?generated (?:with|by|using) \[?(claude code|claude|openai codex|codex|cursor|aider|github copilot|copilot|gemini cli|gemini|devin|jules|windsurf)\]?(?:\([^)\n]*\))?[ \t]*\.?[ \t]*$"#
+    /// "Generated with" footers, and the Claude-Session link Claude Code on the web adds to each commit.
+    static let footerPattern = #"^[ \t]*(?:(?:\x{1F916}[ \t]*)?generated (?:with|by|using) \[?(claude code|claude|openai codex|codex|cursor|aider|github copilot|copilot|gemini cli|gemini|devin|jules|windsurf)\]?(?:\([^)\n]*\))?[ \t]*\.?|claude-session:[ \t]*https://claude\.ai/\S*)[ \t]*$"#
     static let footerRegex = try! NSRegularExpression(pattern: footerPattern, options: [.caseInsensitive, .anchorsMatchLines])
 
     public func footers(in message: String) -> [String] {
