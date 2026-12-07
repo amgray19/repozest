@@ -118,6 +118,7 @@ struct SetupView: View {
 struct RunConfirmSheet: View {
     @Environment(AppModel.self) private var model
     let run: PendingRun
+    @State private var backupBytes: Int64?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -149,6 +150,15 @@ struct RunConfirmSheet: View {
                 .padding(.vertical, 2)
             }
             .listStyle(.bordered(alternatesRowBackgrounds: true))
+            if run.cleans && model.backupsEnabled {
+                if let bytes = backupBytes {
+                    let e = model.backupEstimate(bytes: bytes)
+                    Label(e.text, systemImage: e.slow ? "exclamationmark.triangle.fill" : "clock")
+                        .foregroundStyle(e.slow ? Color.orange : .secondary).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Measuring the backups…").foregroundStyle(.secondary) }
+                }
+            }
             HStack {
                 Spacer()
                 Button("Cancel") { model.pendingRun = nil }.keyboardShortcut(.cancelAction)
@@ -163,7 +173,12 @@ struct RunConfirmSheet: View {
         }
         .textSelection(.enabled)
         .padding(24)
-        .frame(width: 620, height: min(520, 230 + CGFloat(run.jobs.count) * 44))
+        .frame(width: 620, height: min(580, 290 + CGFloat(run.jobs.count) * 44))
+        .task {
+            var total: Int64 = 0
+            for (repo, job) in run.jobs { if case .clean = job { total += await Engine.backupSize(repo) } }
+            backupBytes = total
+        }
     }
 
     private func describe(_ job: Job) -> String {

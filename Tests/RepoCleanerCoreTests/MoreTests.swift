@@ -137,3 +137,22 @@ import Testing
     #expect(try await Fixture.git(["log", "--all", "--format=%H", "--", ":(glob)**/.DS_Store"], in: f.repo).isEmpty)
     #expect(try await e.inspect(f.repo).isClean)
 }
+
+@Test func backupSizeSkipsWhatBackupsSkip() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let before = await Engine.backupSize(f.repo)
+    #expect(before > 0)
+    try FileManager.default.createDirectory(atPath: "\(f.repo)/node_modules", withIntermediateDirectories: true)
+    try Data(count: 5_000_000).write(to: URL(fileURLWithPath: "\(f.repo)/node_modules/big"))
+    #expect(await Engine.backupSize(f.repo) == before, "node_modules isn't backed up, so it isn't counted")
+    try Data(count: 5_000_000).write(to: URL(fileURLWithPath: "\(f.repo)/big"))
+    #expect(await Engine.backupSize(f.repo) >= before + 5_000_000)
+}
+
+@Test func durationsReadNaturally() {
+    #expect(roughDuration(20) == "under a minute")
+    #expect(roughDuration(61) == "about 1 minute")
+    #expect(roughDuration(25 * 60) == "about 25 minutes")
+    #expect(roughDuration(3 * 3600) == "about 3 hours")
+    #expect(roughDuration(2.6 * 3600) == "about 2.5 hours")
+}

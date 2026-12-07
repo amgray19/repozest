@@ -206,7 +206,11 @@ extension HelpTopic {
 
         **Keep** decides how many backups each repository keeps. Older backups are deleted only after a new one checks out. **Measure Space Used** shows how much room they take.
 
-        If the backup folder is on a drive that isn't connected, the sidebar says so in orange. A clean never rewrites anything without a checked backup, so connect the drive or choose another folder first.
+        ## How long backups take
+
+Each backup measures how fast it wrote to your backup folder. Before a run, the confirm screen shows how much the backups copy and how long that should take at the last measured speed, and whether a network folder is reached over Wi-Fi or Ethernet. When it will take more than a few minutes, it says so in orange; over Wi-Fi, plugging in Ethernet or choosing a backup folder on this Mac is usually much faster. While a backup runs, the repository shows how much is copied and about how long is left.
+
+If the backup folder is on a drive that isn't connected, the sidebar says so in orange. A clean never rewrites anything without a checked backup, so connect the drive or choose another folder first.
         """),
 
         HelpTopic(id: "keep", title: "Keeping It Clean", symbol: "checkmark.seal", body: """

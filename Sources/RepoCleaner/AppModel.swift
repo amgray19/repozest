@@ -442,6 +442,7 @@ struct SavedProfiles: Codable {
         await checkSetup(showIfNeeded: true)
         await connectGitHub()
         await restoreLiftedProtection()
+        startLinkMonitor()
         await refreshAIList()
         startWatcher()
         await inspectAll(repos.map(\.id))
@@ -765,12 +766,29 @@ struct SavedProfiles: Codable {
 
     /// Details for the run report, filled in as each repo runs.
     @ObservationIgnored private var report: [String: RunResult] = [:]
+    /// "Wi-Fi", "Ethernet", or nil: the link backups to a network folder travel over.
+    var link: String?
 
     /// A safety copy before history changes: the backup folder when backups are on, and always a local undo point.
     private func safetyCopy(_ id: String, _ engine: Engine) async throws {
         if backupsEnabled {
             setStatus(id, "Backing up")
+            let total = await Engine.backupSize(id)
+            let started = Date()
+            let totalText = ByteCountFormatter.string(fromByteCount: total, countStyle: .file)
+            // Progress from the growing archive: bytes written so far, and the time left at the speed so far.
+            let progress = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(2))
+                    guard let self, let done = await engine.backupProgress(id), done > 0, !Task.isCancelled else { continue }
+                    let rate = Double(done) / Date().timeIntervalSince(started)
+                    let left = max(0, Double(total - done)) / max(rate, 1)
+                    setStatus(id, "Backing up: \(ByteCountFormatter.string(fromByteCount: done, countStyle: .file)) of \(totalText), \(roughDuration(left)) left")
+                }
+            }
+            defer { progress.cancel() }
             report[id]?.backup = try await engine.backup(id)
+            recordBackupSpeed(bytes: total, seconds: Date().timeIntervalSince(started))
         }
         setStatus(id, "Saving an undo point")
         try await engine.saveUndo(id)
