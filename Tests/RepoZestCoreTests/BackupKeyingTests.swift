@@ -70,7 +70,9 @@ import Testing
 
 @Test func filesBackupIsNewestDespiteCopiedMtime() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
+    #if !os(Windows)   // Windows Foundation can't set a folder's dates; its copy makes new folders anyway
     try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000_000)], ofItemAtPath: f.repo)
+    #endif
     let e = f.engine(.files)
     let dest = try await e.backup(f.repo)
     let m = try #require((try FileManager.default.attributesOfItem(atPath: dest))[.modificationDate] as? Date)

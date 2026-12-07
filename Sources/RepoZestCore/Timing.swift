@@ -8,7 +8,17 @@ extension Engine {
     static func folderSize(_ repo: String) -> Int64 {
         let skip: Set<String> = ["node_modules", ".venv", "venv"]
         let undo = URL(fileURLWithPath: repo).appendingPathComponent(".git/repocleaner").path
-        let keys: Set<URLResourceKey> = [.isDirectoryKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey, .fileSizeKey, .nameKey]
+        #if os(Windows)
+        // A hand walk (see Engine.walk), and file sizes: Windows Foundation has no allocated sizes.
+        var size: Int64 = 0
+        walk(URL(fileURLWithPath: repo)) { url, _, isFolder in
+            if isFolder { return !skip.contains(url.lastPathComponent) && url.path != undo }
+            size += Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+            return false
+        }
+        return size
+        #else
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey, .nameKey]
         guard let walk = FileManager.default.enumerator(at: URL(fileURLWithPath: repo), includingPropertiesForKeys: Array(keys)) else { return 0 }
         var total: Int64 = 0
         for case let url as URL in walk {
@@ -17,9 +27,10 @@ extension Engine {
                 if skip.contains(v.name ?? "") || url.path == undo { walk.skipDescendants() }
                 continue
             }
-            total += Int64(v.totalFileAllocatedSize ?? v.fileAllocatedSize ?? v.fileSize ?? 0)   // Windows Foundation has no allocated sizes
+            total += Int64(v.totalFileAllocatedSize ?? v.fileAllocatedSize ?? 0)
         }
         return total
+        #endif
     }
 
     /// Bytes written so far to the backup in progress for this repository, or nil when none is being written.

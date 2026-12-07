@@ -165,21 +165,43 @@ public struct Engine: Sendable {
         let skip: Set<String> = ["Library", "Applications", "node_modules", "venv", "Pods", "DerivedData", "build", "dist", "vendor",
                                  ".Trash", ".cache", ".npm", ".nvm", ".cargo", ".rustup", ".pyenv", ".gradle", ".m2", ".cocoapods",
                                  ".venv", ".build", ".local", ".oh-my-zsh", ".vscode", ".cursor", ".docker", ".expo", ".swiftpm", "plugins"]
+        var found: [String] = []
+        #if os(Windows)
+        walk(base) { url, level, isFolder in
+            // Windows hides by file attribute, not by a leading dot: skip both.
+            let shown = hidden || !(url.lastPathComponent.hasPrefix(".") || (try? url.resourceValues(forKeys: [.isHiddenKey]))?.isHidden == true)
+            guard isFolder, shown, !skip.contains(url.lastPathComponent) else { return false }
+            if fm.fileExists(atPath: url.appendingPathComponent(".git").path) { found.append(url.path); return false }
+            return level < maxDepth
+        }
+        #else
         let options: FileManager.DirectoryEnumerationOptions = hidden ? [.skipsPackageDescendants] : [.skipsHiddenFiles, .skipsPackageDescendants]
         guard let e = fm.enumerator(at: base, includingPropertiesForKeys: [.isDirectoryKey], options: options) else { return [] }
-        var found: [String] = []
         while let url = e.nextObject() as? URL {
             guard (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
             if skip.contains(url.lastPathComponent) { e.skipDescendants(); continue }
-            #if os(Windows)
-            // Windows hides by file attribute, not by a leading dot.
-            if !hidden, url.lastPathComponent.hasPrefix(".") { e.skipDescendants(); continue }
-            #endif
             if fm.fileExists(atPath: url.appendingPathComponent(".git").path) { found.append(url.path); e.skipDescendants() }
             else if e.level >= maxDepth { e.skipDescendants() }
         }
+        #endif
         return found.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
+
+    #if os(Windows)
+    /// Windows Foundation's directory enumerator stops descending everywhere once skipDescendants is called, so walks
+    /// there recurse by hand. `visit` gets each item under `base`, its depth (1 for direct children), and whether it is a
+    /// folder (links are not), and returns whether to go into it.
+    static func walk(_ base: URL, _ visit: (URL, Int, Bool) -> Bool) {
+        func go(_ dir: URL, _ level: Int) {
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] {
+                let url = dir.appendingPathComponent(name)
+                let isFolder = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.type] as? FileAttributeType == .typeDirectory
+                if visit(url, level, isFolder), isFolder { go(url, level + 1) }
+            }
+        }
+        go(base, 1)
+    }
+    #endif
 
     public func root(of path: String) async -> String? {
         try? await git(path, ["rev-parse", "--show-toplevel"])

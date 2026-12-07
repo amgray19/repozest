@@ -168,13 +168,19 @@ public enum Tool {
         e["GIT_SSH_COMMAND"] = e["GIT_SSH_COMMAND"] ?? "ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4"
         p.environment = e.merging(env) { $1 }
         let stdin = input.map { _ in Pipe() }
-        p.standardInput = stdin ?? FileHandle.nullDevice
+        #if os(Windows)
+        // nullDevice isn't a real handle there: a child that passes it on (Python's subprocess) fails with WinError 6.
+        let null = FileHandle(forUpdatingAtPath: "NUL") ?? FileHandle.nullDevice
+        #else
+        let null = FileHandle.nullDevice
+        #endif
+        p.standardInput = stdin ?? null
         p.standardOutput = pipe
         // A file, not a pipe: nothing reads stderr while stdout drains, so a full pipe would stall the tool.
         let errURL = log == nil && errors != nil ? tempDir.appendingPathComponent("rz-stderr-\(UUID().uuidString)") : nil
         defer { if let errURL { try? FileManager.default.removeItem(at: errURL) } }
         let errFile = errURL.flatMap { u in Tool.exclusive { FileManager.default.createFile(atPath: u.path, contents: nil) } ? try? FileHandle(forWritingTo: u) : nil }
-        p.standardError = log == nil ? errFile ?? FileHandle.nullDevice : pipe
+        p.standardError = log == nil ? errFile ?? null : pipe
         try handle.start(p)
         if let stdin, let input {
             // Written from another thread: a large input would otherwise block while the output pipe fills.
