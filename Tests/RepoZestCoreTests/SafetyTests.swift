@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import Synchronization
 @testable import RepoZestCore
 
 private func shas(_ f: Fixture) async throws -> String {
@@ -239,13 +240,39 @@ private func shas(_ f: Fixture) async throws -> String {
     #expect(await e.backupProgress(other.repo) == nil)
 }
 
-@Test func backupWithACorruptObjectFailsTheCheck() async throws {
+@Test func backupWithADamagedPackFailsTheFsckCheck() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
     let e = f.engine()
-    // A zero-length object file: git reports it on stderr.
-    let blob = try await Fixture.git(["rev-parse", "HEAD"], in: f.repo).trimmingCharacters(in: .whitespacesAndNewlines)
-    let path = "\(f.repo)/.git/objects/\(blob.prefix(2))/\(blob.dropFirst(2))"
-    try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: path)
-    try Data().write(to: URL(fileURLWithPath: path))
-    await #expect(throws: Failure.self) { try await e.backup(f.repo) }
+    // One large blob, packed, then 16 bytes overwritten in the middle of the pack. git fsck reports this only on
+    // stderr, and the commit count still matches because counting commits never reads a blob.
+    var noise = Data(count: 400_000); for i in noise.indices { noise[i] = UInt8.random(in: 0...255) }
+    try noise.write(to: URL(fileURLWithPath: "\(f.repo)/noise.bin"))
+    _ = try await Fixture.git(["add", "noise.bin"], in: f.repo)
+    _ = try await Fixture.git(["-c", "user.name=Sam Owner", "-c", "user.email=sam@example.com", "commit", "-qm", "noise"], in: f.repo)
+    _ = try await Fixture.git(["repack", "-adq"], in: f.repo)
+    let dir = "\(f.repo)/.git/objects/pack"
+    let pack = try #require(try FileManager.default.contentsOfDirectory(atPath: dir).first { $0.hasSuffix(".pack") })
+    try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: "\(dir)/\(pack)")
+    let h = try FileHandle(forUpdating: URL(fileURLWithPath: "\(dir)/\(pack)"))
+    try h.seek(toOffset: h.seekToEnd() / 2); try h.write(contentsOf: Data(repeating: 0x5a, count: 16)); try h.close()
+    do { _ = try await e.backup(f.repo); Issue.record("a backup with a damaged pack passed the check") }
+    catch let failure as Failure { #expect(failure.message.contains("git fsck"), "\(failure.message)") }
+}
+
+@Test func backupRecordsTheArchiveItIsWritingForProgress() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    var big = Data(count: 96_000_000); big[0] = 1
+    try big.write(to: URL(fileURLWithPath: "\(f.repo)/big.bin"))
+    let seen = Mutex(false)
+    let poll = Task {
+        while !Task.isCancelled {
+            if await e.backupProgress(f.repo) != nil { seen.withLock { $0 = true } }
+            try? await Task.sleep(for: .milliseconds(1))
+        }
+    }
+    _ = try await e.backup(f.repo)
+    poll.cancel(); await poll.value
+    #expect(seen.withLock { $0 }, "progress was readable while the archive was being written")
+    #expect(await e.backupProgress(f.repo) == nil, "and is cleared once the backup ends")
 }
