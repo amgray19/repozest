@@ -18,6 +18,11 @@ struct RepoCleanerApp: App {
             SettingsView().environment(model)
         }
 
+        Window("RepoCleaner Help", id: "help") {
+            HelpView()
+        }
+        .defaultSize(width: 960, height: 680)
+
         MenuBarExtra("RepoCleaner", systemImage: "sparkles", isInserted: $model.menuBar) {
             MenuBarContent().environment(model)
         }
@@ -54,6 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 struct AppCommands: Commands {
     let model: AppModel
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -96,6 +102,9 @@ struct AppCommands: Commands {
             Toggle("Keep Every Repository Clean as You Commit", isOn: Bindable(model).hookAll)
             Divider()
             Button("Setup Check…") { Task { await model.checkSetup(); model.showSetup = true } }
+        }
+        CommandGroup(replacing: .help) {
+            Button("RepoCleaner Help") { openWindow(id: "help") }.keyboardShortcut("?")
         }
         CommandGroup(after: .appInfo) {
             Button("Check for Updates…") { Task { await model.checkForUpdates(userInitiated: true) } }

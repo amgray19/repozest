@@ -4,7 +4,7 @@ import SwiftUI
 struct ContentView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) var openSettings
-    @Environment(\.openWindow) private var openWindow
+    @Environment(\.openWindow) var openWindow
 
     var body: some View {
         @Bindable var model = model
@@ -91,6 +91,7 @@ extension ContentView {
         case "confirm": model.pendingRun = PendingRun(jobs: model.repos.map { (repo: $0.id, job: Job.clean(commit: false)) })
         case "results": model.debugResults()
         case "settings": openSettings()
+        case "help": openWindow(id: "help")
         case "changes": model.showPreview = model.selection
         case "addresses": model.showAddresses = true
         case "run": model.start(PendingRun(jobs: model.repos.map { (repo: $0.id, job: Job.clean(commit: false)) }), push: true)
