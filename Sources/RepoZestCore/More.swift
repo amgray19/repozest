@@ -92,6 +92,10 @@ extension Engine {
     /// Returns the stash commit, or nil when there was nothing to set aside.
     public func setAside(_ repo: String) async throws -> String? {
         guard try await !git(repo, Self.trackedChanges).isEmpty else { return nil }
+        // A leftover ref holds earlier changes (custom refs have no reflog); overwriting it would lose them.
+        if let old = try? await git(repo, ["rev-parse", "--verify", "--quiet", Self.asideRef]), !old.isEmpty {
+            throw Failure("Changes you set aside earlier are still saved under \(Self.asideRef). Put them back first: run git stash apply \(Self.asideRef) in the repository, then git update-ref -d \(Self.asideRef).")
+        }
         try await must("git", ["stash", "push", "--include-untracked", "--quiet", "-m", "RepoZest: set aside during a clean"], in: repo)
         let sha = try await git(repo, ["rev-parse", "refs/stash"])
         try await must("git", ["update-ref", Self.asideRef, sha], in: repo)

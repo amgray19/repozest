@@ -27,6 +27,19 @@ import Testing
     #expect(try await !Fixture.git(["for-each-ref", "refs/repocleaner"], in: f.repo).isEmpty, "still saved")
 }
 
+@Test func settingChangesAsideTwiceKeepsTheEarlierSet() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    try "first".write(toFile: "\(f.repo)/tracked.txt", atomically: true, encoding: .utf8)
+    try await Fixture.git(["add", "tracked.txt"], in: f.repo)
+    let first = try #require(try await e.setAside(f.repo))
+    try "second".write(toFile: "\(f.repo)/tracked.txt", atomically: true, encoding: .utf8)
+    try await Fixture.git(["add", "tracked.txt"], in: f.repo)
+    await #expect(throws: Failure.self) { try await e.setAside(f.repo) }
+    #expect(try await Fixture.git(["rev-parse", Engine.asideRef], in: f.repo).trimmingCharacters(in: .whitespacesAndNewlines) == first, "earlier set still saved")
+    #expect(try String(contentsOfFile: "\(f.repo)/tracked.txt", encoding: .utf8) == "second", "newer edits untouched")
+}
+
 @Test func migratedSettingsAreReadableBeforeTheFirstRead() throws {
     // Fixed names: cfprefsd may leave an empty plist for each after removal, so reruns reuse two files instead of piling up.
     let suite = "com.leftwardlabs.repozest.tests", old = "com.leftwardlabs.repozest.tests-old"
