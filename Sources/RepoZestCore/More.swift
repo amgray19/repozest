@@ -1,0 +1,136 @@
+import Foundation
+
+/// What a clean did to a throwaway copy, checked against the preview.
+public struct TrialResult: Sendable, Equatable {
+    public let planned: Int
+    /// What is left in the copy after the clean: should be no AI lines and nothing left to claim.
+    public let left: Analysis
+    /// Commits whose author after the clean isn't the one the preview promised.
+    public let mismatches: [String]
+    public var ok: Bool { mismatches.isEmpty && left.trailers == 0 && left.footers == 0 && left.toClaim == 0 }
+}
+
+/// How many commits on the default branch count toward a GitHub contribution graph.
+public struct GraphCount: Sendable, Equatable {
+    public let yours: Int, total: Int
+}
+
+extension Engine {
+    // MARK: Test run
+
+    /// Cleans a copy in a temporary folder, the same way a real clean would, and compares the result with the preview.
+    /// The repository itself isn't touched.
+    public func trialRun(_ repo: String) async throws -> TrialResult {
+        let before = try await commits(repo)
+        let plan = rules.plan(before)
+        return try await scratch { dir in
+            let copy = dir + "/copy"
+            // A mirror carries every ref; hooks and config are not copied.
+            try await must("git", ["clone", "--mirror", "--no-local", "--quiet", repo, copy + "/.git"], shown: "git clone --mirror (test copy)")
+            try await must("git", ["config", "core.bare", "false"], in: copy)
+            try await must("git", ["reset", "--hard", "--quiet"], in: copy)
+            try await rewrite(copy)
+            let after = try await commits(copy)
+            var expected: [String: [String]] = [:]
+            let planned = Dictionary(plan.map { ($0.sha, $0) }, uniquingKeysWith: { a, _ in a })
+            for c in before {
+                let email = planned[c.sha]?.newAuthor.flatMap(Self.emailIn) ?? c.authorEmail
+                expected[Self.key(c), default: []].append(email.lowercased())
+            }
+            var mismatches: [String] = []
+            for c in after {
+                let k = Self.key(c)
+                if let i = expected[k]?.firstIndex(of: c.authorEmail.lowercased()) { expected[k]?.remove(at: i) }
+                else { mismatches.append("\(c.subject): author \(c.authorName) <\(c.authorEmail)>") }
+            }
+            return TrialResult(planned: plan.count, left: rules.analyze(after), mismatches: mismatches)
+        }
+    }
+
+    static func key(_ c: Commit) -> String { "\(Int(c.date.timeIntervalSince1970))|\(c.subject)" }
+    static func emailIn(_ line: String) -> String? {
+        guard let a = line.lastIndex(of: "<"), let b = line.lastIndex(of: ">"), a < b else { return nil }
+        return String(line[line.index(after: a)..<b])
+    }
+
+    // MARK: New commits only
+
+    /// Cleans only commits that aren't on the remote yet, so nothing anyone has pulled changes and no force-push is needed.
+    /// Returns how many commits were rewritten. Needs a clean working tree, like every rewrite.
+    public func cleanUnpushed(_ repo: String, dryRun: Bool = false) async throws -> Int {
+        let remotes = try await git(repo, ["for-each-ref", "--format=%(refname)", "refs/remotes/origin"])
+            .split(separator: "\n").map(String.init).filter { !$0.hasSuffix("/HEAD") }
+        let heads = try await git(repo, ["for-each-ref", "--format=%(refname)", "refs/heads"]).split(separator: "\n").map(String.init)
+        let exclude = remotes.map { "^" + $0 }
+        var refs: [String] = [], count = 0
+        for h in heads {
+            let shas = try await git(repo, ["rev-list", h] + exclude).split(separator: "\n").map(String.init)
+            guard !shas.isEmpty else { continue }
+            let mine = Set(shas)
+            let pending = try await commits(repo, revisions: [h] + exclude).filter { mine.contains($0.sha) }
+            let changes = rules.plan(pending).count
+            if changes > 0 { refs.append(h); count += changes }
+        }
+        guard !refs.isEmpty, !dryRun else { return count }
+        let f = rules.filterRepoArgs
+        try await runFilterRepo(repo, ["--refs"] + refs + exclude + f.args, env: f.env,
+                                shown: "git filter-repo (clean \(plural(count, "new commit", "new commits")), nothing already pushed)")
+        return count
+    }
+
+    func commits(_ repo: String, revisions: [String]) async throws -> [Commit] {
+        var e = self
+        e.scope = Scope()
+        return try await e.commits(repo, rawRevisions: revisions)
+    }
+
+    // MARK: Set changes aside
+
+    static let asideRef = "refs/repocleaner/aside"
+
+    /// Stashes uncommitted and untracked changes under a ref of RepoZest's own, so a clean can run on a clean tree.
+    /// Returns the stash commit, or nil when there was nothing to set aside.
+    public func setAside(_ repo: String) async throws -> String? {
+        guard try await !git(repo, Self.trackedChanges).isEmpty else { return nil }
+        try await must("git", ["stash", "push", "--include-untracked", "--quiet", "-m", "RepoZest: set aside during a clean"], in: repo)
+        let sha = try await git(repo, ["rev-parse", "refs/stash"])
+        try await must("git", ["update-ref", Self.asideRef, sha], in: repo)
+        try await must("git", ["stash", "drop", "--quiet"], in: repo)
+        return sha
+    }
+
+    /// Puts set-aside changes back. On a conflict the changes stay saved under the ref, and the error says how to get them.
+    public func putBack(_ repo: String) async throws {
+        guard let sha = try? await git(repo, ["rev-parse", "--verify", "--quiet", Self.asideRef]), !sha.isEmpty else { return }
+        let r = try await Tool.run("git", ["stash", "apply", "--index", sha], in: repo, log: log)
+        let applied = r.code == 0 ? true : (try await Tool.run("git", ["stash", "apply", sha], in: repo, log: log)).code == 0
+        guard applied else {
+            throw Failure("Your uncommitted changes couldn't be put back cleanly. They are saved: run git stash apply \(Self.asideRef) in the repository.")
+        }
+        try await must("git", ["update-ref", "-d", Self.asideRef], in: repo)
+    }
+
+    // MARK: Contribution graph
+
+    /// Commits on a branch whose author is, or after a clean becomes, one of your addresses.
+    public func graphCount(_ repo: String, branch: String) async throws -> GraphCount {
+        let all = try await commits(repo, revisions: ["refs/heads/\(branch)"])
+        let yours = all.filter { rules.isMine($0.authorEmail) || rules.claimed($0.authorName, $0.authorEmail) }.count
+        return GraphCount(yours: yours, total: all.count)
+    }
+}
+
+extension Rules {
+    /// The AI identities in RepoZest's published list that are safe to use: exact addresses (matched with their brackets,
+    /// so a longer address can't match) and GitHub app names ending in [bot]. Anything else is dropped.
+    public static func remoteAI(_ data: Data) -> [String] {
+        struct Entry: Decodable { let identity: String }
+        guard let list = try? JSONDecoder().decode([Entry].self, from: data) else { return [] }
+        return list.compactMap { e in
+            let s = e.identity.trimmingCharacters(in: .whitespaces).lowercased()
+            if isAddress(s) { return "<\(s)>" }
+            if s.hasSuffix("[bot]"), s.count > 5, !s.contains(where: { $0.isWhitespace || "<>@".contains($0) }) { return s }
+            return nil
+        }
+    }
+}

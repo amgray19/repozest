@@ -1,4 +1,4 @@
-# RepoCleaner
+# RepoZest
 
 A Mac app that cleans up Git history after working with AI coding tools. For each repository you choose, it:
 
@@ -13,7 +13,7 @@ Commits and co-author trailers from other people are never changed.
 
 Rewriting history changes every commit hash. Anyone else with a clone has to re-clone, and open pull requests may break. Use it on repositories you own. Check whether your employer or the project you contribute to requires disclosing AI assistance before you remove it.
 
-RepoCleaner refuses to rewrite a repository with uncommitted changes, refuses to force-push over remote commits you haven't pulled, and never rewrites without a finished backup.
+RepoZest refuses to rewrite a repository with uncommitted changes, refuses to force-push over remote commits you haven't pulled, and never rewrites without a finished backup.
 
 ## Requirements
 

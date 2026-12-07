@@ -1,0 +1,223 @@
+import AppKit
+import RepoZestCore
+
+extension AppModel {
+    var gitHub: GitHub? { githubToken.map(GitHub.init) }
+
+    /// Signs in with a saved or GitHub CLI token, if there is one. Quietly does nothing otherwise.
+    func connectGitHub() async {
+        guard let found = await GitHub.findToken() else { return }
+        await signIn(token: found.token, source: found.source, save: false)
+    }
+
+    /// Checks the token with GitHub before keeping it.
+    @discardableResult
+    func signIn(token: String, source: String = "RepoZest", save: Bool = true) async -> String? {
+        do {
+            let login = try await GitHub(token: token).login()
+            if save { try GitHub.saveToken(token) }
+            githubToken = token; githubLogin = login; githubSource = source
+            append("Signed in to GitHub as \(login) (token from \(source)).\n")
+            await loadGitHubInfo(repos.map(\.id))
+            return nil
+        } catch { return message(error) }
+    }
+
+    func signOut() {
+        try? GitHub.saveToken(nil)
+        githubToken = nil; githubLogin = nil; githubSource = nil; githubEmails = nil
+        for i in repos.indices { repos[i].github = nil }
+    }
+
+    /// Fork, visibility, and push permission for each GitHub remote. Permission settles Not Yours when the probe couldn't.
+    func loadGitHubInfo(_ ids: [String]) async {
+        guard let gh = gitHub else { return }
+        for id in ids {
+            guard let r = repo(id), let slug = GitHub.slug(r.info.origin) else { continue }
+            guard let info = try? await gh.repo(slug.owner, slug.name) else { continue }
+            update(id) {
+                $0.github = info
+                if info.permissions?.push == false { $0.access = .no }
+                else if info.permissions?.push == true, $0.access == .unknown { $0.access = .yes }
+            }
+        }
+    }
+
+    /// Who else might hold a copy: shown before a force-push.
+    func cloneWarnings(_ r: Repo) -> [String] {
+        var w: [String] = []
+        if let g = r.github {
+            if !g.private { w.append("Public") }
+            if g.forksCount > 0 { w.append(plural(g.forksCount, "fork", "forks")) }
+            if let p = g.parent { w.append("Fork of \(p.fullName)") }
+        }
+        if r.info.analysis.kept > 0 { w.append(plural(r.info.analysis.kept, "other contributor", "other contributors")) }
+        return w
+    }
+
+    // MARK: Pull requests, issues, and comments
+
+    /// Your pull request and issue descriptions and your comments, with AI co-author lines and footers removed on GitHub.
+    func cleanGitHubText(_ id: String) {
+        guard let gh = gitHub, let login = githubLogin, let r = repo(id), let slug = GitHub.slug(r.info.origin), !running else { return }
+        let rules = rules(for: id)
+        running = true
+        Task {
+            defer { running = false }
+            do {
+                scanning = "Reading your text on GitHub…"
+                defer { scanning = nil }
+                let texts = try await gh.myPulls(slug.owner, slug.name, login: login)
+                    .compactMap { p in p.body.map { GitHubText(kind: .pull, number: p.number, title: p.title, body: $0) } }
+                    + gh.myTexts(slug.owner, slug.name, login: login)
+                let changes = texts.compactMap { t -> (GitHubText, String)? in
+                    let cleaned = rules.clean(text: t.body)
+                    return cleaned.trimmingCharacters(in: .whitespacesAndNewlines) == t.body.trimmingCharacters(in: .whitespacesAndNewlines) ? nil : (t, cleaned)
+                }
+                scanning = nil
+                guard !changes.isEmpty else {
+                    alert("Already clean on GitHub", "None of your \(plural(texts.count, "description or comment", "descriptions and comments")) in \(r.name) has an AI co-author line or footer.")
+                    return
+                }
+                let list = changes.prefix(8).map { "\($0.0.kind.rawValue)\($0.0.kind == .pull || $0.0.kind == .issue ? " #\($0.0.number)" : ""): \($0.0.title)" }.joined(separator: "\n")
+                guard alert("Clean \(plural(changes.count, "description or comment", "descriptions and comments")) on GitHub?",
+                            "AI co-author lines and \"Generated with\" footers are removed from:\n\n\(list)\(changes.count > 8 ? "\nand \(changes.count - 8) more" : "")\n\nGitHub keeps the old text in each one's edit history.",
+                            confirm: "Clean on GitHub") else { return }
+                for (t, body) in changes {
+                    try await gh.setText(slug.owner, slug.name, t, body)
+                    append("Cleaned \(t.kind.rawValue.lowercased()): \(t.title)\n")
+                }
+            } catch { alert("Couldn't clean text on GitHub", message(error)) }
+        }
+    }
+
+    // MARK: Branch protection and rulesets
+
+    /// Protection lifted for a push, saved to disk before anything changes, so it is put back even if RepoZest quits mid-push.
+    struct LiftedProtection: Codable {
+        var owner: String, name: String
+        var branches: [String: Data] = [:]   // branch: original protection body
+        var rulesets: [Int: Data] = [:]      // ruleset ID: original rules
+        var names: [Int: String] = [:]
+    }
+
+    static var liftedURL: URL { supportFolder.appendingPathComponent("lifted-protection.json") }
+
+    private func saveLifted(_ l: LiftedProtection?) {
+        if let l, let data = try? JSONEncoder().encode(l) { try? data.write(to: Self.liftedURL, options: .atomic) }
+        else { try? FileManager.default.removeItem(at: Self.liftedURL) }
+    }
+
+    /// Puts back everything recorded, and returns what couldn't be put back.
+    private func putBack(_ l: LiftedProtection, _ gh: GitHub) async -> [String] {
+        var left: [String] = []
+        for (b, data) in l.branches {
+            guard let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { left.append("branch \(b)"); continue }
+            do { try await gh.restoreProtection(l.owner, l.name, branch: b, body) } catch { left.append("branch \(b)") }
+        }
+        for (id, rules) in l.rulesets {
+            do { try await gh.setRulesetRules(l.owner, l.name, id: id, rules) } catch { left.append("ruleset \(l.names[id] ?? "\(id)")") }
+        }
+        return left
+    }
+
+    /// At launch: protection left lifted by an interrupted push goes back on.
+    func restoreLiftedProtection() async {
+        guard let data = try? Data(contentsOf: Self.liftedURL), let l = try? JSONDecoder().decode(LiftedProtection.self, from: data) else { return }
+        guard let gh = gitHub else {
+            alert("Branch protection is still off", "A push through protection on \(l.owner)/\(l.name) was interrupted. Sign in to GitHub in Settings so RepoZest can turn it back on, or turn it back on in the repository's settings on GitHub.")
+            return
+        }
+        let left = await putBack(l, gh)
+        if left.isEmpty { saveLifted(nil); append("Protection on \(l.owner)/\(l.name) put back after an interrupted push.\n") }
+        else { alert("Protection is still off on \(l.owner)/\(l.name)", "Couldn't put back: \(left.joined(separator: ", ")). Turn it back on in the repository's settings on GitHub.") }
+    }
+
+    /// Allows force pushes on each protected branch and removes only the force-push rule from blocking rulesets, pushes,
+    /// and puts everything back, even when the push fails.
+    func pushThroughProtection(_ id: String) {
+        guard let gh = gitHub, let r = repo(id), let slug = GitHub.slug(r.info.origin) else { return }
+        guard alert("Allow force pushes for \(r.name) just for this push?",
+                    "RepoZest turns on \"Allow force pushes\" for its protected branches and lifts only the force-push rule from repository rulesets, pushes, then puts every setting back the way it was.",
+                    confirm: "Push") else { return }
+        solo(id, "Pushing through branch protection") { engine in
+            let branches = try await Tool.run("git", ["for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"], in: id).out
+                .split(separator: "\n").map(String.init)
+            var lifted = LiftedProtection(owner: slug.owner, name: slug.name)
+            var orgRules: [String] = []
+            var outcome: Result<PushResult, Error>
+            do {
+                for b in branches {
+                    // Read first and record, then change: a crash after the change still leaves the original on disk.
+                    guard let original = try await gh.forcePushBlock(slug.owner, slug.name, branch: b) else { continue }
+                    lifted.branches[b] = try JSONSerialization.data(withJSONObject: original)
+                    self.saveLifted(lifted)
+                    try await gh.allowForcePush(slug.owner, slug.name, branch: b, original: original)
+                }
+                let rs = try await gh.blockingRulesets(slug.owner, slug.name)
+                orgRules = rs.org
+                for rule in rs.repo {
+                    lifted.rulesets[rule.id] = rule.rules; lifted.names[rule.id] = rule.name
+                    self.saveLifted(lifted)
+                    try await gh.setRulesetRules(slug.owner, slug.name, id: rule.id, GitHub.withoutForcePushBlock(rule.rules))
+                }
+                outcome = .success(try await engine.push(id))
+            } catch { outcome = .failure(error) }
+            let left = await self.putBack(lifted, gh)
+            if !left.isEmpty {
+                throw Failure("Protection couldn't be put back on \(left.joined(separator: ", ")). RepoZest tries again at its next launch; to be safe, turn it back on in the repository's settings on GitHub now.")
+            }
+            self.saveLifted(nil)
+            if !lifted.branches.isEmpty { self.append("Branch protection restored on \(lifted.branches.keys.sorted().joined(separator: ", ")).\n") }
+            if !lifted.rulesets.isEmpty { self.append("Force-push rule put back in: \(lifted.names.values.sorted().joined(separator: ", ")).\n") }
+            let result = try outcome.get()
+            if result != .ok {
+                throw Failure(result != .protected ? "The push failed. The console has the details."
+                              : orgRules.isEmpty ? "GitHub still blocked the push. Check the repository's Rules settings."
+                              : "Your organization's rulesets (\(orgRules.joined(separator: ", "))) block force pushes. Only an organization owner can change them.")
+            }
+        }
+    }
+
+    // MARK: Contribution graph
+
+    /// Addresses GitHub links to your account, read once per sign-in.
+    func accountEmails() async -> (emails: Set<String>, complete: Bool)? {
+        if let e = githubEmails { return e }
+        guard let gh = gitHub, let e = try? await gh.accountEmails() else { return nil }
+        githubEmails = e
+        return e
+    }
+
+    // MARK: Sign in with the browser
+
+    static var githubClientID: String? {
+        (Bundle.main.object(forInfoDictionaryKey: "RCGitHubClientID") as? String).flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    // MARK: Clone from GitHub
+
+    /// Clones the chosen GitHub repositories into a folder and adds them.
+    func clone(_ picks: [GitHubRepo], keep: Bool = true) {
+        guard !picks.isEmpty else { return }
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true
+        p.prompt = "Clone Here"
+        p.message = "Choose where to put the \(plural(picks.count, "repository", "repositories"))."
+        guard p.runModal() == .OK, let base = p.url else { return }
+        showGitHubRepos = false
+        scanning = "Cloning…"
+        Task {
+            var added: [URL] = []
+            for (i, g) in picks.enumerated() {
+                scanning = "Cloning \(i + 1) of \(picks.count)…"
+                let dest = base.appendingPathComponent(g.name)
+                guard !FileManager.default.fileExists(atPath: dest.path) else { append("Skipped \(g.fullName): \(dest.path) already exists.\n"); continue }
+                let r = try? await Tool.run("git", ["clone", "--quiet", g.cloneUrl, dest.path], log: { [weak self] s in Task { @MainActor in self?.append(s) } })
+                if r?.code == 0 { added.append(dest) } else { append("Couldn't clone \(g.fullName).\n") }
+            }
+            scanning = nil
+            add(added, trashAfterPush: !keep)
+        }
+    }
+}

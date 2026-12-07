@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleExecutable</key><string>RepoCleanerFinder</string>
-<key>CFBundleIdentifier</key><string>com.leftwardlabs.repocleaner.finder</string>
-<key>CFBundleName</key><string>RepoCleanerFinder</string>
-<key>CFBundleDisplayName</key><string>RepoCleaner</string>
+<key>CFBundleExecutable</key><string>RepoZestFinder</string>
+<key>CFBundleIdentifier</key><string>com.leftwardlabs.repozest.finder</string>
+<key>CFBundleName</key><string>RepoZestFinder</string>
+<key>CFBundleDisplayName</key><string>RepoZest</string>
 <key>CFBundlePackageType</key><string>XPC!</string>
 <key>CFBundleShortVersionString</key><string>1.0</string>
 <key>CFBundleVersion</key><string>1</string>

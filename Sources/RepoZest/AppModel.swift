@@ -1,0 +1,981 @@
+import AppKit
+import RepoZestCore
+import SwiftUI
+
+/// Rewrite history and force-push, or add a .mailmap and push normally (nothing anyone has cloned changes).
+enum CleanMethod: String, CaseIterable, Identifiable, Codable {
+    case rewrite, mailmap
+    var id: Self { self }
+    var title: String { self == .rewrite ? "Rewrite history" : "Add a .mailmap (no force-push)" }
+}
+
+enum DirtyAction: String, CaseIterable, Identifiable, Codable {
+    case skip, stash, asIs, commit
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .skip: "Skip this repository"
+        case .stash: "Set changes aside, clean, then put them back"
+        case .asIs: "Force-push as is, without cleaning"
+        case .commit: "Commit everything, then clean"
+        }
+    }
+}
+
+enum RepoStatus: Equatable {
+    case inspecting, ready, working(String), done(String), skipped(String)
+    case tooLarge, protected, auth, failed(String)   // push failures: retryable
+    case remoteAhead(RemoteGap, [String])            // origin has commits this copy lacks; never pushed over
+    case error(String)                               // anything else: a retry never pushes these
+    var pushFailed: Bool { switch self { case .tooLarge, .protected, .auth, .failed: true; default: false } }
+    var isWorking: Bool { if case .working = self { true } else { false } }
+}
+
+struct Verification: Equatable {
+    var trailers: Int, toClaim: Int, kept: Int, footers = 0
+    var ok: Bool { trailers == 0 && toClaim == 0 && footers == 0 }
+}
+
+struct Repo: Identifiable {
+    let id: String   // repository root
+    var info = Inspection()
+    var includeOverride: Bool?
+    var dirtyAction = DirtyAction.skip
+    var status = RepoStatus.inspecting
+    var verification: Verification?
+    var profileOverride: Profile.ID?
+    /// `.no` means the remote refuses this Mac's pushes: someone else's project. Never cleaned or pushed.
+    var access = WriteAccess.unknown
+    /// Set when another copy in the list shares this remote and this one trails it: that copy's path.
+    var olderThan: String?
+    var scope = Scope()
+    var method = CleanMethod.rewrite
+    /// When the last clean's local undo point was saved, if it is still within 7 days.
+    var undoDate: Date?
+    var hook = HookState.none
+    /// Secrets found by a scan; the ticked ones are removed in the next clean.
+    var secrets: [SecretFinding]?
+    var removeSecrets: Set<SecretFinding.ID> = []
+    var largeFiles: [LargeFile] = []
+    /// What GitHub says about the remote, when signed in.
+    var github: GitHubRepo?
+    /// This repository's own choice for scheduled cleaning and the commit hook; nil follows the setting for every repository.
+    var autoCleanOverride: Bool?
+    /// Cloned from GitHub only to be cleaned: moved to the Trash once it's cleaned and pushed.
+    var trashAfterPush = false
+    var hookOverride: Bool?
+    var name: String { (id as NSString).lastPathComponent }
+    var notYours: Bool { access == .no }
+    var needsYou: Bool {
+        switch status { case .error, .remoteAhead: true; default: status.pushFailed }
+    }
+}
+
+struct Candidate: Identifiable {
+    let id: String
+    let info: Inspection
+    var pick = true
+    var olderThan: String?
+    var name: String { (id as NSString).lastPathComponent }
+}
+
+enum Job { case push, asIs, clean(commit: Bool), takeRemote }
+
+struct PendingRun: Identifiable {
+    let id = UUID()
+    let jobs: [(repo: String, job: Job)]
+    var pushes: Bool { jobs.contains { if case .takeRemote = $0.job { false } else { true } } }
+    var cleans: Bool { jobs.contains { if case .clean = $0.job { true } else { false } } }
+}
+
+struct RunResult: Identifiable {
+    let id: String
+    let status: RepoStatus
+    var before = Analysis()
+    var verification: Verification?
+    var backup: String?
+    var secretsRemoved = 0
+    var started = Date(), finished = Date()
+    var name: String { (id as NSString).lastPathComponent }
+}
+
+enum RepoFilter: Hashable {
+    case all, needsCleaning, problems, done, notYours, older, profile(Profile.ID)
+}
+
+enum RepoSort: String, CaseIterable, Identifiable {
+    case name, status, lastCommit
+    var id: Self { self }
+    var title: String { switch self { case .name: "Name"; case .status: "Status"; case .lastCommit: "Last Commit" } }
+}
+
+/// What survives a quit: the choices, never git state (that is re-read on launch).
+struct SavedRepo: Codable, Equatable {
+    var path: String
+    var include: Bool?
+    var dirtyAction: DirtyAction
+    var profile: Profile.ID?
+    var scope: Scope?
+    var method: CleanMethod?
+    var autoClean: Bool?
+    var hook: Bool?
+    var trashAfterPush: Bool?
+}
+
+struct SavedProfiles: Codable {
+    var profiles: [Profile]
+    var defaultID: Profile.ID?
+}
+
+@Observable final class AppModel {
+    static let shared = AppModel()
+
+    var repos: [Repo] = [] { didSet { saveRepos(); writeFinderStatus() } }
+    var selection: Repo.ID?
+    var profiles: [Profile] = [] { didSet { saveProfiles() } }
+    var defaultProfileID: Profile.ID? { didSet { saveProfiles() } }
+    var search = ""
+    var filter = RepoFilter.all
+    var sort: RepoSort { didSet { UserDefaults.standard.set(sort.rawValue, forKey: "sort") } }
+    var pendingRun: PendingRun?
+    var lastRun: [RunResult] = []
+    var showResults = false
+    var autoPush = false
+    var pushOnly = false
+    var running = false
+    private(set) var stopRequested = false
+    private(set) var done = 0
+    private(set) var total = 0
+    private(set) var log = ""
+    var showConsole = false
+    var scanning: String?
+    var candidates: [Candidate] = []
+    var showScan = false
+    private(set) var setupItems: [SetupItem] = []
+    var showSetup = false
+
+    var backupFolder: String { didSet { UserDefaults.standard.set(backupFolder, forKey: "backupFolder") } }
+    var backupMode: BackupMode { didSet { UserDefaults.standard.set(backupMode.rawValue, forKey: "backupMode") } }
+    var extraAI: [String] { didSet { UserDefaults.standard.set(extraAI, forKey: "extraAIPatterns") } }
+    /// AI identities from RepoZest's published list, checked and refreshed daily.
+    var remoteAI: [String] { didSet { UserDefaults.standard.set(remoteAI, forKey: "remoteAI") } }
+    /// Every repository gets the commit hook unless it opts out; added repositories get it too.
+    var hookAll: Bool { didSet { UserDefaults.standard.set(hookAll, forKey: "hookAll"); applyHookAll(was: oldValue) } }
+    /// Every repository cleans unpushed commits on a schedule unless it opts out.
+    var autoCleanAll: Bool { didSet { UserDefaults.standard.set(autoCleanAll, forKey: "autoCleanAll") } }
+    func autoCleans(_ r: Repo) -> Bool { r.autoCleanOverride ?? autoCleanAll }
+    var useRemoteAI: Bool { didSet { UserDefaults.standard.set(useRemoteAI, forKey: "useRemoteAI"); refresh() } }
+    var allAI: [String] { extraAI + (useRemoteAI ? remoteAI : []) }
+    var scanHidden: Bool { didSet { UserDefaults.standard.set(scanHidden, forKey: "scanHidden") } }
+    /// Off means local undo points are the only safety copy.
+    var backupsEnabled: Bool { didSet { UserDefaults.standard.set(backupsEnabled, forKey: "backupsEnabled"); Task { await checkSetup() } } }
+    var keepBackups: Int { didSet { UserDefaults.standard.set(keepBackups, forKey: "keepBackups") } }
+    var showPreview: Repo.ID?
+    var showAddresses = false
+    var showGitHubRepos = false
+    var notificationsEnabled: Bool { didSet { UserDefaults.standard.set(notificationsEnabled, forKey: "notifications") } }
+    /// Keeps RepoZest in the menu bar, running after its window closes.
+    var menuBar: Bool { didSet { UserDefaults.standard.set(menuBar, forKey: "menuBar") } }
+    /// Hours between background re-checks of the list; zero is off.
+    var watchHours: Int { didSet { UserDefaults.standard.set(watchHours, forKey: "watchHours"); startWatcher() } }
+    var autoUpdate: Bool { didSet { UserDefaults.standard.set(autoUpdate, forKey: "autoUpdate") } }
+    var lastWatch: Date?
+    var cliRevision = 0
+    @ObservationIgnored var watcher: Task<Void, Never>?
+    /// Opens the main window from anywhere, including the menu bar after the window was closed.
+    @ObservationIgnored var openMain: (() -> Void)?
+    /// Signed-in GitHub account, and where its token came from (RepoZest's Keychain item or the GitHub CLI).
+    var githubLogin: String?
+    var githubSource: String?
+    @ObservationIgnored var githubToken: String?
+    @ObservationIgnored var githubEmails: (emails: Set<String>, complete: Bool)?
+
+    @ObservationIgnored private let logSink: AsyncStream<String>.Continuation
+
+    private init() {
+        let d = UserDefaults.standard
+        backupFolder = d.string(forKey: "backupFolder") ?? ""
+        backupMode = BackupMode(rawValue: d.string(forKey: "backupMode") ?? "") ?? .archive
+        sort = RepoSort(rawValue: d.string(forKey: "sort") ?? "") ?? .name
+        extraAI = d.stringArray(forKey: "extraAIPatterns") ?? []
+        remoteAI = d.stringArray(forKey: "remoteAI") ?? []
+        useRemoteAI = d.object(forKey: "useRemoteAI") as? Bool ?? true
+        hookAll = d.bool(forKey: "hookAll")
+        autoCleanAll = d.bool(forKey: "autoCleanAll")
+        scanHidden = d.bool(forKey: "scanHidden")
+        backupsEnabled = d.object(forKey: "backupsEnabled") as? Bool ?? true
+        keepBackups = d.integer(forKey: "keepBackups")
+        notificationsEnabled = d.object(forKey: "notifications") as? Bool ?? true
+        menuBar = d.bool(forKey: "menuBar")
+        watchHours = d.integer(forKey: "watchHours")
+        autoUpdate = d.object(forKey: "autoUpdate") as? Bool ?? true
+        // One ordered stream, so output from background processes lands in the console in sequence.
+        let (stream, sink) = AsyncStream.makeStream(of: String.self)
+        logSink = sink
+        Task { for await s in stream { self.append(s) } }
+    }
+
+    static var filterRepoPath: String {
+        if let p = Bundle.main.path(forResource: "git-filter-repo", ofType: nil) { return p }
+        #if DEBUG
+        return URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Resources/git-filter-repo").path
+        #else
+        return ""
+        #endif
+    }
+
+    // MARK: Profiles
+
+    var defaultProfile: Profile {
+        profiles.first { $0.id == defaultProfileID } ?? profiles.first ?? Profile(label: "Personal", identity: Identity())
+    }
+    /// The default profile's identity: what Setup checks and what the global Git config holds.
+    var identity: Identity { defaultProfile.identity }
+
+    func profile(forPath path: String) -> Profile {
+        Profile.resolve(path, in: profiles, defaultID: defaultProfileID, override: repo(path)?.profileOverride) ?? defaultProfile
+    }
+
+    func updateProfile(_ p: Profile) {
+        guard let i = profiles.firstIndex(where: { $0.id == p.id }) else { return }
+        profiles[i] = p
+        refresh()
+    }
+
+    /// Saves an edited profile. The default profile's identity is also written to the global Git config.
+    func saveProfile(_ p: Profile) async throws {
+        guard let old = profiles.first(where: { $0.id == p.id }) else { return }
+        if p.id == defaultProfile.id, p.identity != old.identity, p.identity.isSet { try await Engine.save(p.identity) }
+        updateProfile(p)
+        await checkSetup()
+    }
+
+    func addProfile() -> Profile.ID {
+        let p = Profile(label: "New Profile", identity: Identity())
+        profiles.append(p)
+        return p.id
+    }
+
+    func deleteProfile(_ id: Profile.ID) {
+        guard profiles.count > 1 else { return }
+        profiles.removeAll { $0.id == id }
+        if defaultProfileID == id { defaultProfileID = profiles.first?.id }
+        for i in repos.indices where repos[i].profileOverride == id { repos[i].profileOverride = nil }
+        refresh()
+    }
+
+    func setProfile(_ profile: Profile.ID?, for repoID: String) {
+        update(repoID) { $0.profileOverride = profile }
+        Task { update(repoID) { $0.status = .inspecting }; await inspect(repoID) }
+    }
+
+    // MARK: Engines
+
+    /// The engine for no repo in particular: backups, setup, finding repos.
+    var engine: Engine { engine(rules: defaultProfile.rules(extraAI: allAI)) }
+    func engine(for path: String) -> Engine {
+        var e = engine(rules: profile(forPath: path).rules(extraAI: allAI))
+        e.scope = repo(path)?.scope ?? Scope()
+        return e
+    }
+    func rules(for path: String) -> Rules { profile(forPath: path).rules(extraAI: allAI) }
+    private func engine(rules: Rules) -> Engine {
+        let sink = logSink
+        var e = Engine(backupBase: backupFolder.isEmpty ? nil : backupFolder, filterRepo: Self.filterRepoPath, rules: rules,
+                       backupMode: backupMode) { sink.yield($0) }
+        e.keepBackups = keepBackups
+        return e
+    }
+
+    // MARK: Saving
+
+    @ObservationIgnored private(set) var loaded = false
+    @ObservationIgnored private var lastSaved: [SavedRepo] = []
+
+    /// `-dataFolder <path>` on the command line keeps a test copy's list and profiles away from the real ones.
+    static var supportFolder: URL {
+        if let test = UserDefaults(suiteName: nil)?.volatileDomain(forName: UserDefaults.argumentDomain)["dataFolder"] as? String {
+            return URL(fileURLWithPath: test)
+        }
+        Migration.fromRepoCleaner()
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("RepoZest")
+    }
+
+    private static func write<T: Encodable>(_ value: T, to name: String) {
+        let url = supportFolder.appendingPathComponent(name)
+        do {
+            try FileManager.default.createDirectory(at: supportFolder, withIntermediateDirectories: true)
+            try JSONEncoder().encode(value).write(to: url, options: [.atomic])
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        } catch { NSLog("RepoZest could not save \(name): \(error)") }
+    }
+
+    private static func read<T: Decodable>(_ type: T.Type, from name: String) -> T? {
+        guard let data = try? Data(contentsOf: supportFolder.appendingPathComponent(name)) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+
+    @ObservationIgnored private var lastFinderStatus = Data()
+
+    /// What the Finder extension badges: every repository in the list, and the ones that need cleaning.
+    private func writeFinderStatus() {
+        guard loaded else { return }
+        let status: [String: [String]] = ["repos": repos.map(\.id).sorted(), "needs": needingClean.map(\.id).sorted()]
+        guard let data = try? JSONSerialization.data(withJSONObject: status, options: .sortedKeys), data != lastFinderStatus else { return }
+        lastFinderStatus = data
+        try? data.write(to: Self.supportFolder.appendingPathComponent("finder.json"), options: .atomic)
+    }
+
+    private func saveRepos() {
+        guard loaded else { return }
+        let saved = repos.map { SavedRepo(path: $0.id, include: $0.includeOverride, dirtyAction: $0.dirtyAction, profile: $0.profileOverride,
+                                          scope: $0.scope.isAll ? nil : $0.scope, method: $0.method == .rewrite ? nil : $0.method,
+                                          autoClean: $0.autoCleanOverride, hook: $0.hookOverride,
+                                          trashAfterPush: $0.trashAfterPush ? true : nil) }
+        guard saved != lastSaved else { return }   // status changes alone never touch the disk
+        lastSaved = saved
+        Self.write(saved, to: "repos.json")
+    }
+
+    private func saveProfiles() {
+        guard loaded else { return }
+        Self.write(SavedProfiles(profiles: profiles, defaultID: defaultProfileID), to: "profiles.json")
+    }
+
+    /// Profiles from disk, or on first launch one "Personal" profile from the global Git identity and the old aliases list.
+    private func loadProfiles() async {
+        if let s = Self.read(SavedProfiles.self, from: "profiles.json"), !s.profiles.isEmpty {
+            profiles = s.profiles; defaultProfileID = s.defaultID ?? s.profiles.first?.id
+            return
+        }
+        var p = Profile(label: "Personal", identity: await Engine.identity(),
+                        aliases: UserDefaults.standard.stringArray(forKey: "aliases") ?? [],
+                        folders: [FileManager.default.homeDirectoryForCurrentUser.path])
+        p.setRepoEmail = false
+        profiles = [p]; defaultProfileID = p.id
+    }
+
+    // shortcut: the console keeps the last ~300k characters; write a log file if full history is ever needed
+    func append(_ s: String) { log += s; if log.utf8.count > 400_000 { log = String(log.suffix(300_000)) } }
+    func clearLog() { log = "" }
+
+    // MARK: State
+
+    func repo(_ id: Repo.ID?) -> Repo? { repos.first { $0.id == id } }
+    func update(_ id: String, _ change: (inout Repo) -> Void) {
+        if let i = repos.firstIndex(where: { $0.id == id }) { change(&repos[i]) }
+    }
+    private func setStatus(_ id: String, _ s: String) { update(id) { $0.status = .working(s) } }
+
+    func included(_ r: Repo) -> Bool {
+        if r.notYours { return false }
+        if r.olderThan != nil { return r.includeOverride ?? false }
+        return r.includeOverride ?? (pushOnly || (!r.info.isClean && r.info.latestBackup == nil))
+    }
+    func setIncluded(_ id: String, _ on: Bool) { update(id) { $0.includeOverride = on } }
+
+    var failed: [Repo] { repos.filter(\.status.pushFailed) }
+
+    var visibleRepos: [Repo] {
+        let q = search.trimmingCharacters(in: .whitespaces)
+        var list = repos.filter { r in
+            (q.isEmpty || r.name.localizedCaseInsensitiveContains(q) || r.id.localizedCaseInsensitiveContains(q)) && matches(r, filter)
+        }
+        switch sort {
+        case .name: list.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        case .status: list.sort { (rank($0), $0.name) < (rank($1), $1.name) }
+        case .lastCommit: list.sort { ($0.info.lastCommit ?? .distantPast) > ($1.info.lastCommit ?? .distantPast) }
+        }
+        return list
+    }
+
+    func count(_ f: RepoFilter) -> Int { repos.filter { matches($0, f) }.count }
+
+    private func matches(_ r: Repo, _ f: RepoFilter) -> Bool {
+        switch f {
+        case .all: true
+        case .needsCleaning: r.status == .ready && !r.info.isClean && !r.notYours && r.olderThan == nil
+        case .problems: r.needsYou
+        case .done: { if case .done = r.status { true } else if case .skipped = r.status { true } else { false } }()
+        case .notYours: r.notYours
+        case .older: r.olderThan != nil
+        case .profile(let id): profile(forPath: r.id).id == id
+        }
+    }
+
+    /// Status order: what needs you first, then what's ready, then what's finished.
+    private func rank(_ r: Repo) -> Int {
+        if r.needsYou { return 0 }
+        if r.status.isWorking || r.status == .inspecting { return 1 }
+        if r.notYours || r.olderThan != nil { return 4 }
+        if case .done = r.status { return 3 }
+        return r.info.isClean ? 3 : 2
+    }
+    var runnable: Int { repos.filter { job(for: $0) != nil }.count }
+
+    var subtitle: String {
+        if let scanning { return scanning }
+        if running { return "Working on \(min(done + 1, total)) of \(total)" + (stopRequested ? ", stopping after this one" : "") }
+        if repos.isEmpty { return "No repositories" }
+        return "\(plural(repos.count, "repository", "repositories")), \(runnable) ready"
+    }
+
+    // MARK: Launch and setup
+
+    func launch() async {
+        await loadProfiles()
+        let saved = Self.read([SavedRepo].self, from: "repos.json") ?? []
+        let fm = FileManager.default
+        for s in saved {
+            guard fm.fileExists(atPath: s.path), !repos.contains(where: { $0.id == s.path }) else {
+                append("Removed from the list, folder no longer exists: \(s.path)\n"); continue
+            }
+            var r = Repo(id: s.path)
+            r.includeOverride = s.include; r.dirtyAction = s.dirtyAction; r.profileOverride = s.profile
+            r.scope = s.scope ?? Scope(); r.method = s.method ?? .rewrite; r.autoCleanOverride = s.autoClean; r.hookOverride = s.hook; r.trashAfterPush = s.trashAfterPush ?? false
+            repos.append(r)
+        }
+        lastSaved = saved.filter { s in repos.contains { $0.id == s.path } }
+        loaded = true
+        saveRepos(); saveProfiles()
+        selection = selection ?? repos.first?.id
+        await checkSetup(showIfNeeded: true)
+        await connectGitHub()
+        await restoreLiftedProtection()
+        startLinkMonitor()
+        await refreshAIList()
+        startWatcher()
+        await inspectAll(repos.map(\.id))
+        if autoUpdate, Date().timeIntervalSince(UserDefaults.standard.object(forKey: "lastUpdateCheck") as? Date ?? .distantPast) > 86_400 {
+            await checkForUpdates(userInitiated: false)
+        }
+    }
+
+    /// Reads each repo, then asks each remote whether this Mac may push, then sorts out duplicate copies.
+    func inspectAll(_ ids: [String]) async {
+        for id in ids { await inspect(id) }
+        for id in ids { await probe(id) }
+        await markDuplicates()
+        await loadGitHubInfo(ids)
+    }
+
+    private func probe(_ id: String) async {
+        guard let r = repo(id), !r.info.origin.isEmpty else { return }
+        let access = await engine(for: id).writeAccess(id)
+        update(id) { $0.access = access }
+        if access == .no { append("\(r.name): \(redact(r.info.origin)) does not accept pushes from you, so it is marked Not Yours.\n") }
+    }
+
+    /// Copies sharing a remote: any copy behind it is marked older than one that isn't.
+    private func markDuplicates() async {
+        for i in repos.indices { repos[i].olderThan = nil }
+        let groups = Dictionary(grouping: repos.filter { !$0.info.origin.isEmpty }) { Engine.normalizeRemote($0.info.origin) }
+        for copies in groups.values where copies.count > 1 {
+            var gaps: [String: RemoteGap] = [:]
+            for c in copies { gaps[c.id] = await engine(for: c.id).staleness(c.id, online: true) }
+            guard let live = copies.first(where: { gaps[$0.id] == nil }) else { continue }
+            for c in copies where gaps[c.id] != nil { update(c.id) { $0.olderThan = live.id } }
+        }
+    }
+
+    /// Copies among scan results and the list that share a remote, from local refs only: scanned repos are untrusted.
+    private func olderCopies(_ found: [Candidate]) async -> [String: String] {
+        let all = found.map { ($0.id, $0.info.origin) } + repos.map { ($0.id, $0.info.origin) }
+        let groups = Dictionary(grouping: all.filter { !$0.1.isEmpty }) { Engine.normalizeRemote($0.1) }
+        var older: [String: String] = [:]
+        for copies in groups.values where copies.count > 1 {
+            var gaps: [String: RemoteGap] = [:]
+            for c in copies { gaps[c.0] = await engine(for: c.0).staleness(c.0, online: false) }
+            guard let live = copies.first(where: { gaps[$0.0] == nil }) else { continue }
+            for c in copies where gaps[c.0] != nil { older[c.0] = live.0 }
+        }
+        return older
+    }
+
+    /// Why a clean can't run its safety copy right now, or nil.
+    var backupProblem: String? { backupsEnabled ? engine.backupProblem : nil }
+
+    func checkSetup(showIfNeeded: Bool = false) async {
+        setupItems = await engine.setup().map { item in
+            guard item.kind == .backups, !backupsEnabled else { return item }
+            return SetupItem(id: item.id, kind: item.kind, title: item.title, detail: "Off. Each clean keeps a local undo point for 7 days instead.", ok: true)
+        }
+        if showIfNeeded, setupItems.contains(where: { !$0.ok }) { showSetup = true }
+    }
+
+    /// Saves the identity to a profile; for the default profile it also becomes the global Git identity.
+    func saveIdentity(_ id: Identity, to profileID: Profile.ID? = nil) async throws {
+        let target = profileID ?? defaultProfile.id
+        if target == defaultProfile.id { try await Engine.save(id) }
+        guard let i = profiles.firstIndex(where: { $0.id == target }) else { return }
+        profiles[i].identity = id
+        await checkSetup()
+        refresh()
+    }
+
+    func installCommandLineTools() {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/xcode-select")
+        p.arguments = ["--install"]
+        try? p.run()
+    }
+
+    func chooseBackupFolder() {
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true
+        p.canChooseFiles = false
+        p.canCreateDirectories = true
+        p.prompt = "Use Folder"
+        p.message = "Choose where RepoZest saves a backup of each repository before rewriting it."
+        guard p.runModal() == .OK, let url = p.url else { return }
+        backupFolder = url.path
+        Task { await checkSetup(); refresh() }
+    }
+
+    // MARK: Adding repositories
+
+    func choose() {
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true
+        p.canChooseFiles = false
+        p.allowsMultipleSelection = true
+        p.directoryURL = FileManager.default.homeDirectoryForCurrentUser
+        p.prompt = "Add"
+        if p.runModal() == .OK { add(p.urls) }
+    }
+
+    func add(_ urls: [URL], trashAfterPush: Bool = false) {
+        Task {
+            var added: [String] = []
+            for url in urls {
+                guard let root = await engine.root(of: url.path) else { alert("Not a Git repository", url.path); continue }
+                if !repos.contains(where: { $0.id == root }) {
+                    var r = Repo(id: root); r.trashAfterPush = trashAfterPush
+                    repos.append(r); added.append(root)
+                }
+                if selection == nil { selection = root }
+            }
+            await inspectAll(added)
+        }
+    }
+
+    func inspect(_ id: String) async {
+        do {
+            let e = engine(for: id)
+            let info = try await e.inspect(id)
+            let undo = await e.undoPoint(id)?.date, hook = await e.hookState(id)
+            update(id) {
+                $0.info = info; $0.undoDate = undo; $0.hook = hook
+                // A hook put in by hand, before or outside the every-repository setting, is this repository's own choice.
+                if hook == .installed, $0.hookOverride == nil, !hookAll { $0.hookOverride = true }
+                if $0.status == .inspecting { $0.status = .ready }
+            }
+            await applyHook(id)
+        } catch { update(id) { $0.status = .error(message(error)) } }
+    }
+
+    func refresh() {
+        guard !running else { return }
+        Task {
+            for r in repos {
+                update(r.id) { $0.status = .inspecting; $0.verification = nil }
+                await inspect(r.id)
+            }
+        }
+    }
+
+    func refreshAll() {
+        guard !running else { return }
+        Task {
+            for r in repos { update(r.id) { $0.status = .inspecting; $0.verification = nil } }
+            await inspectAll(repos.map(\.id))
+        }
+    }
+
+    /// "This is me": the address joins the repo's profile, and every repo is re-read.
+    func claim(_ email: String, in repoID: String) {
+        var p = profile(forPath: repoID)
+        guard Rules.isAddress(email), !p.rules(extraAI: allAI).isMine(email) else { return }
+        p.aliases.append(email)
+        updateProfile(p)
+    }
+
+    /// Clones made only to be cleaned go to the Trash once their clean history is on GitHub. The backup stays.
+    func trashPushedClones(_ ids: [String]) {
+        for id in ids {
+            guard let r = repo(id), r.trashAfterPush, r.status == .done("Pushed") else { continue }
+            do {
+                try FileManager.default.trashItem(at: URL(fileURLWithPath: id), resultingItemURL: nil)
+                repos.removeAll { $0.id == id }
+                if selection == id { selection = repos.first?.id }
+                append("\(r.name): cleaned and pushed, so the local copy was moved to the Trash.\n")
+            } catch { append("\(r.name): couldn't move the local copy to the Trash: \(message(error))\n") }
+        }
+    }
+
+    func remove(_ id: String) {
+        guard !running else { return }
+        repos.removeAll { $0.id == id }
+        if selection == id { selection = repos.first?.id }
+    }
+
+    func scan() {
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true
+        p.canChooseFiles = false
+        p.directoryURL = FileManager.default.homeDirectoryForCurrentUser
+        p.prompt = "Scan"
+        p.message = "Choose a folder to search for repositories that still need cleaning."
+        p.showsHiddenFiles = scanHidden
+        let box = NSButton(checkboxWithTitle: "Include hidden folders (like ~/.claude)", target: nil, action: nil)
+        box.state = scanHidden ? .on : .off
+        box.sizeToFit()
+        let accessory = NSView(frame: box.frame.insetBy(dx: -12, dy: -8))
+        box.setFrameOrigin(NSPoint(x: 12, y: 8))
+        accessory.addSubview(box)
+        p.accessoryView = accessory
+        p.isAccessoryViewDisclosed = true
+        guard p.runModal() == .OK, let base = p.url else { return }
+        scanHidden = box.state == .on
+        let hidden = scanHidden
+        scanning = "Finding repositories…"
+        Task {
+            let paths = await Engine.findReposInBackground(under: base, hidden: hidden)
+            var found: [Candidate] = [], notMine = 0
+            // shortcut: checks repos one at a time; parallelize if scans of 100+ repos feel slow
+            for (i, path) in paths.enumerated() {
+                scanning = "Checking \(i + 1) of \(paths.count)…"
+                let root = await engine.root(of: path) ?? path
+                let profile = profile(forPath: root)
+                guard !repos.contains(where: { $0.id == root }), !found.contains(where: { $0.id == root }),
+                      let info = try? await engine(for: root).inspect(root, withStatus: false), !info.isClean else { continue }
+                // A repo with none of your commits is someone else's project or a tool install: never offer to rewrite it.
+                if profile.identity.isSet, !info.analysis.hasYours { notMine += 1; continue }
+                // Shared history (often someone else's project you committed to) starts unticked.
+                found.append(Candidate(id: root, info: info, pick: info.analysis.kept == 0))
+            }
+            let older = await olderCopies(found)
+            for i in found.indices { if let live = older[found[i].id] { found[i].olderThan = live; found[i].pick = false } }
+            append("Scanned \(base.path): \(paths.count) found, \(found.count) need cleaning, \(notMine) with none of your commits left out.\n")
+            scanning = nil
+            candidates = found
+            showScan = true
+        }
+    }
+
+    func addCandidates() {
+        let picked = candidates.filter { c in c.pick && !repos.contains { $0.id == c.id } }
+        repos += picked.map { Repo(id: $0.id) }
+        if selection == nil { selection = picked.first?.id }
+        showScan = false
+        Task { await inspectAll(picked.map(\.id)) }   // full check, now that the user chose them
+    }
+
+    // MARK: Running
+
+    func job(for r: Repo, forced: Bool = false) -> Job? {
+        guard !r.notYours, forced || included(r), r.status != .inspecting else { return nil }
+        return pushOnly ? .push : cleanJob(for: r)
+    }
+
+    func cleanJob(for r: Repo) -> Job? {
+        guard r.info.dirty else { return .clean(commit: false) }
+        switch r.dirtyAction {
+        case .skip: return nil
+        case .stash: return .clean(commit: false)
+        case .asIs: return .asIs
+        case .commit: return .clean(commit: true)
+        }
+    }
+
+    func run(only ids: [String]? = nil, job forcedJob: Job? = nil, confirm: Bool? = nil) {
+        guard !running else { return }
+        let targets = ids.map { ids in repos.filter { ids.contains($0.id) } } ?? repos
+        let jobs = targets.compactMap { r in (forcedJob ?? job(for: r, forced: ids != nil)).map { (r.id, $0) } }
+        guard !jobs.isEmpty else { return }
+        let run = PendingRun(jobs: jobs.map { (repo: $0.0, job: $0.1) })
+        if run.cleans {
+            let unset = jobs.filter { if case .clean = $0.1 { !profile(forPath: $0.0).identity.isSet } else { false } }
+            if let first = unset.first {
+                alert("Set a name and email first", "The \(profile(forPath: first.0).label) profile, used by \((first.0 as NSString).lastPathComponent), has no Git identity. Set it in Settings > Profiles.")
+                return
+            }
+            if let problem = backupProblem { alert("Backups aren't available", problem); return }
+        }
+        if confirm.map({ !$0 }) ?? autoPush { start(run, push: true) } else { pendingRun = run }
+    }
+
+    /// Runs every job without stopping to ask: the confirmation sheet already showed what will happen.
+    func start(_ run: PendingRun, push: Bool) {
+        pendingRun = nil
+        guard !running else { return }
+        running = true; stopRequested = false; done = 0; total = run.jobs.count
+        Task {
+            var ran: [String] = []
+            report = [:]
+            for (id, job) in run.jobs {
+                if stopRequested { break }
+                let started = Date()
+                await process(id, job, push: push)
+                report[id]?.started = started
+                ran.append(id)
+                done += 1
+            }
+            running = false; stopRequested = false
+            lastRun = ran.compactMap { id in
+                repo(id).map { r in
+                    var result = report[id] ?? RunResult(id: id, status: r.status)
+                    result = RunResult(id: id, status: r.status, before: result.before, verification: result.verification, backup: result.backup,
+                                       secretsRemoved: result.secretsRemoved, started: result.started, finished: Date())
+                    return result
+                }
+            }
+            trashPushedClones(ran)
+            if ran.count > 1 { showResults = true }
+            finished()
+        }
+    }
+
+    func stop() { stopRequested = true }
+
+    #if DEBUG
+    func debugResults() {
+        lastRun = repos.enumerated().map { i, r in
+            RunResult(id: r.id, status: [RepoStatus.done("Pushed"), .remoteAhead(.behind, ["main"]), .skipped("Cleaned, not pushed")][i % 3])
+        }
+        for r in lastRun { update(r.id) { $0.status = r.status } }
+        showResults = true
+    }
+    #endif
+    func cleanNow(_ id: String) { if let r = repo(id), let j = cleanJob(for: r) { run(only: [id], job: j) } }
+    func pushNow(_ id: String) { run(only: [id], job: .push) }
+    func takeRemote(_ id: String) {
+        if case .remoteAhead(.alreadyRewritten, _) = repo(id)?.status {
+            if let problem = backupProblem { alert("Backups aren't available", problem); return }
+            guard alert("Use the remote's version of \((id as NSString).lastPathComponent)?",
+                        "This copy is backed up first, then its branches are moved to the remote's cleaned history. The files stay the same.",
+                        confirm: "Use Remote Version") else { return }
+        }
+        run(only: [id], job: .takeRemote, confirm: false)
+    }
+    func openInTerminal(_ id: String) {
+        NSWorkspace.shared.open([URL(fileURLWithPath: id)], withApplicationAt: URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app"),
+                                configuration: NSWorkspace.OpenConfiguration())
+    }
+    func retryFailed() { run(only: failed.map(\.id), job: .push, confirm: false) }
+
+    /// Details for the run report, filled in as each repo runs.
+    @ObservationIgnored private var report: [String: RunResult] = [:]
+    /// "Wi-Fi", "Ethernet", or nil: the link backups to a network folder travel over.
+    var link: String?
+
+    /// A safety copy before history changes: the backup folder when backups are on, and always a local undo point.
+    private func safetyCopy(_ id: String, _ engine: Engine) async throws {
+        if backupsEnabled {
+            setStatus(id, "Backing up")
+            let total = await Engine.backupSize(id)
+            let started = Date()
+            let totalText = ByteCountFormatter.string(fromByteCount: total, countStyle: .file)
+            // Progress from the growing archive: bytes written so far, and the time left at the speed so far.
+            let progress = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(2))
+                    guard let self, let done = await engine.backupProgress(id), done > 0, !Task.isCancelled else { continue }
+                    let rate = Double(done) / Date().timeIntervalSince(started)
+                    let left = max(0, Double(total - done)) / max(rate, 1)
+                    setStatus(id, "Backing up: \(ByteCountFormatter.string(fromByteCount: done, countStyle: .file)) of \(totalText), \(roughDuration(left)) left")
+                }
+            }
+            defer { progress.cancel() }
+            report[id]?.backup = try await engine.backup(id)
+            recordBackupSpeed(bytes: total, seconds: Date().timeIntervalSince(started))
+        }
+        setStatus(id, "Saving an undo point")
+        try await engine.saveUndo(id)
+        update(id) { $0.undoDate = Date() }
+    }
+
+    private func process(_ id: String, _ job: Job, push: Bool) async {
+        let engine = engine(for: id)
+        let profile = profile(forPath: id)
+        let name = (id as NSString).lastPathComponent
+        append("\n===== \(name) (\(profile.label): \(profile.identity.line)) =====\n")
+        update(id) { $0.verification = nil; $0.largeFiles = [] }
+        report[id] = RunResult(id: id, status: .ready, before: repo(id)?.info.analysis ?? Analysis())
+        var force = true
+        do {
+            if repo(id)?.notYours == true { throw Failure("The remote doesn't accept pushes from you, so RepoZest leaves this repository alone.") }
+            switch job {
+            case .takeRemote:
+                setStatus(id, "Checking the remote")
+                // The check is expected to report the gap here; only a reset to a cleaned remote needs a safety copy first.
+                do { try await engine.checkRemoteNotAhead(id) } catch let gap as RemoteAhead {
+                    if gap.gap == .alreadyRewritten { try await safetyCopy(id, engine) }
+                }
+                setStatus(id, "Updating from the remote"); try await engine.takeRemote(id)
+                let info = try await engine.inspect(id)
+                update(id) { $0.info = info; $0.includeOverride = nil; $0.status = .ready }
+                append("This copy now matches the remote.\n")
+                return
+            case .push: break
+            case .asIs:
+                try await checkRemote(id, engine)
+            case .clean(let commit):
+                let aside = repo(id)?.dirtyAction == .stash && repo(id)?.info.dirty == true
+                if aside { setStatus(id, "Setting your changes aside"); _ = try await engine.setAside(id) }
+                do {
+                try await checkRemote(id, engine)
+                if commit { setStatus(id, "Committing changes"); try await engine.commitAll(id) }
+                if repo(id)?.method == .mailmap {
+                    setStatus(id, "Writing .mailmap")
+                    let n = try await engine.writeMailmap(id)
+                    append(n == 0 ? ".mailmap already credits every address.\n" : "Added \(plural(n, "line", "lines")) to .mailmap and committed it.\n")
+                    force = false
+                } else {
+                    try await safetyCopy(id, engine)
+                    setStatus(id, "Rewriting history"); try await engine.rewrite(id)
+                    if let r = repo(id), let found = r.secrets {
+                        let chosen = found.filter { r.removeSecrets.contains($0.id) }
+                        if !chosen.isEmpty {
+                            setStatus(id, "Removing secrets"); try await engine.removeSecrets(id, chosen)
+                            report[id]?.secretsRemoved = chosen.count
+                            update(id) { $0.secrets = nil; $0.removeSecrets = [] }
+                        }
+                    }
+                    if profile.signCommits {
+                        if await engine.canSign(id) { setStatus(id, "Signing commits"); try await engine.resign(id) }
+                        else { append("Not signed: this repository has no signing key (git config user.signingkey).\n") }
+                    }
+                    setStatus(id, "Verifying")
+                    let a = try await engine.inspect(id).analysis
+                    let v = Verification(trailers: a.trailers, toClaim: a.toClaim, kept: a.kept, footers: a.footers)
+                    update(id) { $0.verification = v }
+                    report[id]?.verification = v
+                    append("Verified: \(v.trailers) AI co-author trailers and \(v.footers) AI footer lines remain, \(v.toClaim) commits still not yours, \(v.kept) other contributors kept.\n")
+                    guard v.ok else { throw Failure("Verification failed, so nothing was pushed. Undo Last Clean puts it back.") }
+                }
+                if profile.setRepoEmail { try await engine.setLocalIdentity(id) }
+                } catch {
+                    if aside { do { try await engine.putBack(id) } catch { append("ERROR: \(message(error))\n") } }
+                    throw error
+                }
+                if aside { setStatus(id, "Putting your changes back"); try await engine.putBack(id); append("Your uncommitted changes are back.\n") }
+            }
+            let info = try await engine.inspect(id)
+            update(id) { $0.info = info; $0.includeOverride = nil }
+            let done = force ? "Cleaned" : "Credited with .mailmap"
+            guard !info.origin.isEmpty else { update(id) { $0.status = .done("\(done) on this Mac") }; return }
+            guard push else { update(id) { $0.status = .skipped("\(done), not pushed") }; return }
+            setStatus(id, "Checking file sizes")
+            let big = try await engine.largeFiles(id)
+            if !big.isEmpty {
+                append("Not pushed: \(big.map { "\($0.path) (\($0.bytes / 1_048_576) MB)" }.joined(separator: ", ")) exceed GitHub's 100 MB limit.\n")
+                update(id) { $0.largeFiles = big; $0.status = .tooLarge }
+                return
+            }
+            try await self.push(id, engine, force: force)
+        } catch let gap as RemoteAhead {
+            append("STOPPED: \(message(gap))\n")
+            update(id) { $0.status = .remoteAhead(gap.gap, gap.branches) }
+        } catch {
+            append("ERROR: \(message(error))\n")
+            update(id) { $0.status = .error(message(error)) }
+            // Re-read so changes that appeared mid-run show up, with the Uncommitted changes choices.
+            await inspect(id)
+        }
+    }
+
+    /// Refuses to push over remote commits, except that newer commits on a clean tree are pulled in first.
+    private func checkRemote(_ id: String, _ engine: Engine) async throws {
+        setStatus(id, "Checking the remote")
+        do { try await engine.checkRemoteNotAhead(id) }
+        catch let gap as RemoteAhead where gap.gap == .behind && repo(id)?.info.dirty == false {
+            setStatus(id, "Catching up with the remote")
+            try await engine.takeRemote(id)
+            append("Caught up with the remote: \(gap.branches.joined(separator: ", ")) fast-forwarded.\n")
+            try await engine.checkRemoteNotAhead(id)
+        }
+    }
+
+    private func push(_ id: String, _ engine: Engine, force: Bool = true) async throws {
+        setStatus(id, "Pushing")
+        let result = try await engine.push(id, force: force)
+        update(id) {
+            $0.status = switch result {
+            case .ok: .done(force ? "Pushed" : "Credited with .mailmap and pushed")
+            case .tooLarge: .tooLarge
+            case .protected: .protected
+            case .auth: .auth
+            case .failed(let m): .failed(m)
+            }
+        }
+    }
+
+    func stripAndRetry(_ id: String) {
+        guard !running, let r = repo(id) else { return }
+        if let problem = backupProblem { alert("Backups aren't available", problem); return }
+        guard alert("Strip large files from \(r.name)?",
+                    "RepoZest backs it up first, then removes every file over 95 MB from its entire history and pushes again. Only the backup can bring those files back.",
+                    confirm: "Strip and Push", destructive: true) else { return }
+        let engine = engine(for: id)
+        running = true; done = 0; total = 1
+        Task {
+            do {
+                try await safetyCopy(id, engine)
+                setStatus(id, "Stripping files over 95 MB"); try await engine.stripBigFiles(id)
+                let info = try await engine.inspect(id)
+                update(id) { $0.info = info }
+                try await push(id, engine)
+            } catch {
+                append("ERROR: \(message(error))\n")
+                update(id) { $0.status = .error(message(error)) }
+            }
+            done = 1; running = false
+            finished()
+        }
+    }
+
+    private func finished() {
+        let n = failed.count
+        NSApp.dockTile.badgeLabel = n > 0 ? "\(n)" : nil
+        if !NSApp.isActive {
+            NSApp.requestUserAttention(.informationalRequest)
+            let needs = lastRun.filter { r in repo(r.id)?.needsYou ?? false }.count
+            notify("RepoZest run finished", "\(plural(lastRun.count, "repository", "repositories")) ran" + (needs > 0 ? ", \(needs) need you." : n > 0 ? ", \(plural(n, "push", "pushes")) failed." : ", all done."))
+        }
+        append("\nRun finished. \(n == 0 ? "No failed pushes." : "\(plural(n, "push", "pushes")) failed.")\n")
+    }
+
+    // MARK: Finder and alerts
+
+    func reveal(_ id: String) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: id)]) }
+    func openRemote(_ id: String) { if let url = repo(id).flatMap({ webURL($0.info.origin) }) { NSWorkspace.shared.open(url) } }
+
+    func message(_ e: Error) -> String { (e as? Failure)?.message ?? e.localizedDescription }
+
+    @discardableResult
+    func alert(_ title: String, _ text: String, confirm: String? = nil, destructive: Bool = false) -> Bool {
+        let a = NSAlert()
+        a.messageText = title
+        a.informativeText = text
+        a.alertStyle = destructive ? .warning : .informational
+        if let confirm {
+            a.addButton(withTitle: confirm).hasDestructiveAction = destructive
+            a.addButton(withTitle: "Cancel")
+        } else {
+            a.addButton(withTitle: "OK")
+            a.addButton(withTitle: "Copy Message")
+        }
+        let answer = a.runModal()
+        if confirm == nil, answer == .alertSecondButtonReturn { copyText("\(title)\n\n\(text)") }
+        return answer == .alertFirstButtonReturn
+    }
+}
+
+/// Puts text on the clipboard.
+func copyText(_ s: String) {
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(s, forType: .string)
+}
+
