@@ -9,6 +9,16 @@ A Mac app that cleans up Git history after working with AI coding tools. For eac
 
 Commits and co-author trailers from other people are never changed.
 
+## Download
+
+1. Download `RepoZest-<version>.zip` from the [latest release](https://github.com/amgray19/repozest/releases/latest).
+2. Unzip it and drag RepoZest to your Applications folder.
+3. Open it. It's signed by Leftward Labs and notarized by Apple, so macOS opens it without a warning.
+
+RepoZest checks for new versions once a day and installs them when you agree. To use the `repozest` command-line tool, open Settings > General and choose Install under Command-line tool.
+
+Prefer to build it yourself? See [Build](#build).
+
 ## Before you use it
 
 Rewriting history changes every commit hash. Anyone else with a clone has to re-clone, and open pull requests may break. Use it on repositories you own. Check whether your employer or the project you contribute to requires disclosing AI assistance before you remove it.
