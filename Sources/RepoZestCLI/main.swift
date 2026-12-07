@@ -50,7 +50,9 @@ let saved: SavedProfiles? = {
 let list = (try? JSONDecoder().decode([SavedRepo].self, from: Data(contentsOf: dataFolder.appendingPathComponent("repos.json")))) ?? []
 
 let filterRepo: String = {
-    let exe = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+    // The executable's real path, never argv[0]: run from PATH that is a bare name, which would resolve against the
+    // current folder and could pick up a Resources/git-filter-repo inside the repository being cleaned.
+    let exe = (Bundle.main.executableURL ?? URL(fileURLWithPath: "/nonexistent")).resolvingSymlinksInPath()
     let bundled = exe.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/git-filter-repo").path
     if FileManager.default.fileExists(atPath: bundled) { return bundled }
     if let env = ProcessInfo.processInfo.environment["RC_FILTER_REPO"] { return env }

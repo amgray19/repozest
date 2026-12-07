@@ -96,8 +96,11 @@ extension Engine {
         if let old = try? await git(repo, ["rev-parse", "--verify", "--quiet", Self.asideRef]), !old.isEmpty {
             throw Failure("Changes you set aside earlier are still saved under \(Self.asideRef). Put them back first: run git stash apply \(Self.asideRef) in the repository, then git update-ref -d \(Self.asideRef).")
         }
+        let before = (try? await git(repo, ["rev-parse", "--verify", "--quiet", "refs/stash"])) ?? ""
         try await must("git", ["stash", "push", "--include-untracked", "--quiet", "-m", "RepoZest: set aside during a clean"], in: repo)
-        let sha = try await git(repo, ["rev-parse", "refs/stash"])
+        let sha = (try? await git(repo, ["rev-parse", "--verify", "--quiet", "refs/stash"])) ?? ""
+        // Stash saves nothing for some changes (a submodule pointer); refs/stash is then still the user's own entry.
+        guard !sha.isEmpty, sha != before else { return nil }
         try await must("git", ["update-ref", Self.asideRef, sha], in: repo)
         try await must("git", ["stash", "drop", "--quiet"], in: repo)
         return sha

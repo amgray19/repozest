@@ -52,3 +52,23 @@ import Testing
     #expect(read.string(forKey: "backupFolder") == "/Volumes/NAS/backups")
     #expect(read.integer(forKey: "keepBackups") == 3)
 }
+
+@Test func setAsideNeverTakesTheUsersOwnStashWhenStashSavesNothing() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    // The user's own stash entry.
+    try "base".write(toFile: "\(f.repo)/tracked.txt", atomically: true, encoding: .utf8)
+    _ = try await Fixture.git(["add", "tracked.txt"], in: f.repo)
+    _ = try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-qm", "tracked"], in: f.repo)
+    try "mine".write(toFile: "\(f.repo)/tracked.txt", atomically: true, encoding: .utf8)
+    _ = try await Fixture.git(["stash", "push", "-q", "-m", "userstash"], in: f.repo)
+    // A submodule whose pointer moved: a tracked change that git stash ignores.
+    let sub = "\(f.tmp)/subsrc"
+    _ = try await Fixture.git(["init", "-q", sub], in: f.tmp)
+    _ = try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-q", "--allow-empty", "-m", "one"], in: sub)
+    _ = try await Fixture.git(["-c", "protocol.file.allow=always", "submodule", "add", "-q", sub, "sub"], in: f.repo)
+    _ = try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-qm", "add sub"], in: f.repo)
+    _ = try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-q", "--allow-empty", "-m", "two"], in: "\(f.repo)/sub")
+    #expect(try await e.setAside(f.repo) == nil)
+    #expect(try await Fixture.git(["stash", "list"], in: f.repo).contains("userstash"))
+}
