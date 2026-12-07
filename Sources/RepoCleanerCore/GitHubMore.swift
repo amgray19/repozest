@@ -35,7 +35,10 @@ extension GitHub {
     /// Organization rulesets come back separately by name: only an organization owner can change them.
     public func blockingRulesets(_ owner: String, _ name: String) async throws -> (repo: [(id: Int, name: String, rules: Data)], org: [String]) {
         struct Summary: Decodable { let id: Int; let name: String; let sourceType: String?; let enforcement: String }
-        let list: [Summary] = try await get("/repos/\(owner)/\(name)/rulesets?includes_parents=true&per_page=100")
+        let (listData, listCode) = try await send("GET", "/repos/\(owner)/\(name)/rulesets?includes_parents=true&per_page=100")
+        if Self.notOnPlan(listCode, listData) { return ([], []) }
+        guard listCode == 200 else { throw Self.failure(listCode, listData) }
+        let list = try Self.decoder.decode([Summary].self, from: listData)
         var repo: [(id: Int, name: String, rules: Data)] = [], org: [String] = []
         for s in list where s.enforcement == "active" {
             let (data, code) = try await send("GET", "/repos/\(owner)/\(name)/rulesets/\(s.id)")

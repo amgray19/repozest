@@ -109,6 +109,12 @@ public struct GitHub: Sendable {
         return try Self.decoder.decode(T.self, from: data)
     }
 
+    /// GitHub refuses protection and ruleset calls on private repositories of free plans. Nothing can be enforced there,
+    /// so nothing blocks a push.
+    static func notOnPlan(_ code: Int, _ data: Data) -> Bool {
+        code == 403 && ((try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["message"] as? String ?? "").contains("Upgrade to GitHub Pro")
+    }
+
     static func failure(_ code: Int, _ data: Data) -> Failure {
         let message = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["message"] as? String ?? "HTTP \(code)"
         return Failure(code == 401 ? "GitHub didn't accept the token. Sign in again in Settings > GitHub." : "GitHub said: \(message)")
@@ -154,7 +160,7 @@ public struct GitHub: Sendable {
     /// protection (a ruleset may still block the push) or it already allows them.
     public func forcePushBlock(_ owner: String, _ name: String, branch: String) async throws -> [String: Any]? {
         let (data, code) = try await send("GET", Self.protectionPath(owner, name, branch))
-        if code == 404 { return nil }
+        if code == 404 || Self.notOnPlan(code, data) { return nil }
         guard code == 200, let current = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw Self.failure(code, data) }
         let original = Self.putBody(current, allowForce: nil)
         return (original["allow_force_pushes"] as? Bool) == true ? nil : original

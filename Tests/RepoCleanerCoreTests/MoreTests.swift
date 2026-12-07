@@ -67,3 +67,9 @@ import Testing
     #expect(out.compactMap { $0["type"] as? String } == ["deletion", "pull_request"])
     #expect((out[1]["parameters"] as? [String: Any])?["required_approving_review_count"] as? Int == 1)
 }
+
+@Test func freePlanRefusalMeansNothingBlocks() {
+    let refusal = Data(#"{"message":"Upgrade to GitHub Pro or make this repository public to enable this feature.","status":"403"}"#.utf8)
+    #expect(GitHub.notOnPlan(403, refusal))
+    #expect(!GitHub.notOnPlan(403, Data(#"{"message":"Resource not accessible by integration"}"#.utf8)), "a missing permission is still an error")
+}
