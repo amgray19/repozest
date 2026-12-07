@@ -31,4 +31,10 @@ if pgrep -x RepoCleaner >/dev/null; then echo "Quit RepoCleaner first."; exit 1;
 rm -rf /Applications/RepoCleaner.app
 ditto "$APP" /Applications/RepoCleaner.app
 codesign --verify --strict /Applications/RepoCleaner.app
+# Only the installed copy may stay registered, or Finder picks up the staging copy's extension.
+LSREG=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+"$LSREG" -u "$PWD/$APP" 2>/dev/null || true
+rm -rf "$APP"
+"$LSREG" -f /Applications/RepoCleaner.app
+pluginkit -a /Applications/RepoCleaner.app/Contents/PlugIns/RepoCleanerFinder.appex
 echo "Installed /Applications/RepoCleaner.app"

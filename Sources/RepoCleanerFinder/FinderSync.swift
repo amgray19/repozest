@@ -1,5 +1,6 @@
 import Cocoa
 import FinderSync
+import os
 
 /// Badges repository folders that need cleaning. Reads the status file the app writes; never runs git or changes anything.
 @objc(FinderSync)
@@ -33,7 +34,8 @@ final class FinderSync: FIFinderSync {
         let status = (try? Data(contentsOf: Self.statusURL)).flatMap { try? JSONDecoder().decode(Status.self, from: $0) }
         repos = status?.repos ?? []
         needs = Set(status?.needs ?? [])
-        NSLog("RepoCleaner Finder: watching %d repositories, %d need cleaning", repos.count, needs.count)
+        Logger(subsystem: "com.leftwardlabs.repocleaner", category: "finder")
+            .log("watching \(self.repos.count, privacy: .public) repositories, \(self.needs.count, privacy: .public) need cleaning")
         let c = FIFinderSyncController.default()
         // Watch each repository's parent, where its folder icon is shown, and the repository itself.
         c.directoryURLs = Set(repos.flatMap { [URL(fileURLWithPath: $0), URL(fileURLWithPath: $0).deletingLastPathComponent()] })
