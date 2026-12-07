@@ -1,6 +1,6 @@
-# RepoCleaner design notes
+# RepoZest design notes
 
-Studio Design Spec v2 is the default. RepoCleaner is a native Mac utility, so these departures are recorded (owner-approved direction "full macOS 26 treatment", 2026-12-05):
+Studio Design Spec v2 is the default. RepoZest is a native Mac utility, so these departures are recorded (owner-approved direction "full macOS 26 treatment", 2026-12-05):
 
 1. **Type and icons are the system's.** SF Pro text styles and SF Symbols, not Barlow Condensed, Hanken Grotesk, and Ionicons. A Mac developer tool that ignores the system type ramp and Dynamic Type reads as foreign, and HIG controls (Form, Table, Settings tabs) only behave correctly with system fonts.
 2. **No custom header model.** The window uses the system toolbar, which macOS 26 renders as Liquid Glass. The spec's HeaderCircleButton and 22 pt caps nav title are React Native patterns with no Mac equivalent.
