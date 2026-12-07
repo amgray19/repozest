@@ -193,7 +193,7 @@ struct SavedProfiles: Codable {
     @ObservationIgnored private let logSink: AsyncStream<String>.Continuation
 
     private init() {
-        let d = UserDefaults.standard
+        let d = Migration.migrated()   // before any setting is read
         backupFolder = d.string(forKey: "backupFolder") ?? ""
         backupMode = BackupMode(rawValue: d.string(forKey: "backupMode") ?? "") ?? .archive
         sort = RepoSort(rawValue: d.string(forKey: "sort") ?? "") ?? .name
@@ -563,13 +563,19 @@ struct SavedProfiles: Codable {
     func inspect(_ id: String) async {
         do {
             let e = engine(for: id)
+            // Changes set aside by a run that was cut short come back; a live run's stay aside (start sets running before any setAside).
+            var held: String?
+            if !running {
+                do { if try await e.recoverAside(id) { append("\((id as NSString).lastPathComponent): your uncommitted changes from a clean that was cut short are back.\n") } }
+                catch { held = message(error); append("ERROR: \(message(error))\n") }
+            }
             let info = try await e.inspect(id)
             let undo = await e.undoPoint(id)?.date, hook = await e.hookState(id)
             update(id) {
                 $0.info = info; $0.undoDate = undo; $0.hook = hook
                 // A hook put in by hand, before or outside the every-repository setting, is this repository's own choice.
                 if hook == .installed, $0.hookOverride == nil, !hookAll { $0.hookOverride = true }
-                if $0.status == .inspecting { $0.status = .ready }
+                if let held { $0.status = .error(held) } else if $0.status == .inspecting { $0.status = .ready }
             }
             await applyHook(id)
         } catch { update(id) { $0.status = .error(message(error)) } }

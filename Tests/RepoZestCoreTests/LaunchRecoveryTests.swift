@@ -1,0 +1,41 @@
+import Foundation
+import Testing
+@testable import RepoZestCore
+
+@Test func changesLeftAsideByACutShortCleanComeBackOnACleanTree() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    #expect(try await !e.recoverAside(f.repo), "nothing waiting")
+    try "edited".write(toFile: "\(f.repo)/tracked.txt", atomically: true, encoding: .utf8)
+    try await Fixture.git(["add", "tracked.txt"], in: f.repo)
+    #expect(try await e.setAside(f.repo) != nil)   // the app is killed here, before putBack
+    #expect(try await e.recoverAside(f.repo))
+    #expect(try String(contentsOfFile: "\(f.repo)/tracked.txt", encoding: .utf8) == "edited")
+    #expect(try await Fixture.git(["for-each-ref", "refs/repocleaner"], in: f.repo).isEmpty)
+}
+
+@Test func changesLeftAsideWaitWhenTheTreeHasNewerEdits() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    try "edited".write(toFile: "\(f.repo)/tracked.txt", atomically: true, encoding: .utf8)
+    try await Fixture.git(["add", "tracked.txt"], in: f.repo)
+    #expect(try await e.setAside(f.repo) != nil)
+    try "newer".write(toFile: "\(f.repo)/tracked.txt", atomically: true, encoding: .utf8)
+    try await Fixture.git(["add", "tracked.txt"], in: f.repo)
+    await #expect(throws: Failure.self) { try await e.recoverAside(f.repo) }
+    #expect(try String(contentsOfFile: "\(f.repo)/tracked.txt", encoding: .utf8) == "newer", "newer edits untouched")
+    #expect(try await !Fixture.git(["for-each-ref", "refs/repocleaner"], in: f.repo).isEmpty, "still saved")
+}
+
+@Test func migratedSettingsAreReadableBeforeTheFirstRead() throws {
+    // Fixed names: cfprefsd may leave an empty plist for each after removal, so reruns reuse two files instead of piling up.
+    let suite = "com.leftwardlabs.repozest.tests", old = "com.leftwardlabs.repozest.tests-old"
+    let support = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let d = try #require(UserDefaults(suiteName: suite))
+    d.removePersistentDomain(forName: suite)
+    d.setPersistentDomain(["backupFolder": "/Volumes/NAS/backups", "keepBackups": 3], forName: old)
+    defer { d.removePersistentDomain(forName: suite); d.removePersistentDomain(forName: old) }
+    let read = Migration.migrated(support: support, defaults: d, from: old)
+    #expect(read.string(forKey: "backupFolder") == "/Volumes/NAS/backups")
+    #expect(read.integer(forKey: "keepBackups") == 3)
+}
