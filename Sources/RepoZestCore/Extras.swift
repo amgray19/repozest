@@ -29,7 +29,7 @@ extension Engine {
         ("Stripe secret key", #"\b[sr]k_live_[0-9A-Za-z]{20,}\b"#),
         ("Slack token", #"\bxox[baprs]-[A-Za-z0-9\-]{10,}"#),
         ("Google API key", #"\bAIza[0-9A-Za-z_\-]{35}\b"#),
-        ("Private key", #"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY-----"#),
+        ("Private key", #"-----BEGIN ((?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY)-----(?:[\s\S]*?-----END \1-----)?"#),   // the whole block, so the body goes too
     ].map { ($0.0, try! NSRegularExpression(pattern: $0.1)) }
 
     /// What kind of secret a file is by its name alone, or nil.
@@ -46,6 +46,19 @@ extension Engine {
             return "Credentials file"
         }
         return nil
+    }
+
+    /// One replace-text line. A multi-line value (a PEM block) becomes a regex rule, since literal rules are single-line.
+    static func replacementRule(_ value: String) -> String {
+        guard value.contains(where: \.isNewline) else { return "\(value)==>***REMOVED***" }
+        let pattern = value.unicodeScalars.map { c -> String in
+            switch c {
+            case "\n": return "\\n"
+            case "\r": return "\\r"
+            default: return c.isASCII && !(c.properties.isAlphabetic || ("0"..."9").contains(c)) ? "\\\(c)" : String(c)
+            }
+        }.joined()
+        return "regex:\(pattern)==>***REMOVED***"
     }
 
     static func mask(_ s: String) -> String { s.count <= 10 ? String(repeating: "•", count: s.count) : "\(s.prefix(6))…\(s.suffix(2))" }
@@ -124,7 +137,7 @@ extension Engine {
             if !files.isEmpty { args += ["--invert-paths"] + files.flatMap { ["--path", $0] } }
             if !tokens.isEmpty {
                 let list = "\(dir)/replacements.txt"
-                fm.createFile(atPath: list, contents: Data(tokens.map { "\($0)==>***REMOVED***" }.joined(separator: "\n").utf8 + [0x0A]),
+                fm.createFile(atPath: list, contents: Data(tokens.map { Self.replacementRule($0) }.joined(separator: "\n").utf8 + [0x0A]),
                               attributes: [.posixPermissions: 0o600])
                 args += ["--replace-text", list]
             }
