@@ -331,21 +331,27 @@ struct GitHubSettings: View {
                 } else {
                     if let clientID = AppModel.githubClientID {
                         if let device {
-                            LabeledContent("Enter this code on GitHub") {
-                                Text(device.userCode).font(.title2.monospaced().weight(.semibold)).textSelection(.enabled)
+                            LabeledContent("Your code") {
+                                Text(device.userCode).font(.title.monospaced().weight(.semibold)).textSelection(.enabled)
                             }
+                            Text("Copy the code, paste it on the GitHub page that opens, and approve RepoCleaner. This window signs you in on its own after that.")
+                                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                             HStack {
                                 ProgressView().controlSize(.small)
-                                Text("Waiting for you to approve RepoCleaner in the browser…").foregroundStyle(.secondary)
+                                Text("Waiting for GitHub…").foregroundStyle(.secondary)
                                 Spacer()
-                                Button("Open GitHub") { NSWorkspace.shared.open(device.verificationUri) }
                                 Button("Cancel") { flow?.cancel(); self.device = nil }
+                                Button("Copy Code and Open GitHub") {
+                                    copyText(device.userCode)
+                                    NSWorkspace.shared.open(device.verificationUri)
+                                }
+                                .keyboardShortcut(.defaultAction)
                             }
                         } else {
                             HStack {
-                                Text("Sign in with your GitHub account in the browser.")
+                                Text(error == nil && flow != nil && device == nil ? "Asking GitHub for a code…" : "Sign in with your GitHub account in the browser.")
                                 Spacer()
-                                Button("Sign In with GitHub…") { startDevice(clientID) }.keyboardShortcut(.defaultAction)
+                                Button("Sign In with GitHub…") { startDevice(clientID) }
                             }
                         }
                     }
@@ -375,14 +381,13 @@ struct GitHubSettings: View {
         flow = Task {
             do {
                 let code = try await GitHub.startDeviceFlow(clientID: clientID)
+                // The code shows here first; the browser opens only when asked, so it never covers the code.
                 device = code
-                NSPasteboard.general.clearContents(); NSPasteboard.general.setString(code.userCode, forType: .string)
-                NSWorkspace.shared.open(code.verificationUri)
                 let t = try await GitHub.finishDeviceFlow(clientID: clientID, code)
                 error = await model.signIn(token: t)
             } catch is CancellationError {
             } catch { self.error = model.message(error) }
-            device = nil
+            device = nil; flow = nil
         }
     }
 }
