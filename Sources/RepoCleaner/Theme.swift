@@ -66,6 +66,7 @@ extension Repo {
         let lines = a.footers > 0 ? "\(plural(a.trailers, "AI co-author line", "AI co-author lines")) and \(plural(a.footers, "AI footer", "AI footers"))"
                                   : plural(a.trailers, "AI co-author trailer", "AI co-author trailers")
         return "\(lines) to remove and \(plural(a.toClaim, "commit", "commits")) to credit to you."
+            + (info.finderFiles > 0 ? " Finder .DS_Store files in \(plural(info.finderFiles, "commit", "commits")) are removed too." : "")
     }
 
     func style(included: Bool) -> StatusStyle {
@@ -82,7 +83,7 @@ extension Repo {
             StatusStyle(symbol: "magnifyingglass", color: .secondary, title: "Checking history", detail: "Reading commits and trailers.")
         case .ready where info.isClean:
             StatusStyle(symbol: "checkmark.seal.fill", color: .green, title: "Already clean",
-                        detail: "Every commit from you or your AI tools is yours, and no AI co-author trailers remain.")
+                        detail: "Every commit from you or your AI tools is yours, and no AI co-author trailers or Finder .DS_Store files remain.")
         case .ready where info.dirty:
             StatusStyle(symbol: "exclamationmark.triangle.fill", color: .orange, title: "Uncommitted changes",
                         detail: "Choose what happens to them below. " + summary)

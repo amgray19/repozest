@@ -101,6 +101,18 @@ struct SafetyCard: View {
             }
             .toggleStyle(.switch).disabled(model.running || repo.notYours || (model.watchHours == 0 && !model.autoCleans(repo)))
             Divider()
+            if repo.trashAfterPush {
+                Toggle(isOn: Binding(get: { repo.trashAfterPush }, set: { on in model.update(repo.id) { $0.trashAfterPush = on } })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Move to the Trash after pushing")
+                        Text("Cloned from GitHub to be cleaned. Once its clean history is pushed, this copy goes to the Trash and leaves the list. The backup stays.")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .toggleStyle(.switch).disabled(model.running)
+                Divider()
+            }
             secrets
         }
         .frame(maxWidth: .infinity, alignment: .leading)

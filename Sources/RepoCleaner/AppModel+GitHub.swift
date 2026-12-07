@@ -198,7 +198,7 @@ extension AppModel {
     // MARK: Clone from GitHub
 
     /// Clones the chosen GitHub repositories into a folder and adds them.
-    func clone(_ picks: [GitHubRepo]) {
+    func clone(_ picks: [GitHubRepo], keep: Bool = true) {
         guard !picks.isEmpty else { return }
         let p = NSOpenPanel()
         p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true
@@ -217,7 +217,7 @@ extension AppModel {
                 if r?.code == 0 { added.append(dest) } else { append("Couldn't clone \(g.fullName).\n") }
             }
             scanning = nil
-            add(added)
+            add(added, trashAfterPush: !keep)
         }
     }
 }

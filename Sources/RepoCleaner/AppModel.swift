@@ -61,6 +61,8 @@ struct Repo: Identifiable {
     var github: GitHubRepo?
     /// This repository's own choice for scheduled cleaning and the commit hook; nil follows the setting for every repository.
     var autoCleanOverride: Bool?
+    /// Cloned from GitHub only to be cleaned: moved to the Trash once it's cleaned and pushed.
+    var trashAfterPush = false
     var hookOverride: Bool?
     var name: String { (id as NSString).lastPathComponent }
     var notYours: Bool { access == .no }
@@ -117,6 +119,7 @@ struct SavedRepo: Codable, Equatable {
     var method: CleanMethod?
     var autoClean: Bool?
     var hook: Bool?
+    var trashAfterPush: Bool?
 }
 
 struct SavedProfiles: Codable {
@@ -327,7 +330,8 @@ struct SavedProfiles: Codable {
         guard loaded else { return }
         let saved = repos.map { SavedRepo(path: $0.id, include: $0.includeOverride, dirtyAction: $0.dirtyAction, profile: $0.profileOverride,
                                           scope: $0.scope.isAll ? nil : $0.scope, method: $0.method == .rewrite ? nil : $0.method,
-                                          autoClean: $0.autoCleanOverride, hook: $0.hookOverride) }
+                                          autoClean: $0.autoCleanOverride, hook: $0.hookOverride,
+                                          trashAfterPush: $0.trashAfterPush ? true : nil) }
         guard saved != lastSaved else { return }   // status changes alone never touch the disk
         lastSaved = saved
         Self.write(saved, to: "repos.json")
@@ -428,7 +432,7 @@ struct SavedProfiles: Codable {
             }
             var r = Repo(id: s.path)
             r.includeOverride = s.include; r.dirtyAction = s.dirtyAction; r.profileOverride = s.profile
-            r.scope = s.scope ?? Scope(); r.method = s.method ?? .rewrite; r.autoCleanOverride = s.autoClean; r.hookOverride = s.hook
+            r.scope = s.scope ?? Scope(); r.method = s.method ?? .rewrite; r.autoCleanOverride = s.autoClean; r.hookOverride = s.hook; r.trashAfterPush = s.trashAfterPush ?? false
             repos.append(r)
         }
         lastSaved = saved.filter { s in repos.contains { $0.id == s.path } }
@@ -539,12 +543,15 @@ struct SavedProfiles: Codable {
         if p.runModal() == .OK { add(p.urls) }
     }
 
-    func add(_ urls: [URL]) {
+    func add(_ urls: [URL], trashAfterPush: Bool = false) {
         Task {
             var added: [String] = []
             for url in urls {
                 guard let root = await engine.root(of: url.path) else { alert("Not a Git repository", url.path); continue }
-                if !repos.contains(where: { $0.id == root }) { repos.append(Repo(id: root)); added.append(root) }
+                if !repos.contains(where: { $0.id == root }) {
+                    var r = Repo(id: root); r.trashAfterPush = trashAfterPush
+                    repos.append(r); added.append(root)
+                }
                 if selection == nil { selection = root }
             }
             await inspectAll(added)
@@ -590,6 +597,19 @@ struct SavedProfiles: Codable {
         guard Rules.isAddress(email), !p.rules(extraAI: allAI).isMine(email) else { return }
         p.aliases.append(email)
         updateProfile(p)
+    }
+
+    /// Clones made only to be cleaned go to the Trash once their clean history is on GitHub. The backup stays.
+    func trashPushedClones(_ ids: [String]) {
+        for id in ids {
+            guard let r = repo(id), r.trashAfterPush, r.status == .done("Pushed") else { continue }
+            do {
+                try FileManager.default.trashItem(at: URL(fileURLWithPath: id), resultingItemURL: nil)
+                repos.removeAll { $0.id == id }
+                if selection == id { selection = repos.first?.id }
+                append("\(r.name): cleaned and pushed, so the local copy was moved to the Trash.\n")
+            } catch { append("\(r.name): couldn't move the local copy to the Trash: \(message(error))\n") }
+        }
     }
 
     func remove(_ id: String) {
@@ -709,6 +729,7 @@ struct SavedProfiles: Codable {
                     return result
                 }
             }
+            trashPushedClones(ran)
             if ran.count > 1 { showResults = true }
             finished()
         }

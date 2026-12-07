@@ -133,6 +133,7 @@ struct GitHubReposSheet: View {
     @Environment(AppModel.self) private var model
     @State private var all: [GitHubRepo]?
     @State private var picked: Set<GitHubRepo.ID> = []
+    @State private var keep = true
     @State private var error: String?
     @State private var search = ""
 
@@ -162,10 +163,15 @@ struct GitHubReposSheet: View {
             } else if error == nil {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            Picker("After cleaning", selection: $keep) {
+                Text("Keep the local copies").tag(true)
+                Text("Move them to the Trash once they're cleaned and pushed").tag(false)
+            }
+            .pickerStyle(.radioGroup)
             HStack {
                 Spacer()
                 Button("Cancel") { model.showGitHubRepos = false }.keyboardShortcut(.cancelAction)
-                Button("Clone \(picked.count)…") { model.clone((all ?? []).filter { picked.contains($0.id) }) }
+                Button("Clone \(picked.count)…") { model.clone((all ?? []).filter { picked.contains($0.id) }, keep: keep) }
                     .keyboardShortcut(.defaultAction).prominent().disabled(picked.isEmpty)
             }
         }

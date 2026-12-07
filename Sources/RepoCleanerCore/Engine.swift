@@ -7,7 +7,9 @@ public struct Inspection: Sendable, Equatable {
     public var latestBackup: String?
     /// Newest commit on any branch.
     public var lastCommit: Date?
-    public var isClean: Bool { analysis.trailers == 0 && analysis.toClaim == 0 && analysis.footers == 0 }
+    /// Commits that add or change a Finder .DS_Store file; every clean removes them from history.
+    public var finderFiles = 0
+    public var isClean: Bool { analysis.trailers == 0 && analysis.toClaim == 0 && analysis.footers == 0 && finderFiles == 0 }
     public init() {}
 }
 
@@ -187,6 +189,7 @@ public struct Engine: Sendable {
         i.analysis = rules.analyze(try await commits(repo))
         i.dirty = withStatus ? !(try await git(repo, Self.trackedChanges)).isEmpty : false
         i.origin = await origin(repo)
+        i.finderFiles = (try? await git(repo, ["log", "--all", "--format=%H", "--", Self.finderGlob]))?.split(separator: "\n").count ?? 0
         i.latestBackup = latestBackup(repo)
         if let t = try? await git(repo, ["log", "--all", "-1", "--format=%ct"]), let s = TimeInterval(t) { i.lastCommit = Date(timeIntervalSince1970: s) }
         return i
@@ -318,8 +321,11 @@ public struct Engine: Sendable {
 
     // MARK: Changing history
 
+    /// Finder's per-folder view settings: never part of a project.
+    static let finderGlob = ":(glob)**/.DS_Store"
+
     public func commitAll(_ repo: String) async throws {
-        try await must("git", ["add", "-A"], in: repo)
+        try await must("git", ["add", "-A", "--", ".", ":(glob,exclude)**/.DS_Store"], in: repo)
         try await must("git", ["commit", "-m", "Save uncommitted changes before history cleanup"], in: repo)
     }
 
@@ -397,8 +403,8 @@ public struct Engine: Sendable {
         guard rules.identity.isSet else { throw Failure("Set your Git name and email first.") }
         let f = rules.filterRepoArgs
         let refs = try await scopedRefs(repo)
-        try await runFilterRepo(repo, (refs.map { ["--refs"] + $0 } ?? []) + f.args, env: f.env,
-                                shown: "git filter-repo (credit commits to \(rules.identity.line), remove AI co-author trailers and footers)"
+        try await runFilterRepo(repo, (refs.map { ["--refs"] + $0 } ?? []) + f.args + ["--path-glob", "*.DS_Store", "--invert-paths"], env: f.env,
+                                shown: "git filter-repo (credit commits to \(rules.identity.line), remove AI co-author trailers and footers, remove .DS_Store files)"
                                     + (refs == nil ? "" : " on \(plural(refs!.count, "ref", "refs"))"))
     }
 

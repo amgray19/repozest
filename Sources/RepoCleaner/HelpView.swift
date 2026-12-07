@@ -110,6 +110,8 @@ extension HelpTopic {
 
         **Footers.** Lines like **Generated with Claude Code** that AI tools add to commit messages are removed.
 
+        **Finder files.** .DS_Store files, which Finder writes into folders you open, are removed from every commit. They never belong in a project, and a commit RepoCleaner makes for you never includes them.
+
         **Committer.** When **Committer becomes you** is shown, the committer on rewritten commits is set to you as well.
 
         ## What else changes
@@ -130,7 +132,7 @@ extension HelpTopic {
 
         **Scan Folder…** (⇧⌘F) searches a folder for repositories and lists the ones with something to clean. Caches, tool installs, and repositories with none of your commits are always left out. Turn on **Include hidden folders when scanning** in Settings > Cleaning to also find repositories like ~/.claude.
 
-        **Add from GitHub…** (⇧⌘O) lists your GitHub repositories that aren't in the list yet. Choose some, and RepoCleaner clones them to a folder you pick and adds them. It needs GitHub sign-in.
+        **Add from GitHub…** (⇧⌘O) lists your GitHub repositories that aren't in the list yet. Choose some, and RepoCleaner clones them to a folder you pick and adds them. Under **After cleaning**, choose **Keep the local copies**, or **Move them to the Trash once they're cleaned and pushed** if you only want them cleaned on GitHub; the backup made before the clean stays either way, and each copy's **Safety** card can change the choice before it runs. It needs GitHub sign-in.
 
         ## The list
 

@@ -92,3 +92,22 @@ import Testing
     _ = try await Fixture.git(["add", "tracked.txt"], in: f.repo)
     #expect(try await e.inspect(f.repo).dirty, "a tracked change still counts")
 }
+
+@Test func cleanRemovesFinderFilesFromHistory() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try FileManager.default.createDirectory(atPath: "\(f.repo)/sub", withIntermediateDirectories: true)
+    try "x".write(toFile: "\(f.repo)/.DS_Store", atomically: true, encoding: .utf8)
+    try "x".write(toFile: "\(f.repo)/sub/.DS_Store", atomically: true, encoding: .utf8)
+    try await f.commit("Sam Owner", "sam@example.com", "oops")
+    let e = f.engine()
+    #expect(try await e.inspect(f.repo).finderFiles == 1)
+    try await e.rewrite(f.repo)
+    #expect(try await Fixture.git(["log", "--all", "--format=%H", "--", ":(glob)**/.DS_Store"], in: f.repo).isEmpty)
+    let i = try await e.inspect(f.repo)
+    #expect(i.finderFiles == 0 && i.isClean)
+    try "y".write(toFile: "\(f.repo)/.DS_Store", atomically: true, encoding: .utf8)
+    try "work".write(toFile: "\(f.repo)/notes.txt", atomically: true, encoding: .utf8)
+    try await e.commitAll(f.repo)
+    #expect(try await Fixture.git(["ls-files"], in: f.repo).contains("notes.txt"))
+    #expect(try await !Fixture.git(["ls-files"], in: f.repo).contains(".DS_Store"), "a commit RepoCleaner makes skips Finder files")
+}
