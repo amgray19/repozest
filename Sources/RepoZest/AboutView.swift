@@ -31,7 +31,9 @@ struct AboutView: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 96, height: 96)
+            if let glyph = BrandArt.image("repozest-glyph") {
+                Image(nsImage: glyph).resizable().scaledToFit().frame(height: 96).accessibilityHidden(true)
+            }
             VStack(spacing: 4) {
                 Text("RepoZest").font(.title.weight(.bold))
                 Text(version).font(.callout).foregroundStyle(.secondary)
