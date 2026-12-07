@@ -45,6 +45,18 @@ struct Backdrop: View {
 }
 
 extension View {
+    /// The main window's navy-and-blue backdrop, for every other window: forms and lists drop their gray so it shows through.
+    func brandWindow() -> some View {
+        scrollContentBackground(.hidden).containerBackground(for: .window) { Backdrop() }
+    }
+
+    /// A list on the blue backdrop: frosted like the cards, instead of gray and black stripes.
+    func brandList() -> some View {
+        listStyle(.inset(alternatesRowBackgrounds: false)).scrollContentBackground(.hidden)
+            .background(.ultraThinMaterial, in: .rect(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.white.opacity(0.12), lineWidth: 1))
+    }
+
     /// A filled action in brand teal. Plain controls keep the user's system accent, so labels never sit in dark teal on dark gray.
     func prominent() -> some View { buttonStyle(.borderedProminent).tint(.brand) }
 

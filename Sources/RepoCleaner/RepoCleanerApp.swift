@@ -11,15 +11,15 @@ struct RepoCleanerApp: App {
         Window("RepoCleaner", id: "main") {
             ContentView().environment(model)
         }
-        .defaultSize(width: 1180, height: 780)
+        .defaultSize(width: 1280, height: 780)
         .commands { AppCommands(model: model) }
 
         Settings {
-            SettingsView().environment(model)
+            SettingsView().environment(model).brandWindow()
         }
 
         Window("RepoCleaner Help", id: "help") {
-            HelpView()
+            HelpView().brandWindow()
         }
         .defaultSize(width: 960, height: 680)
 

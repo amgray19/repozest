@@ -155,8 +155,8 @@ struct IdentityFooter: View {
                     }
                 }
                 Spacer(minLength: 0)
-                Button { openSettings() } label: { Image(systemName: "pencil.circle").font(.title2) }
-                    .buttonStyle(.borderless)
+                Button { openSettings() } label: { Label("Edit", systemImage: "pencil").labelStyle(.titleAndIcon) }
+                    .buttonStyle(.bordered).controlSize(.small)
                     .help("Edit Profiles").accessibilityLabel("Edit Profiles")
             }
             VStack(alignment: .leading, spacing: 4) {

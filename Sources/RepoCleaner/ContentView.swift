@@ -30,7 +30,7 @@ struct ContentView: View {
             ToolbarItem(placement: .primaryAction) {
                 if model.running {
                     Button { model.stop() } label: { Label(model.stopRequested ? "Stopping" : "Stop", systemImage: "stop.fill") }
-                        .labelStyle(.titleAndIcon).disabled(model.stopRequested)
+                        .labelStyle(.titleAndIcon).buttonStyle(.glassProminent).tint(.red).disabled(model.stopRequested)
                         .help("Stop after the current repository finishes")
                 } else {
                     Button { model.run() } label: {
@@ -42,36 +42,48 @@ struct ContentView: View {
             }
             ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItem(placement: .primaryAction) {
-                Toggle(isOn: $model.autoPush) { Label("Auto-Push", systemImage: "bolt.fill") }
-                    .toggleStyle(.button).labelStyle(.titleAndIcon).disabled(model.running)
+                Toggle(isOn: $model.autoPush) { Label { Text("Auto-Push") } icon: { Image(systemName: "bolt.fill").foregroundStyle(.orange) } }
+                    .toggleStyle(.button).tint(.orange).labelStyle(.titleAndIcon).disabled(model.running)
                     .help("Force-push each cleaned repository without asking first")
             }
             ToolbarItem(placement: .primaryAction) {
-                Toggle(isOn: $model.pushOnly) { Label("Push Only", systemImage: "arrow.up.circle") }
-                    .toggleStyle(.button).labelStyle(.titleAndIcon).disabled(model.running)
+                Toggle(isOn: $model.pushOnly) { Label { Text("Push Only") } icon: { Image(systemName: "arrow.up.circle.fill").foregroundStyle(.blue) } }
+                    .toggleStyle(.button).tint(.blue).labelStyle(.titleAndIcon).disabled(model.running)
                     .help("Skip backup and history rewrite; only force-push")
             }
             ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItem(placement: .primaryAction) {
-                Button { model.showConsole.toggle() } label: { Label("Console", systemImage: "terminal") }
+                Button { model.showConsole.toggle() } label: { Label { Text("Console") } icon: { Image(systemName: "terminal.fill").foregroundStyle(.green) } }
+                    .labelStyle(.titleAndIcon)
                     .help(model.showConsole ? "Hide Console (⌥⌘L)" : "Show Console (⌥⌘L)")
             }
+            ToolbarItem(placement: .primaryAction) {
+                Button { openWindow(id: "help") } label: { Label("Help", systemImage: "questionmark.circle") }
+                    .help("RepoCleaner Help (⌘?)")
+            }
         }
-        .sheet(isPresented: $model.showScan) { ScanSheet() }
-        .sheet(isPresented: $model.showSetup) { SetupView() }
-        .sheet(item: $model.pendingRun) { RunConfirmSheet(run: $0) }
-        .sheet(isPresented: $model.showResults) { RunResultsSheet() }
-        .sheet(item: Binding(get: { model.showPreview.map(PreviewID.init) }, set: { model.showPreview = $0?.id })) { PreviewSheet(id: $0.id) }
-        .sheet(isPresented: $model.showAddresses) { AddressesSheet() }
-        .sheet(isPresented: $model.showGitHubRepos) { GitHubReposSheet() }
+        .sheet(isPresented: $model.showScan) { ScanSheet().presentationBackground { Backdrop() } }
+        .sheet(isPresented: $model.showSetup) { SetupView().presentationBackground { Backdrop() } }
+        .sheet(item: $model.pendingRun) { RunConfirmSheet(run: $0).presentationBackground { Backdrop() } }
+        .sheet(isPresented: $model.showResults) { RunResultsSheet().presentationBackground { Backdrop() } }
+        .sheet(item: Binding(get: { model.showPreview.map(PreviewID.init) }, set: { model.showPreview = $0?.id })) { PreviewSheet(id: $0.id).presentationBackground { Backdrop() } }
+        .sheet(isPresented: $model.showAddresses) { AddressesSheet().presentationBackground { Backdrop() } }
+        .sheet(isPresented: $model.showGitHubRepos) { GitHubReposSheet().presentationBackground { Backdrop() } }
         .dropDestination(for: URL.self) { urls, _ in
             guard !model.running else { return false }
             model.add(urls)
             return true
         }
         .containerBackground(for: .window) { Backdrop() }
-        .frame(minWidth: 1000, minHeight: 620)
-        .onAppear { model.openMain = { [openWindow] in openWindow(id: "main") } }
+        .frame(minWidth: 1240, minHeight: 620)   // wide enough that every toolbar button shows, never the >> overflow
+        .onAppear {
+            model.openMain = { [openWindow] in openWindow(id: "main") }
+            // Getting Started opens by itself once, on the first launch.
+            if !UserDefaults.standard.bool(forKey: "shownGettingStarted") {
+                UserDefaults.standard.set(true, forKey: "shownGettingStarted")
+                openWindow(id: "help")
+            }
+        }
         .task {
             await model.launch()
             #if DEBUG

@@ -41,7 +41,7 @@ struct ScanSheet: View {
                     .toggleStyle(.checkbox)
                     .padding(.vertical, 3)
                 }
-                .listStyle(.bordered(alternatesRowBackgrounds: true))
+                .brandList()
             }
             HStack {
                 if !model.candidates.isEmpty {
@@ -149,7 +149,7 @@ struct RunConfirmSheet: View {
                 }
                 .padding(.vertical, 2)
             }
-            .listStyle(.bordered(alternatesRowBackgrounds: true))
+            .brandList()
             if run.cleans && model.backupsEnabled {
                 if let bytes = backupBytes {
                     let e = model.backupEstimate(bytes: bytes)
@@ -211,7 +211,7 @@ struct RunResultsSheet: View {
                 if !done.isEmpty { section("Done", done) }
                 if !other.isEmpty { section("Not Pushed", other) }
             }
-            .listStyle(.bordered(alternatesRowBackgrounds: true))
+            .brandList()
             HStack {
                 Button("Export Report…") { model.exportReport() }
                 if done.contains(where: { if case .done("Pushed") = $0.status { true } else { false } }) {

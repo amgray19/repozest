@@ -39,7 +39,7 @@ struct PreviewSheet: View {
                     }
                     .padding(.vertical, 3)
                 }
-                .listStyle(.bordered(alternatesRowBackgrounds: true))
+                .brandList()
                 if plan.count > limit { Text("Showing the newest \(limit).").font(.caption).foregroundStyle(.secondary) }
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -113,7 +113,7 @@ struct AddressesSheet: View {
                 }
                 .toggleStyle(.checkbox)
             }
-            .listStyle(.bordered(alternatesRowBackgrounds: true))
+            .brandList()
             HStack {
                 Spacer()
                 Button("Cancel") { model.showAddresses = false }.keyboardShortcut(.cancelAction)
@@ -181,7 +181,7 @@ struct GitHubReposSheet: View {
                     .tag(g.id)
                     .selectionDisabled(ambiguous[Engine.normalizeRemote(g.cloneUrl)] != nil)
                 }
-                .listStyle(.bordered(alternatesRowBackgrounds: true))
+                .brandList()
             } else if error == nil {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
