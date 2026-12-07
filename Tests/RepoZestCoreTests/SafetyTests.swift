@@ -238,3 +238,14 @@ private func shas(_ f: Fixture) async throws -> String {
     let other = try await Fixture.make(); defer { other.cleanup() }
     #expect(await e.backupProgress(other.repo) == nil)
 }
+
+@Test func backupWithACorruptObjectFailsTheCheck() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    // A zero-length object file: git reports it on stderr.
+    let blob = try await Fixture.git(["rev-parse", "HEAD"], in: f.repo).trimmingCharacters(in: .whitespacesAndNewlines)
+    let path = "\(f.repo)/.git/objects/\(blob.prefix(2))/\(blob.dropFirst(2))"
+    try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: path)
+    try Data().write(to: URL(fileURLWithPath: path))
+    await #expect(throws: Failure.self) { try await e.backup(f.repo) }
+}

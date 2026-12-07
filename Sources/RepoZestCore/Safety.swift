@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import os
 
 /// One dated backup of a repository in the backup folder.
@@ -175,12 +176,16 @@ extension Engine {
     public func verifyBackup(_ dest: String, of repo: String) async throws {
         let expected = try await git(repo, ["rev-list", "--all", "--count"])
         func check(_ copy: String) async throws {
-            let fsck = try await Tool.run("git", ["fsck", "--no-dangling", "--no-progress"], in: copy)
+            // Errors and findings together: fsck reports some damage only on stderr.
+            let said = Mutex("")
+            let code = try await Tool.run("git", ["fsck", "--no-dangling", "--no-progress"], in: copy, log: { t in said.withLock { $0 += t } }).code
             // Git treats the empty tree as always present and often never stores it, so fsck reports it missing
             // (an old reflog entry is enough) in a repository that is whole. Any other finding still fails.
-            let found = fsck.out.split(separator: "\n").map(String.init).filter { $0 != "missing tree \(Self.emptyTree)" }
-            guard fsck.code == 0 || found.isEmpty else {
-                throw Failure("The backup at \(dest) didn't pass git fsck (\(found.first ?? "exit \(fsck.code)")), so history was not rewritten.")
+            let lines = said.withLock { $0 }.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            let found = lines.filter { $0 != "missing tree \(Self.emptyTree)" }
+            // A failure is excused only when fsck named the empty tree and said nothing else at all.
+            guard code == 0 || (found.isEmpty && !lines.isEmpty) else {
+                throw Failure("The backup at \(dest) didn't pass git fsck (\(found.first ?? "exit \(code)")), so history was not rewritten.")
             }
             let n = try? await git(copy, ["rev-list", "--all", "--count"])
             guard n == expected else {
