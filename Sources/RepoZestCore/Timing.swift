@@ -25,8 +25,7 @@ extension Engine {
     /// Bytes written so far to the backup in progress for this repository, or nil when none is being written.
     /// Archive backups are one growing file, so this is one stat; file-by-file backups aren't measured.
     @concurrent public func backupProgress(_ repo: String) async -> Int64? {
-        guard let base = backupBase, !base.isEmpty else { return nil }
-        let folder = "\(base)/\((repo as NSString).lastPathComponent)"
+        guard let folder = backupFolder(repo) else { return nil }
         guard let partial = ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [])
             .filter({ $0.hasSuffix(".tar.partial") }).max() else { return nil }
         return (try? FileManager.default.attributesOfItem(atPath: "\(folder)/\(partial)")[.size] as? Int64) ?? nil

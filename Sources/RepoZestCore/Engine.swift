@@ -279,9 +279,7 @@ public struct Engine: Sendable {
     }
 
     public func latestBackup(_ repo: String) -> String? {
-        guard let base = backupBase, !base.isEmpty else { return nil }
-        let items = (try? FileManager.default.contentsOfDirectory(atPath: "\(base)/\((repo as NSString).lastPathComponent)")) ?? []
-        return items.filter { !$0.hasPrefix(".") && !$0.hasSuffix(".partial") }.max()
+        backups(repo).first?.name
     }
 
     @discardableResult
@@ -295,10 +293,11 @@ public struct Engine: Sendable {
             throw Failure("This is a linked worktree or submodule, or has extra worktrees (git worktree list). Remove them first.")
         }
         let name = (repo as NSString).lastPathComponent
-        let parent = "\(backupBase!)/\(name)"
+        let parent = backupFolder(repo)!
+        let ext = backupMode == .archive ? ".tar" : ""
         var dest = "\(parent)/backup-\(Self.stamp())"
-        while FileManager.default.fileExists(atPath: dest) { dest += "-1" }
-        if backupMode == .archive { dest += ".tar" }
+        while FileManager.default.fileExists(atPath: dest + ext) { dest += "-1" }
+        dest += ext
         let partial = dest + ".partial"   // renamed only after the copy succeeds
         let skip = ["node_modules", ".venv", "venv"]
         switch backupMode {
@@ -313,6 +312,8 @@ public struct Engine: Sendable {
             try await must("rsync", ["-a"] + skip.map { "--exclude=\($0)" } + ["--exclude=/.git/repocleaner", repo + "/", partial + "/"])
         }
         try FileManager.default.moveItem(atPath: partial, toPath: dest)
+        // rsync -a copies the source folder's old mtime, and backups are ordered by mtime.
+        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: dest)
         log("Backup saved: \(dest)\n")
         try await verifyBackup(dest, of: repo)
         pruneBackups(repo, keep: keepBackups)

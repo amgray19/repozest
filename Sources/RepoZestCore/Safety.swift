@@ -68,10 +68,13 @@ extension Engine {
     /// The newest undo point from the last 7 days.
     public func undoPoint(_ repo: String) async -> (path: String, date: Date)? {
         guard let dir = try? await undoFolder(repo),
-              let name = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? [])
-                .filter({ $0.hasPrefix("undo-") && $0.hasSuffix(".bundle") }).max() else { return nil }
-        let path = "\(dir)/\(name)"
-        let date = ((try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date) ?? .distantPast
+              let (path, date) = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? [])
+                .filter({ $0.hasPrefix("undo-") && $0.hasSuffix(".bundle") })
+                // By modification time, not name: names carry local time, which repeats or runs backward across DST and travel.
+                .map({ n -> (String, Date) in
+                    let p = "\(dir)/\(n)"
+                    return (p, ((try? FileManager.default.attributesOfItem(atPath: p))?[.modificationDate] as? Date) ?? .distantPast)
+                }).max(by: { $0.1 < $1.1 }) else { return nil }
         return Date().timeIntervalSince(date) > Double(Self.undoDays) * 86_400 ? nil : (path, date)
     }
 
@@ -123,19 +126,41 @@ extension Engine {
     /// The same list, read off the main thread: a network backup folder can take seconds to answer while it's busy.
     @concurrent public func listBackups(_ repo: String) async -> [BackupInfo] { backups(repo) }
 
-    public func backups(_ repo: String) -> [BackupInfo] {
-        guard let base = backupBase, !base.isEmpty else { return [] }
-        let folder = "\(base)/\((repo as NSString).lastPathComponent)"
-        return ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [])
+    /// This repo's backup folder: its name plus a short hash of its full path, so two repos with the same folder
+    /// name never share one.
+    func backupFolder(_ repo: String) -> String? {
+        guard let base = backupBase, !base.isEmpty else { return nil }
+        var h: UInt64 = 0xcbf29ce484222325   // FNV-1a: stable across launches, unlike Hashable
+        for b in URL(fileURLWithPath: repo).resolvingSymlinksInPath().path.utf8 { h = (h ^ UInt64(b)) &* 0x100000001b3 }
+        return "\(base)/\((repo as NSString).lastPathComponent)-\(String(format: "%08x", UInt32(truncatingIfNeeded: h)))"
+    }
+
+    private func backupEntries(in folder: String) -> [BackupInfo] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [])
             .filter { $0.hasPrefix("backup-") && !$0.hasSuffix(".partial") }
-            .sorted(by: >)
             .map { BackupInfo(name: $0, path: "\(folder)/\($0)") }
+    }
+
+    /// Newest first, by modification time: names carry local time, which repeats or runs backward across DST and travel.
+    private func newestFirst(_ list: [BackupInfo]) -> [BackupInfo] {
+        func mtime(_ b: BackupInfo) -> Date { ((try? FileManager.default.attributesOfItem(atPath: b.path))?[.modificationDate] as? Date) ?? .distantPast }
+        return list.sorted { (mtime($0), $0.name) > (mtime($1), $1.name) }
+    }
+
+    /// Also lists the old name-only folder, so backups made before folders were keyed by path are still found.
+    /// shortcut: that old folder may hold another same-named repo's backups (they were never told apart); it is
+    /// never pruned, and the risk fades as old backups age out.
+    public func backups(_ repo: String) -> [BackupInfo] {
+        guard let folder = backupFolder(repo), let base = backupBase else { return [] }
+        return newestFirst(backupEntries(in: folder) + backupEntries(in: "\(base)/\((repo as NSString).lastPathComponent)"))
     }
 
     /// Deletes all but the newest `keep` backups of this repo. Zero keeps everything.
     public func pruneBackups(_ repo: String, keep: Int) {
         guard keep > 0 else { return }
-        for old in backups(repo).dropFirst(keep) {
+        // Only this repo's own folder: the old name-only folder may hold another repo's backups.
+        guard let folder = backupFolder(repo) else { return }
+        for old in newestFirst(backupEntries(in: folder)).dropFirst(keep) {
             do { try FileManager.default.removeItem(atPath: old.path); log("Removed old backup \(old.name)\n") }
             catch { log("Could not remove old backup \(old.path): \(error.localizedDescription)\n") }
         }
