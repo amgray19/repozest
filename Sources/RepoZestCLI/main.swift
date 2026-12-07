@@ -33,7 +33,7 @@ func option(_ f: String) -> String? {
 if args.isEmpty || flag("--help") || flag("-h") { say(usage); exit(0) }
 let push = flag("--push"), yes = flag("--yes"), noBackup = flag("--no-backup")
 let dataFolder = option("--data-folder").map { URL(fileURLWithPath: $0) }
-    ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("RepoZest")
+    ?? Migration.appSupport.appendingPathComponent("RepoZest")
 let command = args.removeFirst()
 
 struct SavedProfiles: Decodable { var profiles: [Profile]; var defaultID: UUID? }

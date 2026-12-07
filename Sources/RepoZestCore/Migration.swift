@@ -5,14 +5,22 @@ import Foundation
 public enum Migration {
     public static let oldName = "RepoCleaner", oldDomain = "com.leftwardlabs.repocleaner"
 
+    /// The folder that holds the RepoZest data folder: Application Support on the Mac, %APPDATA% on Windows.
+    public static var appSupport: URL {
+        #if os(Windows)
+        if let folder = ProcessInfo.processInfo.environment["APPDATA"], !folder.isEmpty { return URL(fileURLWithPath: folder, isDirectory: true) }
+        #endif
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    }
+
     /// The defaults to read settings from, migrated first, so the first launch after the rename sees the user's settings.
-    public static func migrated(support: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0],
+    public static func migrated(support: URL = Migration.appSupport,
                                 defaults: UserDefaults = .standard, from oldDomain: String = Migration.oldDomain) -> UserDefaults {
         fromRepoCleaner(support: support, defaults: defaults, from: oldDomain, mergePending: true)
         return defaults
     }
 
-    public static func fromRepoCleaner(support: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0],
+    public static func fromRepoCleaner(support: URL = Migration.appSupport,
                                        defaults: UserDefaults = .standard, from oldDomain: String = Migration.oldDomain,
                                        mergePending: Bool = false) {
         guard !defaults.bool(forKey: "migratedFromRepoCleaner") else { return }
