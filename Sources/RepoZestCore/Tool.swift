@@ -67,7 +67,9 @@ public enum Tool {
             && !p.replacingOccurrences(of: "/", with: "\\").lowercased().contains(#"\microsoft\windowsapps\"#)
     }
 
-    public static func path(_ name: String, searching dirs: [String] = dirs) throws -> String {
+    public static func path(_ name: String) throws -> String { try path(name, searching: dirs) }
+
+    static func path(_ name: String, searching dirs: [String]) throws -> String {
         let name = name == "python3" ? "python" : name   // python.org's installer has no python3.exe
         var found: String?
         if isAbsolute(name) {

@@ -8,7 +8,7 @@ extension Engine {
     static func folderSize(_ repo: String) -> Int64 {
         let skip: Set<String> = ["node_modules", ".venv", "venv"]
         let undo = URL(fileURLWithPath: repo).appendingPathComponent(".git/repocleaner").path
-        let keys: Set<URLResourceKey> = [.isDirectoryKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey, .nameKey]
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey, .fileSizeKey, .nameKey]
         guard let walk = FileManager.default.enumerator(at: URL(fileURLWithPath: repo), includingPropertiesForKeys: Array(keys)) else { return 0 }
         var total: Int64 = 0
         for case let url as URL in walk {
@@ -17,7 +17,7 @@ extension Engine {
                 if skip.contains(v.name ?? "") || url.path == undo { walk.skipDescendants() }
                 continue
             }
-            total += Int64(v.totalFileAllocatedSize ?? v.fileAllocatedSize ?? 0)
+            total += Int64(v.totalFileAllocatedSize ?? v.fileAllocatedSize ?? v.fileSize ?? 0)   // Windows Foundation has no allocated sizes
         }
         return total
     }
