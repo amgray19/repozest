@@ -170,12 +170,21 @@ extension Engine {
 
     /// Opens the backup as Git would and compares its commit count with the original. An archive's `.git` is
     /// unpacked to a scratch folder on this Mac for the check, then deleted.
+    static let emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
     public func verifyBackup(_ dest: String, of repo: String) async throws {
         let expected = try await git(repo, ["rev-list", "--all", "--count"])
         func check(_ copy: String) async throws {
-            guard try await Tool.run("git", ["fsck", "--no-dangling", "--no-progress"], in: copy, log: { _ in }).code == 0,
-                  let n = try? await git(copy, ["rev-list", "--all", "--count"]), n == expected else {
-                throw Failure("The backup at \(dest) didn't check out (git fsck or the commit count failed), so history was not rewritten.")
+            let fsck = try await Tool.run("git", ["fsck", "--no-dangling", "--no-progress"], in: copy)
+            // Git treats the empty tree as always present and often never stores it, so fsck reports it missing
+            // (an old reflog entry is enough) in a repository that is whole. Any other finding still fails.
+            let found = fsck.out.split(separator: "\n").map(String.init).filter { $0 != "missing tree \(Self.emptyTree)" }
+            guard fsck.code == 0 || found.isEmpty else {
+                throw Failure("The backup at \(dest) didn't pass git fsck (\(found.first ?? "exit \(fsck.code)")), so history was not rewritten.")
+            }
+            let n = try? await git(copy, ["rev-list", "--all", "--count"])
+            guard n == expected else {
+                throw Failure("The backup at \(dest) has \(n ?? "no readable") commits and the repository has \(expected), so history was not rewritten.")
             }
         }
         if dest.hasSuffix(".tar") {

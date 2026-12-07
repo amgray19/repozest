@@ -205,3 +205,36 @@ private func shas(_ f: Fixture) async throws -> String {
     try await e.undo(f.repo)
     #expect(try await shas(f) == before)
 }
+
+@Test func backupOfARepositoryMissingOnlyTheEmptyTreeStillChecksOut() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    // A commit whose tree is the empty tree, which git never stored: fsck reports "missing tree" and exits 2.
+    let c = try await Fixture.git(["commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", "empty"], in: f.repo).trimmingCharacters(in: .whitespacesAndNewlines)
+    _ = try await Fixture.git(["update-ref", "refs/heads/empty", c], in: f.repo)
+    try? FileManager.default.removeItem(atPath: "\(f.repo)/.git/objects/4b/825dc642cb6eb9a060e54bf8d69288fbee4904")
+    #expect(try await Tool.run("git", ["fsck", "--no-dangling", "--no-progress"], in: f.repo).code != 0)
+    let backup = try await e.backup(f.repo)   // backup() runs the check
+    #expect(FileManager.default.fileExists(atPath: backup))
+}
+
+@Test func backupMissingARealObjectFailsTheCheck() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    let tree = try await Fixture.git(["rev-parse", "HEAD^{tree}"], in: f.repo).trimmingCharacters(in: .whitespacesAndNewlines)
+    try FileManager.default.removeItem(atPath: "\(f.repo)/.git/objects/\(tree.prefix(2))/\(tree.dropFirst(2))")
+    await #expect(throws: Failure.self) { try await e.backup(f.repo) }
+}
+
+@Test func backupProgressReadsTheArchiveBeingWritten() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    #expect(await e.backupProgress(f.repo) == nil)
+    let partial = f.repo + "-growing.tar.partial"; defer { try? FileManager.default.removeItem(atPath: partial) }
+    try Data(count: 4096).write(to: URL(fileURLWithPath: partial))
+    Engine.partials.withLock { $0[f.repo] = partial }; defer { Engine.partials.withLock { $0[f.repo] = nil } }
+    #expect(await e.backupProgress(f.repo) == 4096)
+    // Keyed by the repository's full path: another repository never reads this one's progress.
+    let other = try await Fixture.make(); defer { other.cleanup() }
+    #expect(await e.backupProgress(other.repo) == nil)
+}

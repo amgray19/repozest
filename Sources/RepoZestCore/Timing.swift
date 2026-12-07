@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// How big a backup will be, and how far along one is, so a run can say how long it will take.
 extension Engine {
@@ -22,13 +23,15 @@ extension Engine {
         return total
     }
 
+    /// The archive each repository's backup is writing right now, so progress is one stat of a known file.
+    /// Listing the backup folder instead took up to 30 seconds on a network share that was busy taking the backup.
+    static let partials = Mutex<[String: String]>([:])
+
     /// Bytes written so far to the backup in progress for this repository, or nil when none is being written.
     /// Archive backups are one growing file, so this is one stat; file-by-file backups aren't measured.
     @concurrent public func backupProgress(_ repo: String) async -> Int64? {
-        guard let folder = backupFolder(repo) else { return nil }
-        guard let partial = ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [])
-            .filter({ $0.hasSuffix(".tar.partial") }).max() else { return nil }
-        return (try? FileManager.default.attributesOfItem(atPath: "\(folder)/\(partial)")[.size] as? Int64) ?? nil
+        guard let partial = Self.partials.withLock({ $0[repo] }) else { return nil }
+        return (try? FileManager.default.attributesOfItem(atPath: partial)[.size] as? Int64) ?? nil
     }
 
     /// Whether the backup folder is on another machine (a NAS or file server), where the link speed decides how long backups take.

@@ -399,6 +399,8 @@ public struct Engine: Sendable {
             switch backupMode {
             case .archive:
                 try FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true)
+                Self.partials.withLock { $0[repo] = partial }
+                defer { Self.partials.withLock { $0[repo] = nil } }
                 // Uncompressed: Git objects are already compressed, and one sequential file is what makes it fast.
                 // The undo bundles are a second copy of the history: leave them out.
                 try await must("tar", ["-cf", partial] + skip.flatMap { ["--exclude", $0] } + ["--exclude", "./\(name)/.git/repocleaner"]
