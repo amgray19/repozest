@@ -40,17 +40,38 @@ public enum Tool {
     public static func run(_ name: String, _ args: [String], in dir: String? = nil,
                            env: [String: String] = [:], input: Data? = nil, log: Log? = nil) async throws -> (code: Int32, out: String) {
         let exe = try path(name)
-        let args = name == "git" ? gitHardening + args : args
-        return try await withCheckedThrowingContinuation { done in
-            // A GCD thread, so a long rewrite or push never ties up Swift's cooperative pool.
-            DispatchQueue.global(qos: .userInitiated).async {
-                done.resume(with: Result { try runBlocking(exe, args, dir, env, log, input: input) })
+        // A stalled HTTPS transfer (git has no default low-speed limit) must not hang forever; callers' own -c settings come later and win.
+        let args = name == "git" ? gitHardening + ["-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=60"] + args : args
+        let handle = Handle()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { done in
+                // A GCD thread, so a long rewrite or push never ties up Swift's cooperative pool.
+                DispatchQueue.global(qos: .userInitiated).async {
+                    done.resume(with: Result { try runBlocking(exe, args, dir, env, log, input: input, handle: handle) })
+                }
             }
+        } onCancel: { handle.cancel() }
+    }
+
+    /// Lets task cancellation end the child process, even if cancel arrives before the process starts.
+    final class Handle: @unchecked Sendable {
+        private let lock = NSLock()
+        private var process: Process?, cancelled = false
+        func start(_ p: Process) throws {
+            lock.lock(); defer { lock.unlock() }
+            try p.run()
+            process = p
+            if cancelled { p.terminate() }
+        }
+        func cancel() {
+            lock.lock(); defer { lock.unlock() }
+            cancelled = true
+            process?.terminate()
         }
     }
 
     static func runBlocking(_ exe: String, _ args: [String], _ dir: String?,
-                            _ env: [String: String], _ log: Log?, input: Data? = nil) throws -> (code: Int32, out: String) {
+                            _ env: [String: String], _ log: Log?, input: Data? = nil, handle: Handle = Handle()) throws -> (code: Int32, out: String) {
         let p = Process(), pipe = Pipe()
         p.executableURL = URL(fileURLWithPath: exe)
         p.arguments = args
@@ -59,13 +80,13 @@ public enum Tool {
         e["PATH"] = dirs.joined(separator: ":")
         e["GIT_TERMINAL_PROMPT"] = "0"   // a GUI app has no terminal: fail instead of hanging
         e["GIT_PAGER"] = "cat"
-        e["GIT_SSH_COMMAND"] = e["GIT_SSH_COMMAND"] ?? "ssh -o BatchMode=yes"
+        e["GIT_SSH_COMMAND"] = e["GIT_SSH_COMMAND"] ?? "ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4"
         p.environment = e.merging(env) { $1 }
         let stdin = input.map { _ in Pipe() }
         p.standardInput = stdin ?? FileHandle.nullDevice
         p.standardOutput = pipe
         p.standardError = log == nil ? FileHandle.nullDevice : pipe
-        try p.run()
+        try handle.start(p)
         if let stdin, let input {
             // Written from another thread: a large input would otherwise block while the output pipe fills.
             DispatchQueue.global().async { stdin.fileHandleForWriting.write(input); try? stdin.fileHandleForWriting.close() }
