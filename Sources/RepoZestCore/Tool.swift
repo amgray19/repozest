@@ -26,18 +26,66 @@ public func webURL(_ remote: String) -> URL? {
 }
 
 public enum Tool {
+    #if os(Windows)
+    /// The inherited PATH (Windows spells the key "Path"), minus the Microsoft Store's app aliases: its python.exe and
+    /// python3.exe are stubs that open the Store instead of running Python.
+    static let dirs: [String] = (ProcessInfo.processInfo.environment.first { $0.key.uppercased() == "PATH" }?.value ?? "")
+        .split(separator: ";").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "\"")) }
+        .filter { !$0.isEmpty && !$0.replacingOccurrences(of: "/", with: "\\").lowercased().contains(#"\microsoft\windowsapps"#) }
+    static let pathExtensions = (ProcessInfo.processInfo.environment.first { $0.key.uppercased() == "PATHEXT" }?.value ?? ".COM;.EXE;.BAT;.CMD")
+        .split(separator: ";").map { $0.lowercased() }
+    #else
     static let dirs = ["/opt/homebrew/bin", "/usr/local/bin",
                        "/Library/Frameworks/Python.framework/Versions/Current/bin", "/usr/bin", "/bin"]
+    #endif
 
     /// A repo's own config can name programs for read-only git to run (core.fsmonitor, and gpg.program through
     /// log.showSignature), and scanned repos are untrusted. Neither override changes commits or pushes.
     static let gitHardening = ["-c", "core.fsmonitor=false", "-c", "log.showSignature=false"]
 
+    /// A full path, never searched for: "/x", and on Windows also "C:\x", "C:/x", and UNC "\\server\share".
+    static func isAbsolute(_ p: String) -> Bool {
+        #if os(Windows)
+        let c = Array(p.utf8.prefix(3))
+        let drive = c.count == 3 && (c[0] | 0x20 >= 97 && c[0] | 0x20 <= 122) && c[1] == 58 && (c[2] == 92 || c[2] == 47)
+        return drive || p.hasPrefix(#"\\"#) || p.hasPrefix("//") || p.hasPrefix("/")
+        #else
+        return p.hasPrefix("/")
+        #endif
+    }
+
+    #if os(Windows)
+    /// Windows has no execute bit: a program is a file whose extension is in PATHEXT.
+    static func isProgram(_ p: String) -> Bool {
+        var dir: ObjCBool = false
+        return FileManager.default.fileExists(atPath: p, isDirectory: &dir) && !dir.boolValue
+            && pathExtensions.contains("." + (p as NSString).pathExtension.lowercased())
+            && !p.replacingOccurrences(of: "/", with: "\\").lowercased().contains(#"\microsoft\windowsapps\"#)
+    }
+
+    public static func path(_ name: String) throws -> String {
+        let name = name == "python3" ? "python" : name   // python.org's installer has no python3.exe
+        if isAbsolute(name) {
+            if isProgram(name) { return name }
+        } else if name == "tar", let root = ProcessInfo.processInfo.environment.first(where: { $0.key.uppercased() == "SYSTEMROOT" })?.value,
+                  isProgram(#"\#(root)\System32\tar.exe"#) {
+            // Windows' own bsdtar, the same tar as the Mac's. Git for Windows' GNU tar reads "C:" in a path as a remote host.
+            return #"\#(root)\System32\tar.exe"#
+        } else {
+            let exts = pathExtensions.contains("." + (name as NSString).pathExtension.lowercased()) ? [""] : pathExtensions
+            for d in dirs {
+                for ext in exts where isProgram(#"\#(d)\\#(name)\#(ext)"#) { return #"\#(d)\\#(name)\#(ext)"# }
+            }
+        }
+        throw Failure("\(name) was not found. Install Git for Windows (git-scm.com) and Python 3 (python.org), then try again.")
+    }
+    #else
     public static func path(_ name: String) throws -> String {
         if name.hasPrefix("/"), FileManager.default.isExecutableFile(atPath: name) { return name }   // absolute: no PATH search
         for d in dirs where FileManager.default.isExecutableFile(atPath: "\(d)/\(name)") { return "\(d)/\(name)" }
         throw Failure("\(name) was not found. Install Apple's Command Line Tools: xcode-select --install")
     }
+    #endif
 
     /// Runs a tool and waits for it. With `log`, stdout and stderr are merged and streamed as they arrive.
     /// Without it, stderr is dropped, or handed to `errors` (redacted) once the tool exits.
@@ -83,7 +131,12 @@ public enum Tool {
         p.arguments = args
         if let dir { p.currentDirectoryURL = URL(fileURLWithPath: dir) }
         var e = ProcessInfo.processInfo.environment
+        #if os(Windows)
+        e = e.filter { $0.key.uppercased() != "PATH" }   // one key: Windows matches names in any case
+        e["Path"] = dirs.joined(separator: ";")
+        #else
         e["PATH"] = dirs.joined(separator: ":")
+        #endif
         e["GIT_TERMINAL_PROMPT"] = "0"   // a GUI app has no terminal: fail instead of hanging
         e["GIT_PAGER"] = "cat"
         e["GIT_SSH_COMMAND"] = e["GIT_SSH_COMMAND"] ?? "ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4"
@@ -100,7 +153,9 @@ public enum Tool {
         if let stdin, let input {
             // Written from another thread: a large input would otherwise block while the output pipe fills.
             // No SIGPIPE and a throwing write: a child that exits early must not kill the app.
+            #if !os(Windows)   // Windows has no SIGPIPE: the write just fails
             _ = fcntl(stdin.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+            #endif
             DispatchQueue.global().async { try? stdin.fileHandleForWriting.write(contentsOf: input); try? stdin.fileHandleForWriting.close() }
         }
         var all = Data(), pending = Data()
