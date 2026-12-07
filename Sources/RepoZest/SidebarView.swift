@@ -91,7 +91,7 @@ struct FailureBanner: View {
         let failed = model.failed
         VStack(alignment: .leading, spacing: 8) {
             Label(plural(failed.count, "Failed Push", "Failed Pushes"), systemImage: "exclamationmark.triangle.fill")
-                .font(.callout.weight(.semibold)).foregroundStyle(.red)
+                .font(.callout.weight(.semibold)).foregroundStyle(Color.dangerText)
             Text(failed.map(\.name).joined(separator: ", ")).font(.caption).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled)
             Button { model.retryFailed() } label: { Text("Retry Failed Pushes").frame(maxWidth: .infinity) }
         }
@@ -185,7 +185,7 @@ struct IdentityFooter: View {
                 if !model.backupsEnabled {
                     Text("Backups off, 7-day undo only").font(.caption).foregroundStyle(.secondary)
                 } else if let problem, !model.backupFolder.isEmpty {
-                    Text(problem).font(.caption).foregroundStyle(.orange).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(problem).font(.caption).foregroundStyle(Color.warnText).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .id(volumes)

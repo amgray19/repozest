@@ -22,5 +22,5 @@ import Testing
     b.append(String(repeating: "a", count: 400_001))
     b.flush()
     #expect(b.text.count == 300_000)
-    #expect(b.tail.count == 30_000)
+    #expect(b.tail.count == 8_000)
 }

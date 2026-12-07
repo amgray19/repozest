@@ -11,7 +11,7 @@ public struct LogBuffer: Sendable {
     public mutating func flush() {
         text += pending; pending = ""
         if text.utf8.count > 400_000 { text = String(text.suffix(300_000)) }
-        tail = String(text.suffix(30_000))
+        tail = String(text.suffix(8_000))
     }
     public mutating func clear() { self = LogBuffer() }
 }

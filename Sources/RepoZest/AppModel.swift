@@ -52,6 +52,10 @@ struct Repo: Identifiable {
     var method = CleanMethod.rewrite
     /// When the last clean's local undo point was saved, if it is still within 7 days.
     var undoDate: Date?
+    /// `undoDate` unless the point has aged past `Engine.undoDays` while the app stayed open.
+    var liveUndoDate: Date? {
+        undoDate.flatMap { Engine.undoPointExpired($0) ? nil : $0 }
+    }
     var hook = HookState.none
     /// Secrets found by a scan; the ticked ones are removed in the next clean.
     var secrets: [SecretFinding]?
@@ -312,7 +316,13 @@ struct SavedProfiles: Codable {
     private func scheduleSave() {
         guard loaded, !saveScheduled else { return }
         saveScheduled = true
-        Task { saveScheduled = false; saveRepos(); writeFinderStatus() }
+        Task { saveScheduled = false; saveRepos(); writeFinderStatus(); updateBadge() }
+    }
+
+    /// The Dock badge counts failed pushes, whatever changed them: a run, Check All Again, or Remove from List.
+    private func updateBadge() {
+        let n = failed.count, label = n > 0 ? "\(n)" : nil
+        if NSApp.dockTile.badgeLabel != label { NSApp.dockTile.badgeLabel = label }
     }
 
     /// `-dataFolder <path>` on the command line keeps a test copy's list and profiles away from the real ones.
@@ -376,6 +386,7 @@ struct SavedProfiles: Codable {
 
     @ObservationIgnored private var lastFinderStatus = Data()
     @ObservationIgnored private var finderGroupLogged = false
+    @ObservationIgnored private var finderWriteLogged = false
     /// Shared with the sandboxed Finder extension; nil without a team-signed build. A test copy (`-dataFolder`) keeps it in its own folder.
     static var finderFolder: URL? {
         if UserDefaults(suiteName: nil)?.volatileDomain(forName: UserDefaults.argumentDomain)["dataFolder"] != nil { return supportFolder }
@@ -392,9 +403,15 @@ struct SavedProfiles: Codable {
             if !finderGroupLogged { finderGroupLogged = true; append("No App Group container (ad hoc build): Finder badges are off.\n") }
             return
         }
-        try? data.write(to: group.appendingPathComponent("finder.json"), options: .atomic)
-        // The old copy lived in the data folder, outside the extension's sandbox reach.
-        try? FileManager.default.removeItem(at: Self.supportFolder.appendingPathComponent("finder.json"))
+        do { try data.write(to: group.appendingPathComponent("finder.json"), options: .atomic) } catch {
+            lastFinderStatus = Data()   // retried at the next change
+            if !finderWriteLogged { finderWriteLogged = true; append("Couldn't update Finder badges, so they may be out of date: \(message(error))\n") }
+            return
+        }
+        // The old copy lived in the data folder, outside the extension's sandbox reach. A test copy keeps its live one there.
+        if group.standardizedFileURL != Self.supportFolder.standardizedFileURL {
+            try? FileManager.default.removeItem(at: Self.supportFolder.appendingPathComponent("finder.json"))
+        }
     }
 
     private func saveRepos() {
@@ -433,7 +450,6 @@ struct SavedProfiles: Codable {
     @ObservationIgnored private var logFlush: Task<Void, Never>?
     func append(_ s: String) {
         logBuffer.append(s)
-        diskLog.append(s)
         hasLog = true
         guard logFlush == nil else { return }
         logFlush = Task { [weak self] in
@@ -444,12 +460,14 @@ struct SavedProfiles: Codable {
     }
     private func flushLog() {
         logFlush = nil
+        // The disk copy is written on the same 150 ms beat: one write per flush, not per progress chunk.
+        if !logBuffer.pending.isEmpty { diskLog.append(logBuffer.pending) }
         logBuffer.flush()
         log = logBuffer.text; logTail = logBuffer.tail
     }
     /// The whole log including text still waiting on the coalescing timer.
     func fullLog() -> String { logFlush?.cancel(); flushLog(); return log }
-    func clearLog() { logFlush?.cancel(); logFlush = nil; logBuffer.clear(); log = ""; logTail = ""; hasLog = false }
+    func clearLog() { logFlush?.cancel(); flushLog(); logBuffer.clear(); log = ""; logTail = ""; hasLog = false }
 
     // MARK: State
 
@@ -507,6 +525,11 @@ struct SavedProfiles: Codable {
 
     var subtitle: String {
         if let scanning { return scanning }
+        // One operation outside a run (undo, restore, hook, scheduled clean) has no count: name its step instead.
+        if running, total == 0 {
+            for r in repos { if case .working(let step) = r.status { return "\(r.name): \(step)" } }
+            return "Working…"
+        }
         if running { return "Working on \(min(done + 1, total)) of \(total)" + (stopRequested ? ", stopping after this one" : "") }
         if repos.isEmpty { return "No repositories" }
         return "\(plural(repos.count, "repository", "repositories")), \(runnable) ready"
@@ -538,15 +561,20 @@ struct SavedProfiles: Codable {
                 if !offline.contains(where: { $0.path == s.path }) { offline.append(s) }
                 append("Drive not connected, kept in the list for when it is: \(s.path)\n"); continue
             }
-            guard fm.fileExists(atPath: s.path), !repos.contains(where: { $0.id == s.path }) else {
+            guard fm.fileExists(atPath: s.path) else {
                 append("Removed from the list, folder no longer exists: \(s.path)\n"); continue
             }
-            var r = Repo(id: s.path)
-            r.includeOverride = s.include; r.dirtyAction = s.dirtyAction; r.profileOverride = s.profile
-            r.scope = s.scope ?? Scope(); r.method = s.method ?? .rewrite; r.autoCleanOverride = s.autoClean; r.hookOverride = s.hook; r.trashAfterPush = s.trashAfterPush ?? false
-            repos.append(r)
+            // A folder opened at launch (Dock, open -a, Finder service) may already be in the list: it still gets its saved choices.
+            if !repos.contains(where: { $0.id == s.path }) { repos.append(Repo(id: s.path)) }
+            update(s.path) { r in
+                r.includeOverride = s.include; r.dirtyAction = s.dirtyAction; r.profileOverride = s.profile
+                r.scope = s.scope ?? Scope(); r.method = s.method ?? .rewrite; r.autoCleanOverride = s.autoClean; r.hookOverride = s.hook
+                if s.trashAfterPush == true { r.trashAfterPush = true }
+            }
         }
         lastSaved = saved.filter { s in repos.contains { $0.id == s.path } || offline.contains(s) }
+        // Unreadable entries were copied aside above: one write drops them, so the copy and alert don't repeat every launch.
+        if saved.count < entries.count { lastSaved = [] }
         loaded = true
         saveRepos(); saveProfiles()
         selection = selection ?? repos.first?.id
@@ -557,6 +585,19 @@ struct SavedProfiles: Codable {
         await refreshAIList()
         startWatcher()
         await inspectAll(repos.map(\.id))
+        await checkForUpdatesIfDue()
+        // A long menu-bar session still gets the daily checks; each is rate-limited to once a day, so an hourly look is enough.
+        Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(3600))
+                guard let self else { return }
+                await self.refreshAIList()
+                await self.checkForUpdatesIfDue()
+            }
+        }
+    }
+
+    private func checkForUpdatesIfDue() async {
         if autoUpdate, checkIsDue(last: UserDefaults.standard.object(forKey: "lastUpdateCheck") as? Date) {
             await checkForUpdates(userInitiated: false)
         }
@@ -582,7 +623,8 @@ struct SavedProfiles: Codable {
     private func probe(_ id: String) async {
         guard let r = repo(id), !r.info.origin.isEmpty else { return }
         let access = await engine(for: id).writeAccess(id)
-        update(id) { $0.access = access }
+        // A probe that can't decide (timeout, network) never clears a known Not Yours.
+        update(id) { if access != .unknown || $0.access != .no { $0.access = access } }
         if access == .no { append("\(r.name): \(redact(r.info.origin)) does not accept pushes from you, so it is marked Not Yours.\n") }
     }
 
@@ -664,6 +706,7 @@ struct SavedProfiles: Codable {
                 if !repos.contains(where: { $0.id == root }) {
                     var r = Repo(id: root); r.trashAfterPush = trashAfterPush
                     repos.append(r); added.append(root)
+                    offline.removeAll { $0.path == root }   // the live entry replaces a kept one from a disconnected drive
                 }
                 if selection == nil { selection = root }
             }
@@ -690,16 +733,19 @@ struct SavedProfiles: Codable {
                 if let held { $0.status = .error(held) } else if $0.status == .inspecting { $0.status = .ready }
             }
             await applyHook(id)
-        } catch { update(id) { if !$0.status.isWorking { $0.status = .error(message(error)) } } }
+        } catch {
+            append("ERROR: \((id as NSString).lastPathComponent): \(message(error))\n")
+            update(id) { if !$0.status.isWorking { $0.status = .error(message(error)) } }
+        }
     }
 
     func refresh() {
         guard !running else { return }
         Task {
-            for r in repos {
-                guard !running else { break }   // a run started mid-loop: leave its repositories alone
-                update(r.id) { $0.status = .inspecting; $0.verification = nil }
-                await inspect(r.id)
+            await forEach(repos.map(\.id)) { id in
+                guard !self.running else { return }   // a run started mid-refresh: leave its repositories alone
+                self.update(id) { $0.status = .inspecting; $0.verification = nil }
+                await self.inspect(id)
             }
         }
     }
@@ -736,6 +782,7 @@ struct SavedProfiles: Codable {
     func remove(_ id: String) {
         guard !running else { return }
         repos.removeAll { $0.id == id }
+        offline.removeAll { $0.path == id }
         if selection == id { selection = repos.first?.id }
     }
 
@@ -761,22 +808,33 @@ struct SavedProfiles: Codable {
         scanning = "Finding repositories…"
         Task {
             let paths = await Engine.findReposInBackground(under: base, hidden: hidden)
-            var found: [Candidate] = [], notMine = 0
-            // shortcut: checks repos one at a time; parallelize if scans of 100+ repos feel slow
-            for (i, path) in paths.enumerated() {
-                scanning = "Checking \(i + 1) of \(paths.count)…"
-                let root = await engine.root(of: path) ?? path
-                let profile = profile(forPath: root)
-                guard !repos.contains(where: { $0.id == root }), !found.contains(where: { $0.id == root }),
-                      let info = try? await engine(for: root).inspect(root, withStatus: false), !info.isClean else { continue }
+            // Shared by the checks running a few at a time; results keep the order the paths were found in.
+            @MainActor final class Tally { var found: [Int: Candidate] = [:], seen: Set<String> = [], checked = 0, notMine = 0, failed = 0 }
+            let tally = Tally(), order = Dictionary(paths.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+            await forEach(paths) { path in
+                tally.checked += 1
+                self.scanning = "Checking \(tally.checked) of \(paths.count)…"
+                let root = await self.engine.root(of: path) ?? path
+                guard !self.repos.contains(where: { $0.id == root }), tally.seen.insert(root).inserted else { return }
+                let profile = self.profile(forPath: root)
+                let info: Inspection
+                do { info = try await self.engine(for: root).inspect(root, withStatus: false) } catch {
+                    tally.failed += 1
+                    self.append("Couldn't check \(root): \(self.message(error))\n")
+                    return
+                }
+                guard !info.isClean else { return }
                 // A repo with none of your commits is someone else's project or a tool install: never offer to rewrite it.
-                if profile.identity.isSet, !info.analysis.hasYours { notMine += 1; continue }
+                if profile.identity.isSet, !info.analysis.hasYours { tally.notMine += 1; return }
                 // Shared history (often someone else's project you committed to) starts unticked.
-                found.append(Candidate(id: root, info: info, pick: info.analysis.kept == 0))
+                tally.found[order[path] ?? 0] = Candidate(id: root, info: info, pick: info.analysis.kept == 0)
             }
+            var found = tally.found.sorted { $0.key < $1.key }.map(\.value)
+            let notMine = tally.notMine
             let older = await olderCopies(found)
             for i in found.indices { if let live = older[found[i].id] { found[i].olderThan = live; found[i].pick = false } }
-            append("Scanned \(base.path): \(paths.count) found, \(found.count) need cleaning, \(notMine) with none of your commits left out.\n")
+            append("Scanned \(base.path): \(paths.count) found, \(found.count) need cleaning, \(notMine) with none of your commits left out"
+                   + (tally.failed > 0 ? ", \(tally.failed) couldn't be checked (see above).\n" : ".\n"))
             scanning = nil
             candidates = found
             showScan = true
@@ -786,6 +844,7 @@ struct SavedProfiles: Codable {
     func addCandidates() {
         let picked = candidates.filter { c in c.pick && !repos.contains { $0.id == c.id } }
         repos += picked.map { Repo(id: $0.id) }
+        offline.removeAll { o in picked.contains { $0.id == o.path } }
         if selection == nil { selection = picked.first?.id }
         showScan = false
         Task { await inspectAll(picked.map(\.id)) }   // full check, now that the user chose them
@@ -827,8 +886,9 @@ struct SavedProfiles: Codable {
 
     /// Runs every job without stopping to ask: the confirmation sheet already showed what will happen.
     func start(_ run: PendingRun, push: Bool) {
+        // Something else (a scheduled clean) may have started while the sheet was open: say so and keep the sheet.
+        guard !running else { alert("RepoZest is busy", "Another task is running. Try again when it finishes."); return }
         pendingRun = nil
-        guard !running else { return }
         running = true; stopRequested = false; done = 0; total = run.jobs.count
         Task {
             var ran: [String] = []
@@ -846,7 +906,7 @@ struct SavedProfiles: Codable {
                 ran.append(id)
                 done += 1
             }
-            running = false; stopRequested = false
+            running = false; stopRequested = false; total = 0   // zero: no run, so Stop and the count are off for solo work
             lastRun = ran.compactMap { id in
                 repo(id).map { r in
                     var result = report[id] ?? RunResult(id: id, status: r.status)
@@ -1047,8 +1107,10 @@ struct SavedProfiles: Codable {
         guard alert("Strip large files from \(r.name)?",
                     "RepoZest backs it up first, then removes every file over 95 MB from its entire history and pushes again. Only the backup can bring those files back.",
                     confirm: "Strip and Push", destructive: true) else { return }
+        // The alert spins the run loop, so a scheduled clean may have started while it was open.
+        guard !running else { alert("RepoZest is busy", "Another task is running. Try again when it finishes."); return }
         let engine = engine(for: id)
-        running = true; done = 0; total = 1
+        running = true   // one repository, no count: Stop stays off, as for other single operations
         Task {
             do {
                 try await safetyCopy(id, engine, backups: backupsEnabled)
@@ -1060,14 +1122,14 @@ struct SavedProfiles: Codable {
                 append("ERROR: \(message(error))\n")
                 update(id) { $0.status = .error(message(error)) }
             }
-            done = 1; running = false
+            running = false
             finished()
         }
     }
 
     private func finished() {
         let n = failed.count
-        NSApp.dockTile.badgeLabel = n > 0 ? "\(n)" : nil
+        updateBadge()
         if !NSApp.isActive {
             NSApp.requestUserAttention(.informationalRequest)
             let needs = lastRun.filter { r in repo(r.id)?.needsYou ?? false }.count

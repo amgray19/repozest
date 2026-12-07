@@ -38,7 +38,7 @@ extension AppModel {
     // MARK: Undo and restore
 
     func undo(_ id: String) {
-        guard let r = repo(id), let date = r.undoDate else { return }
+        guard let r = repo(id), let date = r.liveUndoDate else { return }
         Task {
             let losses = (try? await engine(for: id).undoLosses(id)) ?? []
             let lost = losses.isEmpty ? "" : "\n\nUndo would lose work done since the clean: " + losses.map(\.line).joined(separator: "; ") + "."

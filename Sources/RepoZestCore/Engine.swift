@@ -202,13 +202,14 @@ public struct Engine: Sendable {
     public func inspect(_ repo: String, withStatus: Bool = true) async throws -> Inspection {
         var i = Inspection()
         let key = await historyKey(repo)
+        loadHistoryFile()
         if let key, let hit = Self.history.withLock({ $0[repo] }), hit.key == key {
             i.analysis = hit.analysis; i.finderFiles = hit.finderFiles
         } else {
             i.analysis = rules.analyze(try await commits(repo))
             let finder = (try? await git(repo, ["log", "--all", "--format=%H", "--", Self.finderGlob]))?.split(separator: "\n").count
             i.finderFiles = finder ?? 0
-            if let key, let finder { let a = i.analysis; Self.history.withLock { $0[repo] = (key, a, finder) } }
+            if let key, let finder { let a = i.analysis; Self.history.withLock { $0[repo] = (key, a, finder) }; saveHistoryFile() }
         }
         i.dirty = withStatus ? !(try await git(repo, Self.trackedChanges)).isEmpty : false
         i.origin = await origin(repo)
@@ -220,6 +221,63 @@ public struct Engine: Sendable {
     /// The last history results per repo. The two full-history logs are the slow part of inspect, which runs several
     /// times per repo per run, so they are reused while every ref tip, HEAD, the scope, and the rules are unchanged.
     static let history = OSAllocatedUnfairLock(initialState: [String: (key: String, analysis: Analysis, finderFiles: Int)]())
+
+    /// Where the history results persist across launches; nil keeps them in memory only. The key guards staleness.
+    public var historyFile: URL?
+    private struct HistoryEntry: Codable { var key: String, analysis: Analysis, finderFiles: Int }
+    private struct HistoryEnvelope: Codable { var version: Int, entries: [String: HistoryEntry] }
+    /// Bump when `Rules.analyze`, AI-name matching, or `Analysis` change meaning: a file with another version is discarded.
+    static let historyVersion = 1
+    /// Files already read this process, so each `historyFile` loads once.
+    private static let historyLoaded = OSAllocatedUnfairLock(initialState: Set<URL>())
+    private static let saveQueued = OSAllocatedUnfairLock(initialState: false)
+
+    func loadHistoryFile() {
+        guard let url = historyFile else { return }
+        let first = Self.historyLoaded.withLock { $0.insert(url).inserted }
+        guard first, let data = try? Data(contentsOf: url),
+              let saved = try? JSONDecoder().decode(HistoryEnvelope.self, from: data), saved.version == Self.historyVersion else { return }
+        Self.history.withLock { h in for (r, e) in saved.entries where h[r] == nil { h[r] = (e.key, e.analysis, e.finderFiles) } }
+    }
+
+    /// Writes once for a burst of cache misses (the first inspect sweep), so N repos do not cost N writes.
+    private func saveHistoryFile() {
+        guard historyFile != nil, Self.saveQueued.withLock({ let was = $0; $0 = true; return !was }) else { return }
+        Task.detached(priority: .utility) { [self] in
+            try? await Task.sleep(for: .seconds(2))
+            Self.saveQueued.withLock { $0 = false }
+            writeHistoryFile()
+        }
+    }
+
+    /// Snapshots under the lock, then encodes and writes outside it so callers of `history` never wait on the disk.
+    func writeHistoryFile() {
+        guard let url = historyFile else { return }
+        // Repos that are gone from disk are left out, so removed repos do not pile up in the file.
+        let out = Self.history.withLock { h in
+            h.filter { FileManager.default.fileExists(atPath: $0.key) }
+                .mapValues { HistoryEntry(key: $0.key, analysis: $0.analysis, finderFiles: $0.finderFiles) }
+        }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(HistoryEnvelope(version: Self.historyVersion, entries: out)) { try? data.write(to: url, options: .atomic) }
+    }
+
+    /// Test hook: forget the in-memory results and let the file load again.
+    static func resetHistoryForTests() {
+        history.withLock { $0 = [:] }
+        historyLoaded.withLock { $0 = [] }
+    }
+
+    /// The AI-share chart for a repo, reused while `historyKey` is unchanged so reselecting a repo does not re-read the full log.
+    public func aiShare(_ repo: String) async throws -> AIShare {
+        let key = await historyKey(repo)
+        if let key, let hit = Self.shares.withLock({ $0[repo] }), hit.key == key { return hit.share }
+        let share = rules.aiShare(try await commits(repo))
+        if let key { Self.shares.withLock { $0[repo] = (key, share) } }
+        return share
+    }
+
+    static let shares = OSAllocatedUnfairLock(initialState: [String: (key: String, share: AIShare)]())
 
     /// Changes whenever anything `inspect` reads from history could; nil when the refs can't be read (no caching).
     func historyKey(_ repo: String) async -> String? {

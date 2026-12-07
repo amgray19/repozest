@@ -24,6 +24,10 @@ private func adaptive(_ light: Int, _ dark: Int) -> Color {
 }
 
 extension Color {
+    /// Status words on the pale backdrop; the system hues are about 2:1 there, these pass 4.5:1 in light mode.
+    static let warnText = adaptive(0x8A3B00, 0xFF9F0A)
+    static let okText = adaptive(0x1B6B2E, 0x32D74B)
+    static let dangerText = adaptive(0xB3261E, 0xFF6961)
     /// Solid fill for the sidebar footer: the gradient's darkest blue, so it reads as part of the window.
     static let footer = adaptive(0xE9F0FF, 0x0B1633)
 }

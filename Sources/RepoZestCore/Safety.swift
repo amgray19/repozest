@@ -9,17 +9,17 @@ public struct BackupInfo: Sendable, Identifiable, Equatable {
     public var date: Date? { Self.date(named: name) }
     /// New stamps are UTC and end in "Z" so a timezone change never shifts them. Older stamps have no "Z" and were local time.
     /// A formatter per call: DateFormatter is not Sendable, and these run from several threads.
-    static func formatter(utc: Bool) -> DateFormatter {
+    static func formatter(utc: Bool, timeZone: TimeZone = .current) -> DateFormatter {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = utc ? TimeZone(identifier: "UTC") : .current
+        f.timeZone = utc ? TimeZone(identifier: "UTC") : timeZone
         f.dateFormat = utc ? "yyyyMMddHHmmss'Z'" : "yyyyMMddHHmmss"
         return f
     }
-    public static func date(named name: String) -> Date? {
+    public static func date(named name: String, legacyTimeZone: TimeZone = .current) -> Date? {
         let rest = name.dropFirst("backup-".count)
         if rest.dropFirst(14).first == "Z" { return formatter(utc: true).date(from: String(rest.prefix(15))) }
-        let legacy = formatter(utc: false)
+        let legacy = formatter(utc: false, timeZone: legacyTimeZone)
         return legacy.date(from: String(rest.prefix(14)))
     }
 }
@@ -54,8 +54,9 @@ extension Engine {
         let dir = try await undoFolder(repo)
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         expireUndo(in: dir)
-        var path = "\(dir)/undo-\(Self.stamp()).bundle"
-        while FileManager.default.fileExists(atPath: path) { path = path.replacingOccurrences(of: ".bundle", with: "-1.bundle") }
+        let stamp = Self.stamp()
+        var n = 0, path = "\(dir)/undo-\(stamp).bundle"
+        while FileManager.default.fileExists(atPath: path) { n += 1; path = "\(dir)/undo-\(stamp)-\(n).bundle" }
         try await must("git", ["bundle", "create", "--quiet", path, "--branches", "--tags"], in: repo, shown: "git bundle create (local undo point)")
         guard try await Tool.run("git", ["bundle", "verify", "--quiet", path], in: repo).code == 0 else {
             try? FileManager.default.removeItem(atPath: path)
@@ -83,7 +84,12 @@ extension Engine {
                     let p = "\(dir)/\(n)"
                     return (p, ((try? FileManager.default.attributesOfItem(atPath: p))?[.modificationDate] as? Date) ?? .distantPast)
                 }).max(by: { $0.1 < $1.1 }) else { return nil }
-        return Date().timeIntervalSince(date) > Double(Self.undoDays) * 86_400 ? nil : (path, date)
+        return Self.undoPointExpired(date) ? nil : (path, date)
+    }
+
+    /// True once an undo point is older than `undoDays`.
+    public static func undoPointExpired(_ date: Date, now: Date = Date()) -> Bool {
+        now.timeIntervalSince(date) > Double(undoDays) * 86_400
     }
 
     /// A branch or tag that Undo would delete or move back, with the commits only it holds.
@@ -97,16 +103,23 @@ extension Engine {
 
     /// Every branch and tag tip as it stands now, written next to the newest undo bundle. Called when a rewrite finishes.
     func recordUndoTips(_ repo: String) async {
-        guard let point = await undoPoint(repo),
-              let tips = try? await git(repo, ["for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", "refs/tags"]) else { return }
-        try? tips.write(toFile: point.path + ".tips", atomically: true, encoding: .utf8)
+        guard let point = await undoPoint(repo) else { return }
+        do {
+            let tips = try await git(repo, ["for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", "refs/tags"])
+            try tips.write(toFile: point.path + ".tips", atomically: true, encoding: .utf8)
+        } catch {
+            log("The undo tip record was not saved, so Undo will list every branch and tag not in the undo point: \(error.localizedDescription)\n")
+        }
     }
 
-    /// What Undo would throw away: branches and tags made, or moved, after the clean. Empty when nothing changed or the
-    /// undo point predates the tip record.
+    /// What Undo would throw away: branches and tags made, or moved, after the clean. Empty when nothing changed.
+    /// Without a tip record (its write failed, or the app quit first), every branch and tag the undo point lacks is listed.
     public func undoLosses(_ repo: String) async throws -> [UndoLoss] {
-        guard let point = await undoPoint(repo),
-              let text = try? String(contentsOfFile: point.path + ".tips", encoding: .utf8) else { return [] }
+        guard let point = await undoPoint(repo) else { return [] }
+        let tips = try? String(contentsOfFile: point.path + ".tips", encoding: .utf8)
+        // Same "sha ref" lines as the tip record; refs in the bundle are skipped below, since a clean moves them all.
+        var text = tips ?? ""
+        if tips == nil { text = (try? await git(repo, ["bundle", "list-heads", point.path])) ?? "" }
         var recorded: [String: String] = [:]
         for line in text.split(separator: "\n") {
             let f = line.split(separator: " ", maxSplits: 1).map(String.init)
@@ -117,7 +130,7 @@ extension Engine {
         var losses: [UndoLoss] = []
         for line in try await git(repo, ["for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", "refs/tags"]).split(separator: "\n") {
             let f = line.split(separator: " ", maxSplits: 1).map(String.init)
-            guard f.count == 2, recorded[f[1]] != f[0] else { continue }
+            guard f.count == 2, recorded[f[1]] != f[0], tips != nil || recorded[f[1]] == nil else { continue }
             let n = Int(try await git(repo, ["rev-list", "--count", f[1]] + (known.isEmpty ? [] : ["--not"] + known))) ?? 0
             losses.append(UndoLoss(ref: f[1], commits: n, added: recorded[f[1]] == nil))
         }
@@ -197,8 +210,9 @@ extension Engine {
 
     /// Newest first, by modification time: names carry local time, which repeats or runs backward across DST and travel.
     private func newestFirst(_ list: [BackupInfo]) -> [BackupInfo] {
-        func mtime(_ b: BackupInfo) -> Date { ((try? FileManager.default.attributesOfItem(atPath: b.path))?[.modificationDate] as? Date) ?? .distantPast }
-        return list.sorted { (mtime($0), $0.name) > (mtime($1), $1.name) }
+        // One stat per backup, not per comparison: the folder is often a network share.
+        list.map { b in (b, ((try? FileManager.default.attributesOfItem(atPath: b.path))?[.modificationDate] as? Date) ?? .distantPast) }
+            .sorted { ($0.1, $0.0.name) > ($1.1, $1.0.name) }.map(\.0)
     }
 
     /// Also lists the old name-only folder, so backups made before folders were keyed by path are still found.

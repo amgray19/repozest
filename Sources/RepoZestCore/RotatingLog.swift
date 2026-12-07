@@ -10,18 +10,31 @@ public final class RotatingLog: @unchecked Sendable {
     }
     public var previousURL: URL { url.appendingPathExtension("1") }
 
+    /// One handle stays open and the size is tracked in memory, so an append is a single write.
+    private var handle: FileHandle?
+    private var size = 0
+
     public func append(_ s: String) {
         lock.lock(); defer { lock.unlock() }
         let fm = FileManager.default
-        try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let size = (try? fm.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
-        if size >= limit { try? fm.removeItem(at: previousURL); try? fm.moveItem(at: url, to: previousURL) }
-        if !fm.fileExists(atPath: url.path) { fm.createFile(atPath: url.path, contents: nil) }
-        guard let h = try? FileHandle(forWritingTo: url) else { return }
-        defer { try? h.close() }
-        _ = try? h.seekToEnd()
-        try? h.write(contentsOf: Data(s.utf8))
+        if handle != nil && size >= limit {
+            try? handle?.close(); handle = nil
+            try? fm.removeItem(at: previousURL); try? fm.moveItem(at: url, to: previousURL)
+        }
+        if handle == nil {
+            try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            size = (try? fm.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
+            if size >= limit { try? fm.removeItem(at: previousURL); try? fm.moveItem(at: url, to: previousURL); size = 0 }
+            if !fm.fileExists(atPath: url.path) { fm.createFile(atPath: url.path, contents: nil) }
+            handle = try? FileHandle(forWritingTo: url)
+            _ = try? handle?.seekToEnd()
+        }
+        let data = Data(s.utf8)
+        guard (try? handle?.write(contentsOf: data)) != nil else { try? handle?.close(); handle = nil; return }
+        size += data.count
     }
+
+    deinit { try? handle?.close() }
 
     /// Older file first, then the current one.
     public func contents() -> String {

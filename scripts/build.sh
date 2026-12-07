@@ -8,8 +8,9 @@ RELEASE=0; [ "${1:-}" = "--release" ] && RELEASE=1
 ID="$(security find-identity -v -p codesigning | grep -o '"Developer ID Application: Leftward Labs LLC ([A-Z0-9]*)"' | head -1 | tr -d '"' || true)"
 if [ -n "$ID" ]; then SIGN=(--sign "$ID" --timestamp); else SIGN=(--sign -); fi
 if [ $RELEASE = 1 ] && [ -z "$ID" ]; then echo "--release needs the Developer ID Application certificate in the Keychain."; exit 1; fi
-swift test 2>&1 | grep -E '✘|Expectation failed|error:|Test run with' || true
-swift test >/dev/null 2>&1 || { echo "Tests failed: run swift test"; exit 1; }
+TESTS=0; OUT="$(swift test 2>&1)" || TESTS=$?
+echo "$OUT" | grep -E '✘|Expectation failed|error:|Test run with' || true
+[ $TESTS = 0 ] || { echo "Tests failed: run swift test"; exit 1; }
 # Releases run on Apple silicon and Intel; local installs build only this Mac's architecture, which is faster.
 ARCH=(); [ $RELEASE = 1 ] && ARCH=(--arch arm64 --arch x86_64)
 for product in RepoZest RepoZestCLI RepoZestFinder; do swift build -c release ${ARCH[@]+"${ARCH[@]}"} --product $product; done

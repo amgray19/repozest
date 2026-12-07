@@ -24,7 +24,11 @@ extension AppModel {
             for delay in [10, 60, 300] {
                 try? await Task.sleep(for: .seconds(delay))
                 guard githubToken == token, githubLogin == nil else { return }
-                if await signIn(token: token, source: source, save: false) == nil { return }
+                if await signIn(token: token, source: source, save: false) == nil {
+                    // An offline launch couldn't put back protection left lifted; retry now that GitHub answers.
+                    await restoreLiftedProtection()
+                    return
+                }
             }
         }
     }
@@ -138,13 +142,20 @@ extension AppModel {
 
     /// At launch: protection left lifted by an interrupted push goes back on.
     func restoreLiftedProtection() async {
-        for l in Self.loadLifted() {
+        let (records, unreadable) = LiftedProtection.loadChecked(Self.liftedURL)
+        if let unreadable {
+            alert("Branch protection may still be off", "RepoZest couldn't read its saved protection record after an interrupted push. The file is at \(unreadable.path). Check branch protection in your repositories' settings on GitHub.")
+        }
+        for l in records {
             guard let gh = gitHub else {
                 alert("Branch protection is still off", "A push through protection on \(l.owner)/\(l.name) was interrupted. Sign in to GitHub in Settings so RepoZest can turn it back on, or turn it back on in the repository's settings on GitHub.")
                 return
             }
             let left = await putBack(l, gh)
-            if left.isEmpty { try? saveLifted(nil, owner: l.owner, name: l.name); append("Protection on \(l.owner)/\(l.name) put back after an interrupted push.\n") }
+            if left.isEmpty {
+                do { try saveLifted(nil, owner: l.owner, name: l.name) } catch { append("Couldn't clear the saved protection record for \(l.owner)/\(l.name): \(message(error))\n") }
+                append("Protection on \(l.owner)/\(l.name) put back after an interrupted push.\n")
+            }
             else { alert("Protection is still off on \(l.owner)/\(l.name)", "Couldn't put back: \(left.joined(separator: ", ")). Turn it back on in the repository's settings on GitHub.") }
         }
     }

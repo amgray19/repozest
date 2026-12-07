@@ -8,15 +8,17 @@ public enum Migration {
     /// The defaults to read settings from, migrated first, so the first launch after the rename sees the user's settings.
     public static func migrated(support: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0],
                                 defaults: UserDefaults = .standard, from oldDomain: String = Migration.oldDomain) -> UserDefaults {
-        fromRepoCleaner(support: support, defaults: defaults, from: oldDomain)
+        fromRepoCleaner(support: support, defaults: defaults, from: oldDomain, mergePending: true)
         return defaults
     }
 
     public static func fromRepoCleaner(support: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0],
-                                       defaults: UserDefaults = .standard, from oldDomain: String = Migration.oldDomain) {
+                                       defaults: UserDefaults = .standard, from oldDomain: String = Migration.oldDomain,
+                                       mergePending: Bool = false) {
         guard !defaults.bool(forKey: "migratedFromRepoCleaner") else { return }
         let fm = FileManager.default
         let old = support.appendingPathComponent(oldName), new = support.appendingPathComponent("RepoZest")
+        let pendingKey = "repoCleanerCopyPending"
         if fm.fileExists(atPath: old.path), !fm.fileExists(atPath: new.path) {
             // Copy to a sibling and rename on success, so a failed copy never leaves a partial RepoZest folder.
             let temp = support.appendingPathComponent("RepoZest.migrating")
@@ -24,8 +26,28 @@ public enum Migration {
                 try? fm.removeItem(at: temp)
                 try fm.copyItem(at: old, to: temp)
                 try fm.moveItem(at: temp, to: new)
-            } catch { try? fm.removeItem(at: temp); NSLog("RepoZest could not copy \(old.path): \(error)"); return }   // try again next launch
+            } catch { try? fm.removeItem(at: temp); defaults.set(true, forKey: pendingKey); NSLog("RepoZest could not copy \(old.path): \(error)"); return }   // try again next launch
+        } else if defaults.bool(forKey: pendingKey), fm.fileExists(atPath: old.path) {
+            // Only the once-per-launch startup call merges; repeat calls in the failed launch must not overwrite what the app just wrote.
+            guard mergePending else { return }
+            // The failed launch already created RepoZest with defaults; the old files are the user's real data, so they replace same-named ones.
+            do {
+                for name in try fm.contentsOfDirectory(atPath: old.path) {
+                    let dest = new.appendingPathComponent(name), src = old.appendingPathComponent(name)
+                    var isDir: ObjCBool = false
+                    if fm.fileExists(atPath: dest.path, isDirectory: &isDir) {
+                        if isDir.boolValue { continue }   // shortcut: a folder (Logs) already in RepoZest is kept as is, not merged per file
+                        let temp = new.appendingPathComponent(".migrating-\(name)")
+                        try? fm.removeItem(at: temp)
+                        try fm.copyItem(at: src, to: temp)
+                        _ = try fm.replaceItemAt(dest, withItemAt: temp)
+                    } else {
+                        try fm.copyItem(at: src, to: dest)
+                    }
+                }
+            } catch { NSLog("RepoZest could not merge \(old.path): \(error)"); return }
         }
+        defaults.removeObject(forKey: pendingKey)
         for (key, value) in defaults.persistentDomain(forName: oldDomain) ?? [:] where defaults.object(forKey: key) == nil {
             defaults.set(value, forKey: key)
         }

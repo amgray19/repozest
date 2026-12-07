@@ -353,6 +353,7 @@ struct GitHubSettings: View {
                                 Text(error == nil && flow != nil && device == nil ? "Asking GitHub for a code…" : "Sign in with your GitHub account in the browser.")
                                 Spacer()
                                 Button("Sign In with GitHub…") { startDevice(clientID) }
+                                    .disabled(flow != nil)
                             }
                         }
                     }
@@ -375,10 +376,12 @@ struct GitHubSettings: View {
             }
         }
         .formStyle(.grouped)
+        .onDisappear { flow?.cancel() }
     }
 
     private func startDevice(_ clientID: String) {
         error = nil
+        flow?.cancel()
         flow = Task {
             do {
                 let code = try await GitHub.startDeviceFlow(clientID: clientID)

@@ -18,6 +18,11 @@ public struct GitHubRepo: Sendable, Equatable, Decodable, Identifiable {
     public let cloneUrl: String
     public let pushedAt: Date?
     public var id: String { fullName }
+
+    /// Normalized remote by repo id; merge-tolerant so a repeated id cannot trap.
+    public static func remoteKeys(_ repos: [GitHubRepo]) -> [String: String] {
+        Dictionary(repos.map { ($0.id, Engine.normalizeRemote($0.cloneUrl)) }, uniquingKeysWith: { a, _ in a })
+    }
 }
 
 public struct GitHubPull: Sendable, Equatable, Decodable, Identifiable {
@@ -163,11 +168,6 @@ public struct GitHub: Sendable {
             if batch.count < 100 { break }
         }
         return all
-    }
-
-    public func setPullBody(_ owner: String, _ name: String, _ number: Int, _ body: String) async throws {
-        let (data, code) = try await send("PATCH", "/repos/\(owner)/\(name)/pulls/\(number)", body: ["body": body])
-        guard code == 200 else { throw Self.failure(code, data) }
     }
 
     // MARK: Branch protection

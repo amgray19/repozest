@@ -78,6 +78,7 @@ extension Engine {
                     DispatchQueue.global().async { inp.fileHandleForWriting.write(request); try? inp.fileHandleForWriting.close() }
                     let data = out.fileHandleForReading.readDataToEndOfFile()
                     p.waitUntilExit()
+                    guard p.terminationStatus == 0 else { throw Failure("git cat-file failed (exit \(p.terminationStatus))") }
                     return data
                 })
             }
@@ -123,9 +124,11 @@ extension Engine {
             while i < data.endIndex, let nl = data[i...].firstIndex(of: 0x0A) {
                 let header = String(decoding: data[i..<nl], as: UTF8.self).split(separator: " ")
                 guard header.count == 3, let size = Int(header[2]) else { break }
-                let start = data.index(after: nl), end = data.index(start, offsetBy: size)
+                let start = data.index(after: nl)
+                guard size >= 0, data.distance(from: start, to: data.endIndex) >= size else { throw Failure("git cat-file output was cut short") }
+                let end = data.index(start, offsetBy: size)
                 let blob = data[start..<end]
-                i = data.index(after: end)   // the newline after each object
+                i = end < data.endIndex ? data.index(after: end) : end   // the newline after each object
                 guard !blob.prefix(8000).contains(0) else { continue }
                 let text = String(decoding: blob, as: UTF8.self), range = NSRange(text.startIndex..., in: text)
                 for (label, regex) in Self.tokenPatterns {

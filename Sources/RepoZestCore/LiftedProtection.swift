@@ -11,13 +11,16 @@ public struct LiftedProtection: Codable, Sendable, Equatable {
 
     /// Every record in the file, one per repository. Reads the old single-record file too.
     /// A file that doesn't decode is moved aside to `<name>.<time>.bad`, never overwritten, since it may hold protection still off.
-    public static func load(_ url: URL) -> [LiftedProtection] {
-        guard let data = try? Data(contentsOf: url) else { return [] }
-        if let all = try? JSONDecoder().decode([LiftedProtection].self, from: data) { return all }
-        if let one = try? JSONDecoder().decode(LiftedProtection.self, from: data) { return [one] }
+    public static func load(_ url: URL) -> [LiftedProtection] { loadChecked(url).records }
+
+    /// Same as `load`, plus `unreadable`: where the file that didn't decode now sits (the `.bad` copy, or `url` itself if the move failed), so a caller can warn that protection may still be off.
+    public static func loadChecked(_ url: URL) -> (records: [LiftedProtection], unreadable: URL?) {
+        guard let data = try? Data(contentsOf: url) else { return ([], nil) }
+        if let all = try? JSONDecoder().decode([LiftedProtection].self, from: data) { return (all, nil) }
+        if let one = try? JSONDecoder().decode(LiftedProtection.self, from: data) { return ([one], nil) }
         let bad = url.appendingPathExtension("\(Int(Date().timeIntervalSince1970)).bad")
-        try? FileManager.default.moveItem(at: url, to: bad)
-        return []
+        do { try FileManager.default.moveItem(at: url, to: bad) } catch { return ([], url) }
+        return ([], bad)
     }
 
     /// Saves one repository's record (nil removes it) and leaves other repositories' records alone. Deletes the file when none are left.

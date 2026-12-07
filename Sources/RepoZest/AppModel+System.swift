@@ -44,10 +44,19 @@ extension AppModel {
         guard !running else { return }
         await autoCleanNew()
         var newly: [String] = [], failed: [String] = [], failedRepos: [String] = []
+        var checked = Set<String>()   // repos read fine this pass; skipped repos keep their notified state
         for r in repos where !r.notYours && r.olderThan == nil {
             let before = r.info.isClean
-            guard let info = try? await engine(for: r.id).inspect(r.id) else { failed.append(r.name); failedRepos.append(r.id); continue }
+            guard !running else { break }   // a run started mid-loop; it re-reads each repo when done
+            guard repo(r.id)?.status.isWorking != true else { continue }
+            let info: Inspection
+            do { info = try await engine(for: r.id).inspect(r.id) } catch {
+                append("\(r.name): couldn't check: \(message(error))\n")
+                failed.append(r.name); failedRepos.append(r.id); continue
+            }
+            guard !running, repo(r.id)?.status.isWorking != true else { continue }   // a run began during the read; its result is stale
             update(r.id) { $0.info = info }
+            checked.insert(r.id)
             if before && !info.isClean { newly.append(r.name) }
         }
         lastWatch = Date()
@@ -55,7 +64,7 @@ extension AppModel {
         if !failedIDs.isSubset(of: notifiedFailures) && !failed.isEmpty {
             notify("Couldn't check \(plural(failed.count, "repository", "repositories"))", "\(failed.prefix(4).joined(separator: ", "))\(failed.count > 4 ? " and more" : "").")
         }
-        notifiedFailures = failedIDs   // cleared once a repo checks fine again, so a later failure notifies anew
+        notifiedFailures = failedIDs.union(notifiedFailures.subtracting(checked))   // cleared once a repo checks fine again, so a later failure notifies anew
         if !newly.isEmpty {
             notify(plural(newly.count, "repository needs", "repositories need") + " cleaning again",
                    "New AI co-author lines or commits to claim in \(newly.prefix(4).joined(separator: ", "))\(newly.count > 4 ? " and more" : "").")
@@ -184,7 +193,7 @@ extension AppModel {
             default: break
             }
         } catch {
-            if userInitiated { alert("Couldn't check for updates", message(error)) }
+            if userInitiated { alert("Couldn't check for updates", message(error)) } else { append("Update check failed: \(message(error))\n") }
         }
     }
 

@@ -37,7 +37,7 @@ let dataFolder = option("--data-folder").map { URL(fileURLWithPath: $0) }
 let command = args.removeFirst()
 
 struct SavedProfiles: Decodable { var profiles: [Profile]; var defaultID: UUID? }
-struct SavedRepo: Decodable { var path: String; var profile: UUID?; var scope: Scope? }
+struct SavedRepo: Decodable { var path: String; var profile: UUID?; var scope: Scope?; var method: String? }
 let defaults = UserDefaults(suiteName: "com.leftwardlabs.repozest") ?? .standard
 let profilesURL = dataFolder.appendingPathComponent("profiles.json")
 let saved: SavedProfiles? = {
@@ -47,7 +47,19 @@ let saved: SavedProfiles? = {
         return nil
     }
 }()
-let list = (try? JSONDecoder().decode([SavedRepo].self, from: Data(contentsOf: dataFolder.appendingPathComponent("repos.json")))) ?? []
+let reposURL = dataFolder.appendingPathComponent("repos.json")
+let list: [SavedRepo] = {
+    guard let data = try? Data(contentsOf: reposURL) else { return [] }
+    guard let entries = try? JSONDecoder().decode([Lossy<SavedRepo>].self, from: data) else {
+        FileHandle.standardError.write(Data("Warning: \(reposURL.path) is unreadable, so the app's list, profile choices, and scopes are not used.\n".utf8))
+        return []
+    }
+    let kept = entries.compactMap(\.value)
+    if kept.count < entries.count {
+        FileHandle.standardError.write(Data("Warning: \(plural(entries.count - kept.count, "entry", "entries")) in \(reposURL.path) couldn't be read and \(entries.count - kept.count == 1 ? "is" : "are") skipped.\n".utf8))
+    }
+    return kept
+}()
 
 let filterRepo: String = {
     // The executable's real path, never argv[0]: run from PATH that is a bare name, which would resolve against the
@@ -109,14 +121,16 @@ do {
         let paths = args.isEmpty ? list.map(\.path) : args
         if paths.isEmpty { fail("No repositories given, and the app's list is empty.") }
         for p in paths {
-            let r = await root(p)
+            // Not root(): one saved repository on a disconnected drive must not stop the rest from being reported.
+            let full = URL(fileURLWithPath: p).standardizedFileURL.path
+            guard let r = await engine(for: full).0.root(of: full) else { say("\(p): not available"); continue }
             let (e, _) = await engine(for: r)
             say(describe(r, try await e.inspect(r)))
         }
 
     case "preview":
         let r = await target()
-        let (e, p) = await engine(for: r)
+        let (e, _) = await engine(for: r)
         let plan = e.rules.plan(try await e.commits(r))
         say("\(plural(plan.count, "commit changes", "commits change")):")
         for c in plan {
@@ -140,6 +154,16 @@ do {
         if await e.writeAccess(r) == .no { fail("The remote doesn't accept pushes from you. RepoZest leaves someone else's project alone.") }
         do { try await e.checkRemoteNotAhead(r) } catch let gap as RemoteAhead where gap.gap == .behind {
             say("Catching up with the remote first."); try await e.takeRemote(r); try await e.checkRemoteNotAhead(r)
+        }
+        // The app's How to Clean choice: a .mailmap and a normal push, never a rewrite or force-push.
+        if list.first(where: { $0.path == r })?.method == "mailmap" {
+            let n = try await e.writeMailmap(r)
+            say(n == 0 ? ".mailmap already credits every address." : "Added \(plural(n, "line", "lines")) to .mailmap and committed it.")
+            if p.setRepoEmail { try await e.setLocalIdentity(r) }
+            guard push, !(try await e.inspect(r, withStatus: false).origin.isEmpty) else { say("Not pushed."); exit(0) }
+            let result = try await e.push(r, force: false)
+            guard result == .ok else { fail("Push failed: \(result)") }
+            say("Pushed."); exit(0)
         }
         if e.backupBase != nil { try await e.backup(r) } else { say("No backup folder: relying on the 7-day undo point.") }
         try await e.saveUndo(r)

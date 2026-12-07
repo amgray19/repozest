@@ -21,7 +21,7 @@ struct PreviewSheet: View {
                     .foregroundStyle(.secondary)
             }
             if let loadError {
-                Label(loadError, systemImage: "xmark.octagon").foregroundStyle(.red).frame(maxWidth: .infinity, maxHeight: .infinity)
+                Label(loadError, systemImage: "xmark.octagon").foregroundStyle(Color.dangerText).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let plan {
                 List(plan.prefix(limit)) { c in
                     VStack(alignment: .leading, spacing: 4) {
@@ -37,7 +37,7 @@ struct PreviewSheet: View {
                             Text("Committer becomes you").font(.callout)
                         }
                         ForEach(c.removedTrailers + c.removedFooters, id: \.self) { line in
-                            Text(line).font(.caption.monospaced()).strikethrough().foregroundStyle(.red)
+                            Text(line).font(.caption.monospaced()).strikethrough().foregroundStyle(Color.dangerText)
                                 .accessibilityLabel("Removed: \(line)")
                         }
                     }
@@ -75,13 +75,13 @@ extension PreviewSheet {
 
     @ViewBuilder var trialSummary: some View {
         if let trialError {
-            Label(trialError, systemImage: "xmark.octagon").foregroundStyle(.red).lineLimit(2)
+            Label(trialError, systemImage: "xmark.octagon").foregroundStyle(Color.dangerText).lineLimit(2)
         } else if let t = trial {
             if t.ok {
-                Label("The test copy came out exactly as listed, with no AI lines left.", systemImage: "checkmark.seal").foregroundStyle(.green)
+                Label("The test copy came out exactly as listed, with no AI lines left.", systemImage: "checkmark.seal").foregroundStyle(Color.okText)
             } else {
                 Label("The test copy differs: \(t.mismatches.first ?? "\(t.left.trailers + t.left.footers) AI lines left")\(t.mismatches.count > 1 ? " and \(t.mismatches.count - 1) more" : "")",
-                      systemImage: "exclamationmark.triangle").foregroundStyle(.orange).lineLimit(2)
+                      systemImage: "exclamationmark.triangle").foregroundStyle(Color.warnText).lineLimit(2)
             }
         }
     }
@@ -141,9 +141,12 @@ struct AddressesSheet: View {
 
 /// Your GitHub repositories that aren't on this Mac yet.
 struct GitHubReposSheet: View {
+    /// Normalized remotes by repo id, computed once at load: the row bodies re-run on every keystroke.
+    @State private var keys: [GitHubRepo.ID: String] = [:]
+    private func key(_ g: GitHubRepo) -> String { keys[g.id] ?? Engine.normalizeRemote(g.cloneUrl) }
     private var cloneLabel: String {
         let chosen = (all ?? []).filter { picked.contains($0.id) }
-        let existing = chosen.filter { onMac?[Engine.normalizeRemote($0.cloneUrl)] != nil }.count
+        let existing = chosen.filter { onMac?[key($0)] != nil }.count
         return existing == chosen.count && existing > 0 ? "Add \(existing)" : existing == 0 ? "Clone \(chosen.count)…" : "Add \(existing), Clone \(chosen.count - existing)…"
     }
 
@@ -167,7 +170,7 @@ struct GitHubReposSheet: View {
                     HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Looking for copies already on this Mac…").font(.callout).foregroundStyle(.secondary) }
                 }
             }
-            if let error { Text(error).foregroundStyle(.red) }
+            if let error { Text(error).foregroundStyle(Color.dangerText) }
             if let all {
                 let shown = all.filter { search.isEmpty || $0.fullName.localizedCaseInsensitiveContains(search) }
                 TextField("Search", text: $search)
@@ -175,24 +178,31 @@ struct GitHubReposSheet: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(g.fullName).font(.headline)
-                            if let paths = ambiguous[Engine.normalizeRemote(g.cloneUrl)] {
+                            if let paths = ambiguous[key(g)] {
                                 Text("\(paths.count) copies on this Mac: \(paths.map { ($0 as NSString).abbreviatingWithTildeInPath }.joined(separator: ", ")). Add the one you mean with Add Repositories.")
-                                    .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-                            } else if let path = onMac?[Engine.normalizeRemote(g.cloneUrl)] {
+                                    .font(.caption).foregroundStyle(Color.warnText).fixedSize(horizontal: false, vertical: true)
+                            } else if let path = onMac?[key(g)] {
                                 Text("On this Mac at \((path as NSString).abbreviatingWithTildeInPath)").font(.caption).foregroundStyle(.secondary)
                             } else {
                                 Text(g.pushedAt.map { "Pushed \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "").font(.caption).foregroundStyle(.secondary)
                             }
                         }
                         Spacer()
-                        if onMac?[Engine.normalizeRemote(g.cloneUrl)] != nil { Pill(text: "On this Mac", color: .green) }
+                        if onMac?[key(g)] != nil { Pill(text: "On this Mac", color: .green) }
                         VisibilityPill(isPrivate: g.private)
                         if g.fork { Pill(text: "Fork", color: .orange) }
                     }
                     .tag(g.id)
-                    .selectionDisabled(ambiguous[Engine.normalizeRemote(g.cloneUrl)] != nil)
+                    .selectionDisabled(ambiguous[key(g)] != nil)
                 }
                 .brandList()
+                .overlay {
+                    if all.isEmpty {
+                        ContentUnavailableView("Every GitHub Repository Is in Your List", systemImage: "checkmark.circle")
+                    } else if shown.isEmpty {
+                        ContentUnavailableView.search(text: search)
+                    }
+                }
             } else if error == nil {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -206,8 +216,8 @@ struct GitHubReposSheet: View {
                 Button("Cancel") { model.showGitHubRepos = false }.keyboardShortcut(.cancelAction)
                 Button(cloneLabel) {
                     let chosen = (all ?? []).filter { picked.contains($0.id) }
-                    let existing = chosen.compactMap { onMac?[Engine.normalizeRemote($0.cloneUrl)] }
-                    let toClone = chosen.filter { onMac?[Engine.normalizeRemote($0.cloneUrl)] == nil }
+                    let existing = chosen.compactMap { onMac?[key($0)] }
+                    let toClone = chosen.filter { onMac?[key($0)] == nil }
                     if !existing.isEmpty { model.add(existing.map { URL(fileURLWithPath: $0) }) }
                     if toClone.isEmpty { model.showGitHubRepos = false } else { model.clone(toClone, keep: keep) }
                 }
@@ -221,7 +231,10 @@ struct GitHubReposSheet: View {
             guard let gh = model.gitHub else { error = "Sign in to GitHub in Settings first."; return }
             do {
                 let local = Set(model.repos.map { Engine.normalizeRemote($0.info.origin) })
-                all = try await gh.myRepos().filter { !local.contains(Engine.normalizeRemote($0.cloneUrl)) }
+                let repos = try await gh.myRepos()
+                let normalized = GitHubRepo.remoteKeys(repos)
+                all = repos.filter { !local.contains(normalized[$0.id] ?? "") }
+                keys = normalized
             } catch { self.error = model.message(error); return }
             // Reads only each clone's config for its remote, so nothing in an unchosen repository runs.
             let home = FileManager.default.homeDirectoryForCurrentUser.path

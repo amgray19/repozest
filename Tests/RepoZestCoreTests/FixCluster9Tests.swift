@@ -15,11 +15,8 @@ import Testing
 
 @Test func legacyBackupStampReadsAsLocalTime() {
     let la = TimeZone(identifier: "America/Los_Angeles")!
-    let old = NSTimeZone.default
-    NSTimeZone.default = la
-    defer { NSTimeZone.default = old }
     var cal = Calendar(identifier: .gregorian)
     cal.timeZone = la
     let want = cal.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 7))!
-    #expect(BackupInfo.date(named: "backup-20261207070000") == want)
+    #expect(BackupInfo.date(named: "backup-20261207070000", legacyTimeZone: la) == want)
 }

@@ -82,7 +82,7 @@ struct AppCommands: Commands {
         }
         CommandMenu("Repository") {
             if model.running {
-                Button("Stop After This Repository") { model.stop() }.keyboardShortcut(".").disabled(model.stopRequested)
+                Button("Stop After This Repository") { model.stop() }.keyboardShortcut(".").disabled(model.stopRequested || model.total == 0)
             } else {
                 Button("Run") { model.run() }.keyboardShortcut("r").disabled(model.runnable == 0)
             }
@@ -100,7 +100,7 @@ struct AppCommands: Commands {
             Button("Preview Changes…") { model.showPreview = model.selection }
                 .keyboardShortcut("p", modifiers: [.command, .shift]).disabled(model.selection == nil)
             Button("Undo Last Clean…") { if let id = model.selection { model.undo(id) } }
-                .disabled(model.repo(model.selection)?.undoDate == nil || model.running)
+                .disabled(model.repo(model.selection)?.liveUndoDate == nil || model.running)
             Button("Remove from List") { if let id = model.selection { model.remove(id) } }
                 .keyboardShortcut(.delete, modifiers: [.command, .option]).disabled(model.selection == nil || model.running)
             Divider()

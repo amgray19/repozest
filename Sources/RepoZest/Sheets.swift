@@ -198,7 +198,10 @@ struct RunResultsSheet: View {
 
     var body: some View {
         let needs = model.lastRun.filter { r in model.repo(r.id)?.needsYou ?? false }
-        let done = model.lastRun.filter { if case .done = $0.status { true } else { false } }
+        let done = model.lastRun.filter { r in
+            if case .done = r.status { return !needs.contains { $0.id == r.id } }
+            return false
+        }
         let other = model.lastRun.filter { r in !needs.contains { $0.id == r.id } && !done.contains { $0.id == r.id } }
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {

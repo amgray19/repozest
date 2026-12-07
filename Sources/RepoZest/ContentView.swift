@@ -30,7 +30,7 @@ struct ContentView: View {
             ToolbarItem(placement: .primaryAction) {
                 if model.running {
                     Button { model.stop() } label: { Label(model.stopRequested ? "Stopping" : "Stop", systemImage: "stop.fill") }
-                        .labelStyle(.titleAndIcon).buttonStyle(.glassProminent).tint(.red).disabled(model.stopRequested)
+                        .labelStyle(.titleAndIcon).buttonStyle(.glassProminent).tint(.red).disabled(model.stopRequested || model.total == 0)
                         .help("Stop after the current repository finishes")
                 } else {
                     Button { model.run() } label: {

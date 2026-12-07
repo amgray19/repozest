@@ -41,8 +41,8 @@ public struct AIShare: Sendable, Equatable {
     public var percent: Int { commits == 0 ? 0 : Int((Double(aiCommits) / Double(commits) * 100).rounded()) }
 }
 
-public struct AuthorSummary: Sendable, Equatable, Identifiable {
-    public enum Role: Sendable { case you, alias, ai, kept }
+public struct AuthorSummary: Sendable, Equatable, Identifiable, Codable {
+    public enum Role: String, Sendable, Codable { case you, alias, ai, kept }
     public let line: String, email: String
     public let role: Role
     public var commits: Int
@@ -51,7 +51,7 @@ public struct AuthorSummary: Sendable, Equatable, Identifiable {
     public var id: String { line }
 }
 
-public struct Analysis: Sendable, Equatable {
+public struct Analysis: Sendable, Equatable, Codable {
     public var commits = 0
     /// Co-authored-by trailers naming an AI tool or you.
     public var trailers = 0
@@ -114,18 +114,25 @@ public struct Rules: Sendable {
         return names.first { l.contains($0.0) }?.1 ?? "Other AI"
     }
 
-    public var identity: Identity
+    public var identity: Identity { didSet { mine = Self.mine(identity, aliases) } }
     /// Other email addresses that are you.
-    public var aliases: [String]
+    public var aliases: [String] { didSet { mine = Self.mine(identity, aliases) } }
     /// Extra AI identities, matched as plain text, case ignored.
-    public var extraAI: [String]
+    public var extraAI: [String] { didSet { literals = Self.literals(extraAI) } }
+    /// Derived once here, not per call: isMine, role, and isAI run several times per commit.
+    private(set) var mine: Set<String>
+    private(set) var literals: [String]
 
     public init(identity: Identity, aliases: [String] = [], extraAI: [String] = []) {
         self.identity = identity; self.aliases = aliases; self.extraAI = extraAI
+        mine = Self.mine(identity, aliases); literals = Self.literals(extraAI)
     }
 
-    var mine: Set<String> {
-        Set(([identity.email] + aliases).map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter(Self.isAddress))
+    private static func mine(_ identity: Identity, _ aliases: [String]) -> Set<String> {
+        Set(([identity.email] + aliases).map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter(isAddress))
+    }
+    private static func literals(_ extraAI: [String]) -> [String] {
+        extraAI.map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty }
     }
 
     /// local@domain with no spaces or brackets. Anything looser could make a stray string match other people.
@@ -134,7 +141,6 @@ public struct Rules: Sendable {
         return parts.count == 2 && !parts[0].isEmpty && !parts[1].isEmpty
             && !s.contains(where: { $0.isWhitespace || "<>".contains($0) })
     }
-    var literals: [String] { extraAI.map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty } }
 
     public func isMine(_ email: String) -> Bool { mine.contains(email.trimmingCharacters(in: .whitespaces).lowercased()) }
 
@@ -220,13 +226,15 @@ public struct Rules: Sendable {
     public func aiShare(_ commits: [Commit], calendar: Calendar = .current) -> AIShare {
         var s = AIShare()
         var months: [Date: [String: Int]] = [:]
+        var cached: DateInterval?   // commits cluster by month, so one interval usually covers many
         for c in commits {
             s.commits += 1
             let tool = aiTool("\(c.authorName) <\(c.authorEmail)>")
                 ?? coAuthors(in: c.message).lazy.compactMap { self.aiTool($0) }.first
                 ?? footers(in: c.message).first.map(Self.footerTool)
             if let tool { s.aiCommits += 1; s.byTool[tool, default: 0] += 1 }
-            let month = calendar.dateInterval(of: .month, for: c.date)?.start ?? c.date
+            if cached?.contains(c.date) != true || c.date == cached?.end { cached = calendar.dateInterval(of: .month, for: c.date) }
+            let month = cached?.start ?? c.date
             months[month, default: [:]][tool ?? "People", default: 0] += 1
         }
         s.months = months.flatMap { m, tools in tools.map { AIShare.Month(month: m, tool: $0.key, commits: $0.value) } }

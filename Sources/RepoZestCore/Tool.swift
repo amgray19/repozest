@@ -99,7 +99,9 @@ public enum Tool {
         try handle.start(p)
         if let stdin, let input {
             // Written from another thread: a large input would otherwise block while the output pipe fills.
-            DispatchQueue.global().async { stdin.fileHandleForWriting.write(input); try? stdin.fileHandleForWriting.close() }
+            // No SIGPIPE and a throwing write: a child that exits early must not kill the app.
+            _ = fcntl(stdin.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+            DispatchQueue.global().async { try? stdin.fileHandleForWriting.write(contentsOf: input); try? stdin.fileHandleForWriting.close() }
         }
         var all = Data(), pending = Data()
         // Log whole lines only: a credential URL split across two reads would otherwise escape redaction.
