@@ -1,5 +1,5 @@
 import Foundation
-import os
+import Synchronization
 
 public struct Inspection: Sendable, Equatable {
     public var origin = ""
@@ -116,7 +116,7 @@ public struct Engine: Sendable {
 
     /// Query that must succeed.
     func git(_ repo: String, _ args: [String]) async throws -> String {
-        let err = OSAllocatedUnfairLock(initialState: "")
+        let err = Mutex("")
         let r = try await Tool.run("git", args, in: repo, errors: { s in err.withLock { $0 = s } })
         guard r.code == 0 else {
             throw Failure("git \(args.first ?? "") failed (exit \(r.code)) in \((repo as NSString).lastPathComponent)\(Self.cause(err.withLock { $0 }))")
@@ -171,6 +171,10 @@ public struct Engine: Sendable {
         while let url = e.nextObject() as? URL {
             guard (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
             if skip.contains(url.lastPathComponent) { e.skipDescendants(); continue }
+            #if os(Windows)
+            // Windows hides by file attribute, not by a leading dot.
+            if !hidden, url.lastPathComponent.hasPrefix(".") { e.skipDescendants(); continue }
+            #endif
             if fm.fileExists(atPath: url.appendingPathComponent(".git").path) { found.append(url.path); e.skipDescendants() }
             else if e.level >= maxDepth { e.skipDescendants() }
         }
@@ -220,7 +224,7 @@ public struct Engine: Sendable {
 
     /// The last history results per repo. The two full-history logs are the slow part of inspect, which runs several
     /// times per repo per run, so they are reused while every ref tip, HEAD, the scope, and the rules are unchanged.
-    static let history = OSAllocatedUnfairLock(initialState: [String: (key: String, analysis: Analysis, finderFiles: Int)]())
+    static let history = Mutex([String: (key: String, analysis: Analysis, finderFiles: Int)]())
 
     /// Where the history results persist across launches; nil keeps them in memory only. The key guards staleness.
     public var historyFile: URL?
@@ -229,8 +233,8 @@ public struct Engine: Sendable {
     /// Bump when `Rules.analyze`, AI-name matching, or `Analysis` change meaning: a file with another version is discarded.
     static let historyVersion = 1
     /// Files already read this process, so each `historyFile` loads once.
-    private static let historyLoaded = OSAllocatedUnfairLock(initialState: Set<URL>())
-    private static let saveQueued = OSAllocatedUnfairLock(initialState: false)
+    private static let historyLoaded = Mutex(Set<URL>())
+    private static let saveQueued = Mutex(false)
 
     func loadHistoryFile() {
         guard let url = historyFile else { return }
@@ -277,7 +281,7 @@ public struct Engine: Sendable {
         return share
     }
 
-    static let shares = OSAllocatedUnfairLock(initialState: [String: (key: String, share: AIShare)]())
+    static let shares = Mutex([String: (key: String, share: AIShare)]())
 
     /// Changes whenever anything `inspect` reads from history could; nil when the refs can't be read (no caching).
     func historyKey(_ repo: String) async -> String? {
@@ -405,7 +409,12 @@ public struct Engine: Sendable {
                                + ["-C", (repo as NSString).deletingLastPathComponent, "./" + name])   // "./": a folder named -x or @x is never an option
             case .files:
                 try FileManager.default.createDirectory(atPath: partial, withIntermediateDirectories: true)
+                #if os(Windows)
+                log("$ copy \(repo) to \(partial)\n")
+                try Self.copyFolder(repo, to: partial, skipping: Set(skip), skippingFromRoot: [".git/repocleaner"])   // no rsync on Windows
+                #else
                 try await must("rsync", ["-a"] + skip.map { "--exclude=\($0)" } + ["--exclude=/.git/repocleaner", repo + "/", partial + "/"])
+                #endif
             }
             try FileManager.default.moveItem(atPath: partial, toPath: dest)
         } catch {
@@ -448,7 +457,7 @@ public struct Engine: Sendable {
     /// A later force-push may replace a remote branch only while it still sits at that tip.
     func remoteTipsFile(_ repo: String) async throws -> String {
         let path = try await git(repo, ["rev-parse", "--git-path", "repozest-remote-tips"])
-        return path.hasPrefix("/") ? path : "\(repo)/\(path)"
+        return Tool.isAbsolute(path) ? path : "\(repo)/\(path)"
     }
 
     func recordRemoteTips(_ repo: String) async throws {

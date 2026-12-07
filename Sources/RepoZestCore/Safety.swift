@@ -1,5 +1,5 @@
 import Foundation
-import os
+import Synchronization
 
 /// One dated backup of a repository in the backup folder.
 public struct BackupInfo: Sendable, Identifiable, Equatable {
@@ -240,15 +240,31 @@ extension Engine {
         let fm = FileManager.default
         let original = URL(fileURLWithPath: repo)
         var trashed: NSURL?
+        #if os(Windows)
+        // FileManager.trashItem is unimplemented on Windows: the current folder moves aside to a sibling and stays there,
+        // with the same guarantee as the Trash (it comes back if the restore fails).
+        let place = "the folder beside it"
+        var aside = original.deletingLastPathComponent().appendingPathComponent("\(original.lastPathComponent) (replaced \(Self.stamp()))")
+        while fm.fileExists(atPath: aside.path) { aside = URL(fileURLWithPath: aside.path + "-1") }
+        do { try fm.moveItem(at: original, to: aside); trashed = aside as NSURL }
+        catch { throw Failure("Couldn't move the current folder aside, so nothing was restored: \(error.localizedDescription)") }
+        #else
+        let place = "the Trash"
         do { try fm.trashItem(at: original, resultingItemURL: &trashed) }
         catch { throw Failure("Couldn't move the current folder to the Trash, so nothing was restored: \(error.localizedDescription)") }
+        #endif
         do {
             if backup.isArchive {
                 try await must("tar", ["-xf", backup.path, "-C", original.deletingLastPathComponent().path, "./\(original.lastPathComponent)"],
                                shown: "tar -x \(backup.name)")
             } else {
                 try fm.createDirectory(at: original, withIntermediateDirectories: false)
+                #if os(Windows)
+                log("$ copy \(backup.name)\n")
+                try Self.copyFolder(backup.path, to: repo)
+                #else
                 try await must("rsync", ["-a", backup.path + "/", repo + "/"], shown: "rsync \(backup.name)")
+                #endif
             }
             guard fm.fileExists(atPath: "\(repo)/.git") else { throw Failure("The backup didn't contain \(original.lastPathComponent)/.git.") }
         } catch {
@@ -256,15 +272,37 @@ extension Engine {
             if let t = trashed as URL? {
                 do { try fm.moveItem(at: t, to: original) }
                 catch let back {
-                    log("Could not put \(original.lastPathComponent) back from the Trash: \(back.localizedDescription)\n")
-                    throw Failure("\(error.localizedDescription) Your original folder is still in the Trash at \(t.path); "
+                    log("Could not put \(original.lastPathComponent) back from \(place): \(back.localizedDescription)\n")
+                    throw Failure("\(error.localizedDescription) Your original folder is still in \(place) at \(t.path); "
                                   + "it could not be moved back: \(back.localizedDescription)")
                 }
             }
             throw error
         }
-        log("Restored \(original.lastPathComponent) from \(backup.name). The replaced folder is in the Trash.\n")
+        log("Restored \(original.lastPathComponent) from \(backup.name). The replaced folder is in \(place).\n")
         return trashed as URL?
+    }
+
+    /// `rsync -a src/ dst/` in Swift, for Windows: copies what is in `src` into the existing folder `dst`. Items named in
+    /// `names` are skipped at any depth and `rootPaths` ("/"-separated, relative to `src`) only there, like rsync's
+    /// --exclude=name and --exclude=/path. Links are copied as links. Any item that can't be read or copied stops the copy
+    /// with an error, so a backup is never silently incomplete.
+    static func copyFolder(_ src: String, to dst: String, skipping names: Set<String> = [], skippingFromRoot rootPaths: Set<String> = []) throws {
+        let fm = FileManager.default
+        func copy(_ rel: String) throws {
+            for name in try fm.contentsOfDirectory(atPath: rel.isEmpty ? src : "\(src)/\(rel)") {
+                let item = rel.isEmpty ? name : "\(rel)/\(name)"
+                guard !names.contains(name), !rootPaths.contains(item) else { continue }
+                // attributesOfItem doesn't follow links, so a linked folder is copied as the link.
+                if try fm.attributesOfItem(atPath: "\(src)/\(item)")[.type] as? FileAttributeType == .typeDirectory {
+                    try fm.createDirectory(atPath: "\(dst)/\(item)", withIntermediateDirectories: false)
+                    try copy(item)
+                } else {
+                    try fm.copyItem(atPath: "\(src)/\(item)", toPath: "\(dst)/\(item)")
+                }
+            }
+        }
+        try copy("")
     }
 
     // MARK: Large files
@@ -272,7 +310,7 @@ extension Engine {
     /// Files in the history in scope that are bigger than GitHub accepts, found before a push instead of after it fails.
     public func largeFiles(_ repo: String, over limit: Int = 100 * 1024 * 1024) async throws -> [LargeFile] {
         // Parsed as it streams (whole lines per call), so only the big blobs are kept, not a split of every object.
-        let kept = OSAllocatedUnfairLock(initialState: [String: Int]())
+        let kept = Mutex([String: Int]())
         let r = try await Tool.run("git", ["cat-file", "--batch-all-objects", "--batch-check=%(objecttype) %(objectsize) %(objectname)"],
                                    in: repo, log: { chunk in
             for line in chunk.split(separator: "\n") {
