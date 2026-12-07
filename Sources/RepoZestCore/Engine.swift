@@ -1,5 +1,8 @@
 import Foundation
 import Synchronization
+#if os(Windows)
+import WinSDK
+#endif
 
 public struct Inspection: Sendable, Equatable {
     public var origin = ""
@@ -148,6 +151,8 @@ public struct Engine: Sendable {
     }
 
     public static func save(_ id: Identity) async throws {
+        // Every caller already checks this; on Windows an empty value would also vanish from git's command line.
+        guard id.isSet else { throw Failure("Set your Git name and email first.") }
         for (k, v) in [("user.name", id.name), ("user.email", id.email)] {
             guard try await Tool.run("git", ["config", "--global", k, v.trimmingCharacters(in: .whitespaces)]).code == 0 else {
                 throw Failure("Could not save \(k) to your Git config.")
@@ -170,7 +175,7 @@ public struct Engine: Sendable {
         walk(base) { url, level, isFolder in
             // Windows hides by file attribute, not by a leading dot: skip both.
             let shown = hidden || !(url.lastPathComponent.hasPrefix(".") || (try? url.resourceValues(forKeys: [.isHiddenKey]))?.isHidden == true)
-            guard isFolder, shown, !skip.contains(url.lastPathComponent) else { return false }
+            guard isFolder, shown, !skip.contains(url.lastPathComponent), url.lastPathComponent != "$Recycle.Bin" else { return false }
             if fm.fileExists(atPath: url.appendingPathComponent(".git").path) { found.append(url.path); return false }
             return level < maxDepth
         }
@@ -190,16 +195,31 @@ public struct Engine: Sendable {
     #if os(Windows)
     /// Windows Foundation's directory enumerator stops descending everywhere once skipDescendants is called, so walks
     /// there recurse by hand. `visit` gets each item under `base`, its depth (1 for direct children), and whether it is a
-    /// folder (links are not), and returns whether to go into it.
+    /// folder (links and junctions are not, so a walk never leaves `base`), and returns whether to go into it.
     static func walk(_ base: URL, _ visit: (URL, Int, Bool) -> Bool) {
         func go(_ dir: URL, _ level: Int) {
             for name in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] {
                 let url = dir.appendingPathComponent(name)
                 let isFolder = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.type] as? FileAttributeType == .typeDirectory
+                    && reparseTag(url.path) == nil
                 if visit(url, level, isFolder), isFolder { go(url, level + 1) }
             }
         }
         go(base, 1)
+    }
+
+    /// The reparse tag of a symbolic link, junction, or other name surrogate (an entry that points somewhere else), or nil
+    /// for an ordinary item. Other reparse points, such as OneDrive's cloud files, hold their own data and count as
+    /// ordinary. An item that can't be read counts as a link, so nothing unknown is followed.
+    static func reparseTag(_ path: String) -> UInt32? {
+        var data = WIN32_FIND_DATAW()
+        var p = path.replacingOccurrences(of: "/", with: "\\")
+        if Tool.isAbsolute(p), !p.hasPrefix(#"\\"#) { p = #"\\?\"# + p }   // past MAX_PATH, as Foundation reads them
+        let h = p.withCString(encodedAs: UTF16.self) { FindFirstFileW($0, &data) }
+        guard let h, h != INVALID_HANDLE_VALUE else { return UInt32.max }
+        FindClose(h)
+        guard data.dwFileAttributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) != 0, data.dwReserved0 & 0x2000_0000 != 0 else { return nil }
+        return data.dwReserved0
     }
     #endif
 
@@ -381,6 +401,7 @@ public struct Engine: Sendable {
 
     /// Future commits in this repo carry the profile's identity, whatever the global setting says.
     public func setLocalIdentity(_ repo: String) async throws {
+        guard rules.identity.isSet else { throw Failure("Set your Git name and email first.") }   // as every caller checks
         try await must("git", ["config", "user.name", rules.identity.name], in: repo)
         try await must("git", ["config", "user.email", rules.identity.email], in: repo)
     }
@@ -560,13 +581,40 @@ public struct Engine: Sendable {
         }
         let url = await origin(repo)
         let result: Result<Void, Error>
-        do { try await must("python3", [filterRepo, "--force"] + args, in: repo, env: env, shown: shown); result = .success(()) }
+        do { try await must("python3", try Self.filterRepoCommand(filterRepo) + ["--force"] + args, in: repo, env: env, shown: shown); result = .success(()) }
         catch { result = .failure(error) }
         // filter-repo removes origin; put it back even if the rewrite failed partway.
         if !url.isEmpty, await origin(repo).isEmpty { try await must("git", ["remote", "add", "origin", url], in: repo) }
         try result.get()
         await recordUndoTips(repo)
     }
+
+    /// Python's arguments for running filter-repo, before filter-repo's own.
+    static func filterRepoCommand(_ filterRepo: String) throws -> [String] {
+        #if os(Windows)
+        // filter-repo starts git by bare name, and Windows looks in the current folder (the untrusted repository) before
+        // PATH, so a git.exe committed there would run. The launcher pins every program filter-repo starts to the git
+        // RepoZest resolved and refuses anything else; -I keeps Python from importing modules from that folder.
+        return ["-I", "-c", filterRepoLauncher, try Tool.path("git"), filterRepo]
+        #else
+        return [filterRepo]
+        #endif
+    }
+
+    #if os(Windows)
+    static let filterRepoLauncher = """
+    import runpy, subprocess, sys
+    git, script = sys.argv[1], sys.argv[2]
+    start = subprocess.Popen.__init__
+    def pinned(self, args, *rest, **kw):
+        if kw.get("shell") or isinstance(args, (str, bytes)) or not args or list(args)[0] not in ("git", b"git"):
+            raise SystemExit("RepoZest refused a program git-filter-repo tried to start: %r" % (args,))
+        start(self, [git] + list(args)[1:], *rest, **kw)
+    subprocess.Popen.__init__ = pinned
+    sys.argv = [script] + sys.argv[3:]
+    runpy.run_path(script, run_name="__main__")
+    """
+    #endif
 
     public func rewrite(_ repo: String) async throws {
         guard rules.identity.isSet else { throw Failure("Set your Git name and email first.") }
@@ -631,10 +679,10 @@ public struct Engine: Sendable {
         }
         let git = await version("git", ["--version"])
         let python = await version("python3", ["--version"])
-        let filter = python == nil ? nil : await version("python3", [filterRepo, "--version"])
+        let filter = python == nil ? nil : await version("python3", ((try? Self.filterRepoCommand(filterRepo)) ?? [filterRepo]) + ["--version"])
         return [
-            SetupItem(id: "git", kind: .tools, title: "Git", detail: git ?? "Comes with Apple's Command Line Tools.", ok: git != nil),
-            SetupItem(id: "python", kind: .tools, title: "Python 3", detail: python ?? "Comes with Apple's Command Line Tools.", ok: python != nil),
+            SetupItem(id: "git", kind: .tools, title: "Git", detail: git ?? Self.toolSource(git: true), ok: git != nil),
+            SetupItem(id: "python", kind: .tools, title: "Python 3", detail: python ?? Self.toolSource(git: false), ok: python != nil),
             SetupItem(id: "filter", kind: .tools, title: "git-filter-repo",
                       detail: filter == nil ? "The bundled copy needs Git and Python 3." : "Bundled with RepoZest", ok: filter != nil),
             SetupItem(id: "identity", kind: .identity, title: "Your Git identity",
@@ -646,6 +694,15 @@ public struct Engine: Sendable {
 }
 
 extension Engine {
+    /// Where a missing tool comes from, for the setup list.
+    static func toolSource(git: Bool) -> String {
+        #if os(Windows)
+        git ? "Install Git for Windows from git-scm.com." : "Install Python 3 from python.org or the Microsoft Store."
+        #else
+        "Comes with Apple's Command Line Tools."
+        #endif
+    }
+
     /// `findRepos` off the caller's actor: walking a home folder can take seconds.
     @concurrent public static func findReposInBackground(under base: URL, hidden: Bool) async -> [String] {
         findRepos(under: base, hidden: hidden)

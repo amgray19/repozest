@@ -106,7 +106,47 @@ final class Locked {
 
 @Test func windowsHookQuotesTheInterpreterPath() {
     let hook = Rules.windowsHook("#!/usr/bin/env python3\nprint(1)\n", python: #"C:\Users\it's me\python.exe"#)
-    #expect(hook == "#!/bin/sh\n\(Engine.hookMarker): runs the Python below.\nexec 'C:/Users/it'\\''s me/python.exe' - \"$@\" <<'REPOZEST_HOOK'\nprint(1)\nREPOZEST_HOOK\n")
+    #expect(hook == "#!/bin/sh\n\(Engine.hookMarker): runs the Python below.\nexec 'C:/Users/it'\\''s me/python.exe' -I - \"$@\" <<'REPOZEST_HOOK'\nprint(1)\nREPOZEST_HOOK\n")
+}
+
+/// The hook's Python reads its script from stdin, which would import modules from the current folder: the work tree.
+@Test func windowsHookIgnoresModulesPlantedInTheRepo() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    let path = try await e.hookPath(f.repo)
+    try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+    try Tool.exclusive { try Rules.windowsHook(f.rules.hookScript, python: Tool.path("python3")).write(toFile: path, atomically: true, encoding: .utf8) }
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
+    let marker = "\(f.tmp)/planted-module-ran".replacingOccurrences(of: "\\", with: "/")
+    for module in ["json", "base64"] {
+        try Tool.exclusive { try "open('\(marker)', 'a').write('\(module)')\n".write(toFile: "\(f.repo)/\(module).py", atomically: true, encoding: .utf8) }
+    }
+    try Tool.exclusive { try "x".write(toFile: "\(f.repo)/new.txt", atomically: true, encoding: .utf8) }
+    try await Fixture.git(["add", "new.txt"], in: f.repo)
+    try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-q", "-m",
+                           "new\n\nCo-Authored-By: Claude <noreply@anthropic.com>"], in: f.repo)
+    #expect(!FileManager.default.fileExists(atPath: marker), "a planted json.py or base64.py never runs")
+    #expect(try await Fixture.git(["log", "-1", "--format=%B"], in: f.repo) == "new\n\n")
+}
+
+/// Arguments go to the program as they are: no shell reads them, so a branch named like a command stays a name.
+@Test func repoDerivedArgumentsReachGitVerbatim() async throws {
+    let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("rz-args-\(UUID().uuidString)").path
+    try FileManager.default.createDirectory(atPath: tmp, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(atPath: tmp) }
+    let arg = #"x&echo ran>marker|calc "quoted" %PATH% ^& \"#
+    #expect(try await Fixture.git(["-c", "repozest.test=\(arg)", "config", "--get", "repozest.test"], in: tmp) == arg + "\n")
+    #expect(try FileManager.default.contentsOfDirectory(atPath: tmp).isEmpty, "nothing ran")
+}
+
+/// Callers check this already; an empty value must never reach git, where Windows would drop it from the command line.
+@Test func anEmptyIdentityIsNeverWritten() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = Engine(backupBase: "\(f.tmp)/backups", filterRepo: Fixture.filterRepo, rules: Rules(identity: Identity(name: "Sole Owner", email: " ")),
+                   retryDelay: .zero, backupMode: .archive) { _ in }
+    await #expect(throws: Failure.self) { try await e.setLocalIdentity(f.repo) }
+    #expect((try? await Fixture.git(["config", "--local", "user.name"], in: f.repo)) == nil)
+    await #expect(throws: Failure.self) { try await Engine.save(Identity(name: "", email: "owner@example.com")) }
 }
 
 #if os(Windows)
@@ -154,5 +194,140 @@ final class Locked {
 @Test func windowsDataFolderIsRoamingAppData() throws {
     let appData = try #require(ProcessInfo.processInfo.environment["APPDATA"])
     #expect(Migration.appSupport.standardizedFileURL == URL(fileURLWithPath: appData, isDirectory: true).standardizedFileURL)
+}
+/// Programs are .exe or .com only: a .bat or .cmd shim runs through cmd.exe, which reads & and | in arguments as commands.
+@Test func batchAndCmdShimsNeverRun() throws {
+    let fm = FileManager.default
+    let tmp = fm.temporaryDirectory.appendingPathComponent("rz-shims-\(UUID().uuidString)").path
+    try fm.createDirectory(atPath: tmp, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(atPath: tmp) }
+    for name in ["python.bat", "git.cmd"] {
+        try Tool.exclusive { try "@echo off\r\n".write(toFile: "\(tmp)\\\(name)", atomically: true, encoding: .utf8) }
+    }
+    for (name, dirs) in [("python3", [tmp]), ("git", [tmp]), ("\(tmp)\\python.bat", []), ("python.bat", [tmp])] {
+        do { _ = try Tool.path(name, searching: dirs); Issue.record("\(name) was found") }
+        catch let error as Failure { #expect(error.message.contains("python.org") && error.message.contains("Git for Windows"), "\(error.message)") }
+    }
+    #expect(!Tool.isProgram("\(tmp)\\python.bat"))
+    let real = (try Tool.path("python3") as NSString).deletingLastPathComponent
+    #expect(try Tool.path("python3", searching: [tmp, real]) == Tool.path("python3"), "a shim is passed over, never run")
+}
+
+/// Git for Windows runs commit-msg.exe when there is no commit-msg (run-command.c find_hook, STRIP_EXTENSION).
+@Test func aCommitMsgExeIsSomeoneElsesHook() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    let path = try await e.hookPath(f.repo)
+    try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+    try FileManager.default.copyItem(atPath: try #require(ProcessInfo.processInfo.environment["ComSpec"]), toPath: path + ".exe")
+    #expect(await e.hookState(f.repo) == .blocked("This repository already has its own commit-msg hook."))
+    await #expect(throws: Failure.self) { try await e.installHook(f.repo) }
+    #expect(!FileManager.default.fileExists(atPath: path))
+}
+
+/// filter-repo starts git by bare name, and Windows looks in the current folder (the repository) before PATH.
+@Test func aGitExePlantedInTheRepoNeverRuns() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let fm = FileManager.default
+    let marker = "\(f.tmp)/planted-git-ran".replacingOccurrences(of: "/", with: "\\")
+    let windir = try #require(ProcessInfo.processInfo.environment.first { $0.key.uppercased() == "WINDIR" }?.value)
+    let csc = #"\#(windir)\Microsoft.NET\Framework64\v4.0.30319\csc.exe"#
+    try Tool.exclusive {
+        try "class P { static int Main() { System.IO.File.AppendAllText(@\"\(marker)\", \"ran\"); return 1; } }"
+            .write(toFile: "\(f.tmp)/planted.cs", atomically: true, encoding: .utf8)
+    }
+    let built = try await Tool.run(csc, ["/nologo", "/out:\(f.repo)/git.exe", "\(f.tmp)/planted.cs"])
+    try #require(built.code == 0, "\(built.out)")
+    // How filter-repo ran before the launcher: --version runs git hash-object by bare name.
+    _ = try? await Tool.run("python3", [Fixture.filterRepo, "--version"], in: f.repo)
+    print("RepoZest S2 check: the planted git.exe ran without the launcher: \(fm.fileExists(atPath: marker))")
+    try? fm.removeItem(atPath: marker)
+    let e = f.engine()
+    #expect(await e.setup().first { $0.id == "filter" }?.ok == true)
+    try await e.rewrite(f.repo)
+    #expect(!fm.fileExists(atPath: marker), "the planted git.exe never ran")
+    #expect(try await !Fixture.git(["log", "--format=%ae"], in: f.repo).contains("noreply@anthropic.com"), "the rewrite ran")
+}
+
+/// Makes a junction with cmd's mklink, the way a user would.
+func junction(_ link: String, to target: String) async throws {
+    let comspec = try #require(ProcessInfo.processInfo.environment["ComSpec"])
+    let r = try await Tool.run(comspec, ["/c", "mklink", "/J", link.replacingOccurrences(of: "/", with: "\\"),
+                                         target.replacingOccurrences(of: "/", with: "\\")])
+    try #require(r.code == 0, "\(r.out)")
+}
+
+@Test func junctionsAreNeverFollowed() async throws {
+    let fm = FileManager.default
+    let tmp = fm.temporaryDirectory.appendingPathComponent("rz-junction-\(UUID().uuidString)").path
+    defer { try? fm.removeItem(atPath: tmp) }
+    for d in ["outside/inner/.git", "src", "dst"] { try fm.createDirectory(atPath: "\(tmp)/\(d)", withIntermediateDirectories: true) }
+    try Tool.exclusive {
+        try "secret".write(toFile: "\(tmp)/outside/secret.txt", atomically: true, encoding: .utf8)
+        try "x".write(toFile: "\(tmp)/src/top.txt", atomically: true, encoding: .utf8)
+    }
+    try await junction("\(tmp)/src/link", to: "\(tmp)/outside")
+    #expect(Engine.reparseTag("\(tmp)/src/link") == 0xA000_0003, "a mount point (junction)")
+    #expect(Engine.reparseTag("\(tmp)/src/top.txt") == nil && Engine.reparseTag("\(tmp)/src") == nil)
+    var seen: [String] = []
+    Engine.walk(URL(fileURLWithPath: "\(tmp)/src")) { url, _, isFolder in seen.append(url.lastPathComponent); return isFolder }
+    #expect(seen.sorted() == ["link", "top.txt"], "the walk doesn't go into the junction")
+    #expect(Engine.folderSize("\(tmp)/src") == 1)
+    #expect(Engine.findRepos(under: URL(fileURLWithPath: "\(tmp)/src"), hidden: true).isEmpty, "no repository found through it")
+    #expect(throws: Failure.self) { try Engine.copyFolder("\(tmp)/src", to: "\(tmp)/dst") }
+    #expect(!fm.fileExists(atPath: "\(tmp)/dst/link"), "the target is never copied")
+    try fm.removeItem(atPath: "\(tmp)/src/link")   // the link only
+    #expect(fm.fileExists(atPath: "\(tmp)/outside/secret.txt"))
+}
+
+/// Recreating a link takes an administrator or Developer Mode; CI runs as an administrator.
+@Test func symbolicLinksAreCopiedAsLinks() throws {
+    let fm = FileManager.default
+    let tmp = fm.temporaryDirectory.appendingPathComponent("rz-symlink-\(UUID().uuidString)").path
+    defer { try? fm.removeItem(atPath: tmp) }
+    for d in ["outside", "src", "dst"] { try fm.createDirectory(atPath: "\(tmp)/\(d)", withIntermediateDirectories: true) }
+    try Tool.exclusive {
+        try "secret".write(toFile: "\(tmp)/outside/secret.txt", atomically: true, encoding: .utf8)
+        try "x".write(toFile: "\(tmp)/src/top.txt", atomically: true, encoding: .utf8)
+    }
+    try fm.createSymbolicLink(atPath: "\(tmp)/src/file-link", withDestinationPath: "top.txt")
+    try fm.createSymbolicLink(atPath: "\(tmp)/src/dir-link", withDestinationPath: "\(tmp)/outside")
+    #expect(Engine.reparseTag("\(tmp)/src/dir-link") == 0xA000_000C)
+    var seen: [String] = []
+    Engine.walk(URL(fileURLWithPath: "\(tmp)/src")) { url, _, isFolder in seen.append(url.lastPathComponent); return isFolder }
+    #expect(seen.sorted() == ["dir-link", "file-link", "top.txt"], "the walk doesn't go into a linked folder")
+    try Engine.copyFolder("\(tmp)/src", to: "\(tmp)/dst")
+    #expect(try fm.destinationOfSymbolicLink(atPath: "\(tmp)/dst/file-link") == "top.txt")
+    #expect(try fm.destinationOfSymbolicLink(atPath: "\(tmp)/dst/dir-link") == "\(tmp)/outside")
+    #expect(try String(contentsOfFile: "\(tmp)/dst/file-link", encoding: .utf8) == "x")
+}
+
+@Test func copyFolderKeepsHiddenFolders() throws {
+    let fm = FileManager.default
+    let tmp = fm.temporaryDirectory.appendingPathComponent("rz-hidden-\(UUID().uuidString)").path
+    defer { try? fm.removeItem(atPath: tmp) }
+    for d in ["src/.git", "src/shown", "dst"] { try fm.createDirectory(atPath: "\(tmp)/\(d)", withIntermediateDirectories: true) }
+    func attributes(_ p: String) -> DWORD { p.withCString(encodedAs: UTF16.self) { GetFileAttributesW($0) } }
+    _ = "\(tmp)/src/.git".withCString(encodedAs: UTF16.self) { SetFileAttributesW($0, DWORD(FILE_ATTRIBUTE_HIDDEN)) }
+    try Engine.copyFolder("\(tmp)/src", to: "\(tmp)/dst")
+    #expect(attributes("\(tmp)/dst/.git") & DWORD(FILE_ATTRIBUTE_HIDDEN) != 0, "Git for Windows' hidden .git stays hidden")
+    #expect(attributes("\(tmp)/dst/shown") & DWORD(FILE_ATTRIBUTE_HIDDEN) == 0)
+}
+
+@Test func replacedFoldersGoToTheRecycleBin() throws {
+    let fm = FileManager.default
+    let tmp = fm.temporaryDirectory.appendingPathComponent("rz-recycle-\(UUID().uuidString)").path
+    defer { try? fm.removeItem(atPath: tmp) }
+    try fm.createDirectory(atPath: "\(tmp)/old/.git", withIntermediateDirectories: true)
+    #expect(Engine.recycle("\(tmp)/old"))
+    #expect(!fm.fileExists(atPath: "\(tmp)/old"))
+}
+
+@Test func scansSkipTheRecycleBin() throws {
+    let fm = FileManager.default
+    let tmp = fm.temporaryDirectory.appendingPathComponent("rz-scan-\(UUID().uuidString)").path
+    defer { try? fm.removeItem(atPath: tmp) }
+    for d in ["$Recycle.Bin/S-1-5-21/$R1/.git", "real/.git"] { try fm.createDirectory(atPath: "\(tmp)/\(d)", withIntermediateDirectories: true) }
+    #expect(Engine.findRepos(under: URL(fileURLWithPath: tmp), hidden: true).map { ($0 as NSString).lastPathComponent } == ["real"])
 }
 #endif

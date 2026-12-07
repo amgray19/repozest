@@ -68,7 +68,13 @@ private func shas(_ f: Fixture) async throws -> String {
     let trashed = try await e.restore(f.repo, from: e.backups(f.repo)[0])
     defer { if let trashed { try? FileManager.default.removeItem(at: trashed) } }
     #expect(try await Fixture.git(["rev-parse", "HEAD"], in: f.repo) == head)
+    #if os(Windows)
+    #expect(trashed == nil, "the replaced folder went to the Recycle Bin")
+    let parent = (f.repo as NSString).deletingLastPathComponent
+    #expect(try FileManager.default.contentsOfDirectory(atPath: parent).allSatisfy { !$0.contains("(replaced") }, "nothing left beside it")
+    #else
     #expect(trashed.map { FileManager.default.fileExists(atPath: $0.path) } == true, "the replaced folder is in the Trash")
+    #endif
     let usage = await Engine.backupUsage(in: "\(f.tmp)/backups")
     #expect(usage.count == 1 && usage[0].count == 1 && usage[0].bytes > 0)
 }

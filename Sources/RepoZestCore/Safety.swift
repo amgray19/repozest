@@ -1,5 +1,8 @@
 import Foundation
 import Synchronization
+#if os(Windows)
+import WinSDK
+#endif
 
 /// One dated backup of a repository in the backup folder.
 public struct BackupInfo: Sendable, Identifiable, Equatable {
@@ -235,21 +238,20 @@ extension Engine {
     }
 
     /// Replaces the repository folder with a backup. The current folder goes to the Trash first and comes back if the restore fails.
+    /// On Windows it moves aside to a sibling folder instead, and goes to the Recycle Bin once the restore succeeds.
     @discardableResult
     public func restore(_ repo: String, from backup: BackupInfo) async throws -> URL? {
         let fm = FileManager.default
         let original = URL(fileURLWithPath: repo)
         var trashed: NSURL?
         #if os(Windows)
-        // FileManager.trashItem is unimplemented on Windows: the current folder moves aside to a sibling and stays there,
-        // with the same guarantee as the Trash (it comes back if the restore fails).
-        let place = "the folder beside it"
+        // FileManager.trashItem is unimplemented on Windows, and the Recycle Bin gives no reliable way back: the current folder
+        // moves aside to a sibling, which comes back if the restore fails and goes to the Recycle Bin once it succeeds.
         var aside = original.deletingLastPathComponent().appendingPathComponent("\(original.lastPathComponent) (replaced \(Self.stamp()))")
         while fm.fileExists(atPath: aside.path) { aside = URL(fileURLWithPath: aside.path + "-1") }
         do { try fm.moveItem(at: original, to: aside); trashed = aside as NSURL }
         catch { throw Failure("Couldn't move the current folder aside, so nothing was restored: \(error.localizedDescription)") }
         #else
-        let place = "the Trash"
         do { try fm.trashItem(at: original, resultingItemURL: &trashed) }
         catch { throw Failure("Couldn't move the current folder to the Trash, so nothing was restored: \(error.localizedDescription)") }
         #endif
@@ -272,30 +274,89 @@ extension Engine {
             if let t = trashed as URL? {
                 do { try fm.moveItem(at: t, to: original) }
                 catch let back {
-                    log("Could not put \(original.lastPathComponent) back from \(place): \(back.localizedDescription)\n")
-                    throw Failure("\(error.localizedDescription) Your original folder is still in \(place) at \(t.path); "
+                    #if os(Windows)
+                    log("Could not put \(original.lastPathComponent) back from \(t.path): \(back.localizedDescription)\n")
+                    throw Failure("\(error.localizedDescription) Your original folder is still at \(t.path); "
                                   + "it could not be moved back: \(back.localizedDescription)")
+                    #else
+                    log("Could not put \(original.lastPathComponent) back from the Trash: \(back.localizedDescription)\n")
+                    throw Failure("\(error.localizedDescription) Your original folder is still in the Trash at \(t.path); "
+                                  + "it could not be moved back: \(back.localizedDescription)")
+                    #endif
                 }
             }
             throw error
         }
-        log("Restored \(original.lastPathComponent) from \(backup.name). The replaced folder is in \(place).\n")
+        #if os(Windows)
+        // Not left beside the repository: a full copy there would show up in scans as a second repository.
+        if let t = trashed as URL?, Self.recycle(t.path) {
+            log("Restored \(original.lastPathComponent) from \(backup.name). The replaced folder is in the Recycle Bin.\n")
+            return nil
+        }
+        log("Restored \(original.lastPathComponent) from \(backup.name). The replaced folder couldn't go to the Recycle Bin and is at "
+            + "\((trashed as URL?)?.path ?? "").\n")
+        #else
+        log("Restored \(original.lastPathComponent) from \(backup.name). The replaced folder is in the Trash.\n")
+        #endif
         return trashed as URL?
     }
+
+    #if os(Windows)
+    /// Sends an item to the Recycle Bin. True once it is gone from `path`. Windows asks first if the item is too big
+    /// for the Recycle Bin, rather than deleting it outright.
+    static func recycle(_ path: String) -> Bool {
+        var from = Array(path.replacingOccurrences(of: "/", with: "\\").utf16) + [0, 0]   // a list ending in two nulls
+        let code = from.withUnsafeMutableBufferPointer { f in
+            var op = SHFILEOPSTRUCTW()
+            op.wFunc = UINT(FO_DELETE)
+            op.pFrom = UnsafePointer(f.baseAddress)
+            op.fFlags = FILEOP_FLAGS(FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_WANTNUKEWARNING | FOF_SILENT | FOF_NOERRORUI)
+            return SHFileOperationW(&op)
+        }
+        return code == 0 && !FileManager.default.fileExists(atPath: path)
+    }
+
+    /// Git for Windows marks .git hidden; a copied folder keeps that.
+    static func keepHidden(from src: String, to dst: String) {
+        let hidden = DWORD(FILE_ATTRIBUTE_HIDDEN)
+        let a = src.withCString(encodedAs: UTF16.self) { GetFileAttributesW($0) }
+        guard a != INVALID_FILE_ATTRIBUTES, a & hidden != 0 else { return }
+        dst.withCString(encodedAs: UTF16.self) { d in _ = SetFileAttributesW(d, GetFileAttributesW(d) | hidden) }
+    }
+    #endif
 
     /// `rsync -a src/ dst/` in Swift, for Windows: copies what is in `src` into the existing folder `dst`. Items named in
     /// `names` are skipped at any depth and `rootPaths` ("/"-separated, relative to `src`) only there, like rsync's
     /// --exclude=name and --exclude=/path. Links are copied as links. Any item that can't be read or copied stops the copy
-    /// with an error, so a backup is never silently incomplete.
+    /// with an error, so a backup is never silently incomplete. On Windows a symbolic link is recreated and a junction or
+    /// other link stops the copy: following one could pull data from outside the repository into a backup.
+    /// Not gated to Windows, so its tests also run on the Mac.
     static func copyFolder(_ src: String, to dst: String, skipping names: Set<String> = [], skippingFromRoot rootPaths: Set<String> = []) throws {
         let fm = FileManager.default
         func copy(_ rel: String) throws {
             for name in try fm.contentsOfDirectory(atPath: rel.isEmpty ? src : "\(src)/\(rel)") {
                 let item = rel.isEmpty ? name : "\(rel)/\(name)"
                 guard !names.contains(name), !rootPaths.contains(item) else { continue }
+                #if os(Windows)
+                if let tag = Engine.reparseTag("\(src)/\(item)") {
+                    guard tag == 0xA000_000C, let target = try? fm.destinationOfSymbolicLink(atPath: "\(src)/\(item)") else {   // IO_REPARSE_TAG_SYMLINK
+                        throw Failure("\(src)/\(item) is a junction or another kind of link RepoZest won't follow, so the copy stopped. "
+                                      + "Remove it, or replace it with a symbolic link, then try again.")
+                    }
+                    do { try fm.createSymbolicLink(atPath: "\(dst)/\(item)", withDestinationPath: target) }
+                    catch {
+                        throw Failure("Couldn't recreate the symbolic link \(item), so the copy stopped: Windows lets only administrators, "
+                                      + "or anyone with Developer Mode on, create one. \(error.localizedDescription)")
+                    }
+                    continue
+                }
+                #endif
                 // attributesOfItem doesn't follow links, so a linked folder is copied as the link.
                 if try fm.attributesOfItem(atPath: "\(src)/\(item)")[.type] as? FileAttributeType == .typeDirectory {
                     try fm.createDirectory(atPath: "\(dst)/\(item)", withIntermediateDirectories: false)
+                    #if os(Windows)
+                    keepHidden(from: "\(src)/\(item)", to: "\(dst)/\(item)")
+                    #endif
                     try copy(item)
                 } else {
                     try fm.copyItem(atPath: "\(src)/\(item)", toPath: "\(dst)/\(item)")
