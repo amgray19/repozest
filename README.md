@@ -13,7 +13,7 @@ Commits and co-author trailers from other people are never changed.
 
 Rewriting history changes every commit hash. Anyone else with a clone has to re-clone, and open pull requests may break. Use it on repositories you own. Check whether your employer or the project you contribute to requires disclosing AI assistance before you remove it.
 
-RepoZest refuses to rewrite a repository with uncommitted changes, refuses to force-push over remote commits you haven't pulled, and never rewrites without a finished backup.
+RepoZest refuses to rewrite a repository with uncommitted changes, refuses to force-push over remote commits you haven't pulled, and never rewrites without a verified local undo point. By default it also backs up to a folder first; you can turn that off in Settings.
 
 ## Requirements
 
