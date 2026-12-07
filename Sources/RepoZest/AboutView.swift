@@ -44,10 +44,7 @@ struct AboutView: View {
                     .shadow(color: .cyan.opacity(0.45), radius: 14)
                     .accessibilityHidden(true)
             }
-            HStack(spacing: 8) {
-                Text("BY").font(.caption.weight(.semibold)).foregroundStyle(.secondary).tracking(1.5)
-                StudioWordmark(height: 18)
-            }
+            StudioWordmark(height: 18)
             Text("Free and open source (MIT). © 2026 Leftward Labs LLC")
                 .font(.caption).foregroundStyle(.secondary)
             Link("leftwardlabs.com", destination: URL(string: "https://leftwardlabs.com")!).font(.caption)
