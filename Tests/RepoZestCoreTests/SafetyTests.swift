@@ -189,3 +189,18 @@ private func shas(_ f: Fixture) async throws -> String {
     #expect((back["restrictions"] as? [String: Any])?["teams"] as? [String] == ["core"])
     #expect(GitHub.slug("git@github.com:Owner/Repo.git")! == ("owner", "repo"))
 }
+
+@Test func finderFilesDontBlockUndoButOtherUntrackedFilesDo() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    let before = try await shas(f)
+    _ = try await e.saveUndo(f.repo)
+    try await e.rewrite(f.repo)
+    try "kept".write(toFile: "\(f.repo)/notes.txt", atomically: true, encoding: .utf8)
+    await #expect(throws: Failure.self) { try await e.undo(f.repo) }
+    #expect(try String(contentsOfFile: "\(f.repo)/notes.txt", encoding: .utf8) == "kept")
+    try FileManager.default.removeItem(atPath: "\(f.repo)/notes.txt")
+    try "Finder".write(toFile: "\(f.repo)/.DS_Store", atomically: true, encoding: .utf8)
+    try await e.undo(f.repo)
+    #expect(try await shas(f) == before)
+}
