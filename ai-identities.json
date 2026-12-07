@@ -1,5 +1,5 @@
 [
   {"identity": "claude[bot]", "tool": "Claude (GitHub app)"},
   {"identity": "chatgpt-codex-connector[bot]", "tool": "OpenAI Codex"},
-  {"identity": "sweep-ai[bot]", "tool": "Sweep"}
+  {"identity": "cursor[bot]", "tool": "Cursor (background agents)"}
 ]
