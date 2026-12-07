@@ -111,8 +111,22 @@ final class Locked {
 
 #if os(Windows)
 @Test func windowsPathsAreAbsolute() {
-    for p in [#"C:\x"#, "c:/x", #"\\server\share\x"#, "//server/share", "/x"] { #expect(Tool.isAbsolute(p), "\(p)") }
-    for p in ["x", #"x\y"#, "C:x", "git"] { #expect(!Tool.isAbsolute(p), "\(p)") }
+    for p in [#"C:\x"#, "c:/x", #"\\server\share\x"#, "//server/share"] { #expect(Tool.isAbsolute(p), "\(p)") }
+    for p in ["x", #"x\y"#, "C:x", "git", ".", "", "/x", #"\x"#] { #expect(!Tool.isAbsolute(p), "\(p)") }
+}
+
+/// A relative PATH entry resolves against the current folder, which is the untrusted repository while git runs.
+@Test func relativePathEntriesNeverFindAPlantedProgram() throws {
+    let fm = FileManager.default
+    let planted = URL(fileURLWithPath: fm.currentDirectoryPath).appendingPathComponent("git.exe").path
+    try #require(!fm.fileExists(atPath: planted))
+    try fm.copyItem(atPath: try #require(ProcessInfo.processInfo.environment["ComSpec"]), toPath: planted)
+    defer { try? fm.removeItem(atPath: planted) }
+    let real = (try Tool.path("git") as NSString).deletingLastPathComponent
+    let dirs = Tool.searchDirs(".;;bin;.\\;\(real)")
+    #expect(dirs == [real], "only absolute entries are searched")
+    #expect(try Tool.path("git", searching: dirs) == Tool.path("git"))
+    #expect(throws: Failure.self, "path() itself skips relative entries") { try Tool.path("git", searching: [".", "", ".\\"]) }
 }
 
 @Test func windowsToolSearchSkipsStoreStubsAndFindsPython() throws {

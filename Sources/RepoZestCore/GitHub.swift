@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking   // URLSession off Apple platforms
+#endif
 #if canImport(Security)
 import Security
 #elseif os(Windows)

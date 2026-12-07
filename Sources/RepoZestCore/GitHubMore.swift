@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking   // URLSession off Apple platforms
+#endif
 
 /// A piece of text you wrote on GitHub that can carry AI footers: a pull request or issue description, or a comment.
 public struct GitHubText: Sendable, Identifiable, Equatable {

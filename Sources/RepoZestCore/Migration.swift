@@ -48,7 +48,13 @@ public enum Migration {
                         let temp = new.appendingPathComponent(".migrating-\(name)")
                         try? fm.removeItem(at: temp)
                         try fm.copyItem(at: src, to: temp)
+                        #if os(Windows)
+                        // replaceItemAt is unimplemented there. The old file stays in place, so a failed move is retried next launch.
+                        try fm.removeItem(at: dest)
+                        try fm.moveItem(at: temp, to: dest)
+                        #else
                         _ = try fm.replaceItemAt(dest, withItemAt: temp)
+                        #endif
                     } else {
                         try fm.copyItem(at: src, to: dest)
                     }

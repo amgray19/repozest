@@ -27,11 +27,15 @@ public func webURL(_ remote: String) -> URL? {
 
 public enum Tool {
     #if os(Windows)
-    /// The inherited PATH (Windows spells the key "Path"), minus the Microsoft Store's app aliases: its python.exe and
-    /// python3.exe are stubs that open the Store instead of running Python.
-    static let dirs: [String] = (ProcessInfo.processInfo.environment.first { $0.key.uppercased() == "PATH" }?.value ?? "")
-        .split(separator: ";").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "\"")) }
-        .filter { !$0.isEmpty && !$0.replacingOccurrences(of: "/", with: "\\").lowercased().contains(#"\microsoft\windowsapps"#) }
+    /// The inherited PATH (Windows spells the key "Path").
+    static let dirs = searchDirs(ProcessInfo.processInfo.environment.first { $0.key.uppercased() == "PATH" }?.value ?? "")
+    /// Absolute entries only: a relative one (".", "bin", or an empty entry) resolves against the current folder, which is
+    /// the untrusted repository while git and filter-repo run. Also minus the Microsoft Store's app aliases: its python.exe
+    /// and python3.exe are stubs that open the Store instead of running Python.
+    static func searchDirs(_ path: String) -> [String] {
+        path.split(separator: ";").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "\"")) }
+            .filter { isAbsolute($0) && !$0.replacingOccurrences(of: "/", with: "\\").lowercased().contains(#"\microsoft\windowsapps"#) }
+    }
     static let pathExtensions = (ProcessInfo.processInfo.environment.first { $0.key.uppercased() == "PATHEXT" }?.value ?? ".COM;.EXE;.BAT;.CMD")
         .split(separator: ";").map { $0.lowercased() }
     #else
@@ -43,12 +47,12 @@ public enum Tool {
     /// log.showSignature), and scanned repos are untrusted. Neither override changes commits or pushes.
     static let gitHardening = ["-c", "core.fsmonitor=false", "-c", "log.showSignature=false"]
 
-    /// A full path, never searched for: "/x", and on Windows also "C:\x", "C:/x", and UNC "\\server\share".
+    /// A full path, never searched for: "/x" on the Mac; on Windows "C:\x", "C:/x", and UNC "\\server\share".
     static func isAbsolute(_ p: String) -> Bool {
         #if os(Windows)
         let c = Array(p.utf8.prefix(3))
         let drive = c.count == 3 && (c[0] | 0x20 >= 97 && c[0] | 0x20 <= 122) && c[1] == 58 && (c[2] == 92 || c[2] == 47)
-        return drive || p.hasPrefix(#"\\"#) || p.hasPrefix("//") || p.hasPrefix("/")
+        return drive || p.hasPrefix(#"\\"#) || p.hasPrefix("//")   // not "\x" or "/x": those follow the current drive
         #else
         return p.hasPrefix("/")
         #endif
@@ -63,21 +67,26 @@ public enum Tool {
             && !p.replacingOccurrences(of: "/", with: "\\").lowercased().contains(#"\microsoft\windowsapps\"#)
     }
 
-    public static func path(_ name: String) throws -> String {
+    public static func path(_ name: String, searching dirs: [String] = dirs) throws -> String {
         let name = name == "python3" ? "python" : name   // python.org's installer has no python3.exe
+        var found: String?
         if isAbsolute(name) {
-            if isProgram(name) { return name }
+            if isProgram(name) { found = name }
         } else if name == "tar", let root = ProcessInfo.processInfo.environment.first(where: { $0.key.uppercased() == "SYSTEMROOT" })?.value,
                   isProgram(#"\#(root)\System32\tar.exe"#) {
             // Windows' own bsdtar, the same tar as the Mac's. Git for Windows' GNU tar reads "C:" in a path as a remote host.
-            return #"\#(root)\System32\tar.exe"#
+            found = #"\#(root)\System32\tar.exe"#
         } else {
             let exts = pathExtensions.contains("." + (name as NSString).pathExtension.lowercased()) ? [""] : pathExtensions
-            for d in dirs {
-                for ext in exts where isProgram(#"\#(d)\\#(name)\#(ext)"#) { return #"\#(d)\\#(name)\#(ext)"# }
+            search: for d in dirs where isAbsolute(d) {
+                for ext in exts where isProgram(#"\#(d)\\#(name)\#(ext)"#) { found = #"\#(d)\\#(name)\#(ext)"#; break search }
             }
         }
-        throw Failure("\(name) was not found. Install Git for Windows (git-scm.com) and Python 3 (python.org), then try again.")
+        // Never a path relative to the current folder, which is often the untrusted repository.
+        guard let found, isAbsolute(found) else {
+            throw Failure("\(name) was not found. Install Git for Windows (git-scm.com) and Python 3 (python.org), then try again.")
+        }
+        return found
     }
     #else
     public static func path(_ name: String) throws -> String {
