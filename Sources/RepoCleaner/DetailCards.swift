@@ -68,9 +68,9 @@ struct MethodCard: View {
 struct SafetyCard: View {
     @Environment(AppModel.self) private var model
     let repo: Repo
+    @State private var backups: [BackupInfo] = []
 
     var body: some View {
-        let backups = model.engine(for: repo.id).backups(repo.id)
         VStack(alignment: .leading, spacing: 14) {
             Text("Safety").font(.headline)
             HStack(spacing: 10) {
@@ -117,6 +117,10 @@ struct SafetyCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
+        .task(id: "\(repo.id)|\(repo.info.latestBackup ?? "")|\(model.running)") {
+            let e = model.engine(for: repo.id)
+            backups = await e.listBackups(repo.id)
+        }
     }
 
     @ViewBuilder private var hook: some View {

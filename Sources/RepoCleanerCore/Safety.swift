@@ -120,6 +120,9 @@ extension Engine {
         log("Backup checked: \(expected) commits, git fsck passed.\n")
     }
 
+    /// The same list, read off the main thread: a network backup folder can take seconds to answer while it's busy.
+    @concurrent public func listBackups(_ repo: String) async -> [BackupInfo] { backups(repo) }
+
     public func backups(_ repo: String) -> [BackupInfo] {
         guard let base = backupBase, !base.isEmpty else { return [] }
         let folder = "\(base)/\((repo as NSString).lastPathComponent)"
