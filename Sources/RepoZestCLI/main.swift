@@ -101,7 +101,12 @@ func root(_ path: String) async -> String {
 func describe(_ path: String, _ i: Inspection) -> String {
     let a = i.analysis
     let state = i.isClean ? "clean" : "\(a.trailers) AI co-author lines, \(a.footers) AI footers, \(a.toClaim) commits to claim, \(i.finderFiles) commits with .DS_Store files"
-    return "\((path as NSString).abbreviatingWithTildeInPath): \(state)\(i.dirty ? ", uncommitted changes" : "")"
+    #if os(Windows)
+    let shown = path   // no abbreviatingWithTildeInPath in Windows Foundation
+    #else
+    let shown = (path as NSString).abbreviatingWithTildeInPath
+    #endif
+    return "\(shown): \(state)\(i.dirty ? ", uncommitted changes" : "")"
 }
 
 func confirm(_ q: String) -> Bool {
