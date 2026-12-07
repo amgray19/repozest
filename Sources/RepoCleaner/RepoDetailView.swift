@@ -25,6 +25,7 @@ struct RepoDetailView: View {
                                                                           claim: repo.notYours ? nil : { model.claim($0, in: repo.id) }) }
             }
             .padding(28)
+            .textSelection(.enabled)
             .frame(maxWidth: 920, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
@@ -114,6 +115,10 @@ struct StatusCard: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(style.title).font(.title3.weight(.semibold))
                 Text(style.detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if repo.needsYou {
+                    Button { copyText("\(repo.name): \(style.title). \(style.detail)") } label: { Label("Copy Message", systemImage: "doc.on.doc") }
+                        .buttonStyle(.link).font(.callout)
+                }
             }
             Spacer(minLength: 12)
             actions

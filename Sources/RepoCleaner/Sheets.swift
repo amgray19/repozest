@@ -59,6 +59,7 @@ struct ScanSheet: View {
                 }
             }
         }
+        .textSelection(.enabled)
         .padding(24)
         .frame(width: 640, height: 500)
     }
@@ -100,6 +101,7 @@ struct SetupView: View {
             }
         }
         .padding(28)
+        .textSelection(.enabled)
         .frame(width: 580)
     }
 
@@ -159,6 +161,7 @@ struct RunConfirmSheet: View {
                 .keyboardShortcut(.defaultAction).prominent()
             }
         }
+        .textSelection(.enabled)
         .padding(24)
         .frame(width: 620, height: min(520, 230 + CGFloat(run.jobs.count) * 44))
     }
@@ -207,6 +210,7 @@ struct RunResultsSheet: View {
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).prominent()
             }
         }
+        .textSelection(.enabled)
         .padding(24)
         .frame(width: 660, height: 480)
     }

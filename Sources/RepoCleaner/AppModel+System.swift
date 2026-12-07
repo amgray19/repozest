@@ -52,7 +52,7 @@ extension AppModel {
         }
     }
 
-    /// For repositories set to clean new commits automatically: cleans commits that aren't pushed yet, on this Mac only.
+    /// For repositories set to clean unpushed commits on a schedule: cleans commits that aren't pushed yet, on this Mac only.
     /// A dirty tree is left for next time; nothing is pushed, and nothing already pushed changes.
     func autoCleanNew() async {
         let targets = repos.filter { $0.autoClean && !$0.notYours && $0.olderThan == nil }

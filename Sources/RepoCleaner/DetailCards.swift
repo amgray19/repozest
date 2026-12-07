@@ -92,10 +92,9 @@ struct SafetyCard: View {
             Divider()
             Toggle(isOn: Binding(get: { repo.autoClean }, set: { on in model.update(repo.id) { $0.autoClean = on } })) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Clean new commits automatically")
-                    Text(model.watchHours == 0
-                         ? "Turn on Check the list again in Settings > General first."
-                         : "Each time the list is checked, commits that aren't pushed yet are cleaned on this Mac. Nothing is pushed, and nothing already pushed changes.")
+                    Text("Clean unpushed commits on a schedule")
+                    Text("When RepoCleaner rechecks your list, it cleans the commits you haven't pushed yet, here on this Mac. Your next push is a normal push. Nothing already on GitHub changes, and nothing is pushed for you."
+                         + (model.watchHours == 0 ? " Needs Check the list again turned on in Settings > General." : ""))
                         .font(.callout).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

@@ -906,8 +906,19 @@ struct SavedProfiles: Codable {
         if let confirm {
             a.addButton(withTitle: confirm).hasDestructiveAction = destructive
             a.addButton(withTitle: "Cancel")
+        } else {
+            a.addButton(withTitle: "OK")
+            a.addButton(withTitle: "Copy Message")
         }
-        return a.runModal() == .alertFirstButtonReturn
+        let answer = a.runModal()
+        if confirm == nil, answer == .alertSecondButtonReturn { copyText("\(title)\n\n\(text)") }
+        return answer == .alertFirstButtonReturn
     }
+}
+
+/// Puts text on the clipboard.
+func copyText(_ s: String) {
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(s, forType: .string)
 }
 

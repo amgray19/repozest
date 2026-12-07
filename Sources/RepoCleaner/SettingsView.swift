@@ -14,6 +14,7 @@ struct SettingsView: View {
             Tab("GitHub", systemImage: "link", value: 3) { GitHubSettings() }
             Tab("General", systemImage: "gearshape", value: 4) { GeneralSettings() }
         }
+        .textSelection(.enabled)
         .frame(width: 720)
     }
 }
@@ -394,7 +395,7 @@ struct GeneralSettings: View {
             } header: {
                 Text("Watching")
             } footer: {
-                Text("With the menu bar on, RepoCleaner keeps running after you close its window and re-reads your repositories on this Mac on schedule. Nothing is pushed on its own, and only repositories set to clean new commits automatically are cleaned.")
+                Text("With the menu bar on, RepoCleaner keeps running after you close its window and re-reads your repositories on this Mac on schedule. Nothing is pushed on its own, and only repositories set to clean unpushed commits on a schedule are cleaned.")
             }
             Section {
                 LabeledContent("Finder badges") {

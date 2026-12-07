@@ -66,10 +66,8 @@ struct RepoRow: View {
             Divider()
             Button("Show in Finder") { model.reveal(repo.id) }
             Button("Open Remote in Browser") { model.openRemote(repo.id) }.disabled(webURL(repo.info.origin) == nil)
-            Button("Copy Path") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(repo.id, forType: .string)
-            }
+            Button("Copy Path") { copyText(repo.id) }
+            Button("Copy Status") { copyText("\(repo.name): \(style.title). \(style.detail)") }
             Divider()
             Button("Remove from List", role: .destructive) { model.remove(repo.id) }.disabled(model.running)
         }
@@ -84,7 +82,7 @@ struct FailureBanner: View {
         VStack(alignment: .leading, spacing: 8) {
             Label(plural(failed.count, "Failed Push", "Failed Pushes"), systemImage: "exclamationmark.triangle.fill")
                 .font(.callout.weight(.semibold)).foregroundStyle(.red)
-            Text(failed.map(\.name).joined(separator: ", ")).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            Text(failed.map(\.name).joined(separator: ", ")).font(.caption).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled)
             Button { model.retryFailed() } label: { Text("Retry Failed Pushes").frame(maxWidth: .infinity) }
         }
         .padding(12)

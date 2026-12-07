@@ -54,6 +54,7 @@ struct PreviewSheet: View {
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).prominent()
             }
         }
+        .textSelection(.enabled)
         .padding(24)
         .frame(width: 760, height: 560)
         .task {
@@ -120,6 +121,7 @@ struct AddressesSheet: View {
                     .keyboardShortcut(.defaultAction).prominent().disabled(!picks.contains(where: \.pick))
             }
         }
+        .textSelection(.enabled)
         .padding(24)
         .frame(width: 620, height: 460)
         .onAppear { picks = model.addressSuggestions }
@@ -167,6 +169,7 @@ struct GitHubReposSheet: View {
                     .keyboardShortcut(.defaultAction).prominent().disabled(picked.isEmpty)
             }
         }
+        .textSelection(.enabled)
         .padding(24)
         .frame(width: 640, height: 520)
         .task {
