@@ -107,6 +107,7 @@ import Testing
     #expect(i.finderFiles == 0 && i.isClean)
     try Tool.exclusive { try "y".write(toFile: "\(f.repo)/.DS_Store", atomically: true, encoding: .utf8) }
     try Tool.exclusive { try "work".write(toFile: "\(f.repo)/notes.txt", atomically: true, encoding: .utf8) }
+    for (k, v) in [("user.name", "Sam Owner"), ("user.email", "sam@example.com")] { try await Fixture.git(["config", k, v], in: f.repo) }   // CI has no global identity
     try await e.commitAll(f.repo)
     #expect(try await Fixture.git(["ls-files"], in: f.repo).contains("notes.txt"))
     #expect(try await !Fixture.git(["ls-files"], in: f.repo).contains(".DS_Store"), "a commit RepoZest makes skips Finder files")

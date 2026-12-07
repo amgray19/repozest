@@ -14,11 +14,7 @@ struct Fixture {
     var rules: Rules { Rules(identity: me, aliases: ["me-old@example.com"]) }
 
     func engine(_ mode: BackupMode = .archive) -> Engine {
-        Engine(backupBase: "\(tmp)/backups", filterRepo: Self.filterRepo, rules: rules, retryDelay: .zero, backupMode: mode) { s in
-            #if os(Windows)
-            FileHandle.standardError.write(Data("[\((tmp as NSString).lastPathComponent)] \(s)".utf8))   // TEMP diagnostics
-            #endif
-        }
+        Engine(backupBase: "\(tmp)/backups", filterRepo: Self.filterRepo, rules: rules, retryDelay: .zero, backupMode: mode) { _ in }
     }
 
     @discardableResult

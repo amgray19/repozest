@@ -120,7 +120,12 @@ private func shas(_ f: Fixture) async throws -> String {
 @Test func cleanedCommitsAreSignedAgain() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
     let key = "\(f.tmp)/signing"
+    #if os(Windows)
+    // Foundation's Windows command line drops an empty argument (-N ""), so Git's sh passes it to Git's ssh-keygen.
+    _ = try await Tool.run(unix("sh"), ["-c", #"ssh-keygen -q -t ed25519 -N "" -f "$0""#, key])
+    #else
     _ = try await Tool.run("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", key])
+    #endif
     for (k, v) in [("gpg.format", "ssh"), ("user.signingkey", key)] { try await Fixture.git(["config", k, v], in: f.repo) }
     let e = f.engine()
     try await e.rewrite(f.repo)
