@@ -236,7 +236,8 @@ final class Locked {
         try "class P { static int Main() { System.IO.File.AppendAllText(@\"\(marker)\", \"ran\"); return 1; } }"
             .write(toFile: "\(f.tmp)/planted.cs", atomically: true, encoding: .utf8)
     }
-    let built = try await Tool.run(csc, ["/nologo", "/out:\(f.repo)/git.exe", "\(f.tmp)/planted.cs"])
+    let built = try await Tool.run(csc, ["/nologo", "/out:" + "\(f.repo)/git.exe".replacingOccurrences(of: "/", with: "\\"),
+                                         "\(f.tmp)/planted.cs".replacingOccurrences(of: "/", with: "\\")])
     try #require(built.code == 0, "\(built.out)")
     // How filter-repo ran before the launcher: --version runs git hash-object by bare name.
     _ = try? await Tool.run("python3", [Fixture.filterRepo, "--version"], in: f.repo)
@@ -298,7 +299,9 @@ func junction(_ link: String, to target: String) async throws {
     #expect(seen.sorted() == ["dir-link", "file-link", "top.txt"], "the walk doesn't go into a linked folder")
     try Engine.copyFolder("\(tmp)/src", to: "\(tmp)/dst")
     #expect(try fm.destinationOfSymbolicLink(atPath: "\(tmp)/dst/file-link") == "top.txt")
-    #expect(try fm.destinationOfSymbolicLink(atPath: "\(tmp)/dst/dir-link") == "\(tmp)/outside")
+    let target = try fm.destinationOfSymbolicLink(atPath: "\(tmp)/dst/dir-link")
+    print("RZDIAG dir-link source \(try fm.destinationOfSymbolicLink(atPath: "\(tmp)/src/dir-link")) copy \(target)")
+    #expect(target == "\(tmp)/outside")
     #expect(try String(contentsOfFile: "\(tmp)/dst/file-link", encoding: .utf8) == "x")
 }
 
@@ -319,7 +322,7 @@ func junction(_ link: String, to target: String) async throws {
     let tmp = fm.temporaryDirectory.appendingPathComponent("rz-recycle-\(UUID().uuidString)").path
     defer { try? fm.removeItem(atPath: tmp) }
     try fm.createDirectory(atPath: "\(tmp)/old/.git", withIntermediateDirectories: true)
-    #expect(Engine.recycle("\(tmp)/old"))
+    #expect(Engine.recycle("\(tmp)/old") == 0)
     #expect(!fm.fileExists(atPath: "\(tmp)/old"))
 }
 
@@ -329,5 +332,15 @@ func junction(_ link: String, to target: String) async throws {
     defer { try? fm.removeItem(atPath: tmp) }
     for d in ["$Recycle.Bin/S-1-5-21/$R1/.git", "real/.git"] { try fm.createDirectory(atPath: "\(tmp)/\(d)", withIntermediateDirectories: true) }
     #expect(Engine.findRepos(under: URL(fileURLWithPath: tmp), hidden: true).map { ($0 as NSString).lastPathComponent } == ["real"])
+}
+// RZDIAG: temporary, removed before the branch is final.
+@Test func rzdiagFilterRepo() async throws {
+    for _ in 0..<2 {
+        let f = try await Fixture.make(); defer { f.cleanup() }
+        let v = try await Tool.run("python3", try Engine.filterRepoCommand(Fixture.filterRepo) + ["--version"], in: f.repo, log: { print("RZDIAG version", $0) })
+        print("RZDIAG version exit \(v.code)")
+        let e = Engine(backupBase: "\(f.tmp)/backups", filterRepo: Fixture.filterRepo, rules: f.rules, retryDelay: .zero, backupMode: .archive) { print("RZDIAG log", $0) }
+        do { try await e.rewrite(f.repo); print("RZDIAG rewrite ok") } catch { print("RZDIAG rewrite failed \(error)") }
+    }
 }
 #endif

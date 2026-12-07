@@ -289,12 +289,13 @@ extension Engine {
         }
         #if os(Windows)
         // Not left beside the repository: a full copy there would show up in scans as a second repository.
-        if let t = trashed as URL?, Self.recycle(t.path) {
+        let code = (trashed as URL?).map { Self.recycle($0.path) } ?? -1
+        if code == 0 {
             log("Restored \(original.lastPathComponent) from \(backup.name). The replaced folder is in the Recycle Bin.\n")
             return nil
         }
-        log("Restored \(original.lastPathComponent) from \(backup.name). The replaced folder couldn't go to the Recycle Bin and is at "
-            + "\((trashed as URL?)?.path ?? "").\n")
+        log("Restored \(original.lastPathComponent) from \(backup.name). The replaced folder couldn't go to the Recycle Bin (error \(code)) "
+            + "and is at \((trashed as URL?)?.path ?? "").\n")
         #else
         log("Restored \(original.lastPathComponent) from \(backup.name). The replaced folder is in the Trash.\n")
         #endif
@@ -302,9 +303,10 @@ extension Engine {
     }
 
     #if os(Windows)
-    /// Sends an item to the Recycle Bin. True once it is gone from `path`. Windows asks first if the item is too big
-    /// for the Recycle Bin, rather than deleting it outright.
-    static func recycle(_ path: String) -> Bool {
+    /// Sends an item to the Recycle Bin: 0 once it is gone from `path`, else SHFileOperationW's error (-1 if it reported
+    /// success but the item is still there). Windows asks first if the item is too big for the Recycle Bin, rather than
+    /// deleting it outright.
+    static func recycle(_ path: String) -> Int32 {
         var from = Array(path.replacingOccurrences(of: "/", with: "\\").utf16) + [0, 0]   // a list ending in two nulls
         let code = from.withUnsafeMutableBufferPointer { f in
             var op = SHFILEOPSTRUCTW()
@@ -313,7 +315,7 @@ extension Engine {
             op.fFlags = FILEOP_FLAGS(FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_WANTNUKEWARNING | FOF_SILENT | FOF_NOERRORUI)
             return SHFileOperationW(&op)
         }
-        return code == 0 && !FileManager.default.fileExists(atPath: path)
+        return code != 0 ? code : FileManager.default.fileExists(atPath: path) ? -1 : 0
     }
 
     /// Git for Windows marks .git hidden; a copied folder keeps that.
