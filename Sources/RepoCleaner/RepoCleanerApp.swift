@@ -18,6 +18,12 @@ struct RepoCleanerApp: App {
             SettingsView().environment(model).brandWindow()
         }
 
+        Window("About RepoCleaner", id: "about") {
+            AboutView()
+        }
+        .windowResizability(.contentSize)
+        .restorationBehavior(.disabled)
+
         Window("RepoCleaner Help", id: "help") {
             HelpView().brandWindow()
         }
@@ -105,6 +111,9 @@ struct AppCommands: Commands {
         }
         CommandGroup(replacing: .help) {
             Button("RepoCleaner Help") { openWindow(id: "help") }.keyboardShortcut("?")
+        }
+        CommandGroup(replacing: .appInfo) {
+            Button("About RepoCleaner") { openWindow(id: "about") }
         }
         CommandGroup(after: .appInfo) {
             Button("Check for Updates…") { Task { await model.checkForUpdates(userInitiated: true) } }

@@ -27,6 +27,13 @@ struct HelpView: View {
             .searchable(text: $search, placement: .sidebar, prompt: "Search Help")
             .navigationSplitViewColumnWidth(min: 240, ideal: 280)
             .overlay { if visible.isEmpty { ContentUnavailableView.search(text: search) } }
+            .safeAreaInset(edge: .bottom) {
+                HStack(spacing: 6) {
+                    Text("BY").font(.caption2.weight(.semibold)).foregroundStyle(.secondary).tracking(1.2)
+                    StudioWordmark(height: 12)
+                }
+                .padding(.vertical, 12).frame(maxWidth: .infinity)
+            }
         } detail: {
             if let t = HelpTopic.all.first(where: { $0.id == selection }) {
                 ScrollView {

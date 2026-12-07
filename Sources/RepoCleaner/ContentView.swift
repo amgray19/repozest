@@ -104,6 +104,7 @@ extension ContentView {
         case "results": model.debugResults()
         case "settings": openSettings()
         case "help": openWindow(id: "help")
+        case "about": openWindow(id: "about")
         case "github": model.showGitHubRepos = true
         case "changes": model.showPreview = model.selection
         case "addresses": model.showAddresses = true

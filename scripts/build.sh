@@ -24,6 +24,7 @@ cp "$BIN/RepoCleanerFinder" "$EXT/Contents/MacOS/"
 cp Resources/Finder/Info.plist "$EXT/Contents/"
 cp Info.plist "$APP/Contents/"
 cp Resources/git-filter-repo "$APP/Contents/Resources/"
+cp -R Resources/Brand "$APP/Contents/Resources/"
 cp Resources/Licenses/* "$APP/Contents/Resources/Licenses/"
 cp LICENSE "$APP/Contents/Resources/Licenses/RepoCleaner-LICENSE.txt"
 swift scripts/icon.swift build/AppIcon.iconset
