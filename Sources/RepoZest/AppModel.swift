@@ -423,7 +423,16 @@ struct SavedProfiles: Codable {
 
     // MARK: Launch and setup
 
+    @ObservationIgnored private var launched = Latch()
+
+    /// Runs once per session: the main window's .task reruns each time the window reopens (menu bar mode).
     func launch() async {
+        guard launched.open() else { return }
+        // Unstructured, so closing the window (which cancels its .task) can't cut launch short.
+        await Task { await start() }.value
+    }
+
+    private func start() async {
         await loadProfiles()
         let saved = Self.read([SavedRepo].self, from: "repos.json") ?? []
         let fm = FileManager.default
