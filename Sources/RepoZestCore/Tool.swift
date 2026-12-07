@@ -36,8 +36,6 @@ public enum Tool {
         path.split(separator: ";").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "\"")) }
             .filter { isAbsolute($0) && !$0.replacingOccurrences(of: "/", with: "\\").lowercased().contains(#"\microsoft\windowsapps"#) }
     }
-    static let pathExtensions = (ProcessInfo.processInfo.environment.first { $0.key.uppercased() == "PATHEXT" }?.value ?? ".COM;.EXE;.BAT;.CMD")
-        .split(separator: ";").map { $0.lowercased() }
     #else
     static let dirs = ["/opt/homebrew/bin", "/usr/local/bin",
                        "/Library/Frameworks/Python.framework/Versions/Current/bin", "/usr/bin", "/bin"]
@@ -74,11 +72,18 @@ public enum Tool {
     }
 
     #if os(Windows)
-    /// Windows has no execute bit: a program is a file whose extension is in PATHEXT.
-    static func isProgram(_ p: String) -> Bool {
+    /// Only real programs run, whatever PATHEXT says: a .bat or .cmd runs through cmd.exe, which would read repo-derived
+    /// arguments (a branch named x&calc) as commands.
+    static let programExtensions = ["exe", "com"]
+
+    static func isFile(_ p: String) -> Bool {
         var dir: ObjCBool = false
         return FileManager.default.fileExists(atPath: p, isDirectory: &dir) && !dir.boolValue
-            && pathExtensions.contains("." + (p as NSString).pathExtension.lowercased())
+    }
+
+    /// Windows has no execute bit: a program is an .exe or .com file, never one of the Store's app aliases.
+    static func isProgram(_ p: String) -> Bool {
+        isFile(p) && programExtensions.contains((p as NSString).pathExtension.lowercased())
             && !p.replacingOccurrences(of: "/", with: "\\").lowercased().contains(#"\microsoft\windowsapps\"#)
     }
 
@@ -86,18 +91,27 @@ public enum Tool {
 
     static func path(_ name: String, searching dirs: [String]) throws -> String {
         let name = name == "python3" ? "python" : name   // python.org's installer has no python3.exe
-        var found: String?
-        if isAbsolute(name) {
+        let ext = (name as NSString).pathExtension.lowercased()
+        var found: String?, script: String?
+        if ["bat", "cmd"].contains(ext) {
+            script = name
+        } else if isAbsolute(name) {
             if isProgram(name) { found = name }
         } else if name == "tar", let root = ProcessInfo.processInfo.environment.first(where: { $0.key.uppercased() == "SYSTEMROOT" })?.value,
                   isProgram(#"\#(root)\System32\tar.exe"#) {
             // Windows' own bsdtar, the same tar as the Mac's. Git for Windows' GNU tar reads "C:" in a path as a remote host.
             found = #"\#(root)\System32\tar.exe"#
         } else {
-            let exts = pathExtensions.contains("." + (name as NSString).pathExtension.lowercased()) ? [""] : pathExtensions
+            let exts = programExtensions.contains(ext) ? [""] : programExtensions.map { "." + $0 }
             search: for d in dirs where isAbsolute(d) {
-                for ext in exts where isProgram(#"\#(d)\\#(name)\#(ext)"#) { found = #"\#(d)\\#(name)\#(ext)"#; break search }
+                for e in exts where isProgram(#"\#(d)\\#(name)\#(e)"#) { found = #"\#(d)\\#(name)\#(e)"#; break search }
+                // A .bat or .cmd shim (pyenv-win installs python.bat) never runs; with no real program on PATH, the error names it.
+                if script == nil, let s = [".bat", ".cmd"].map({ #"\#(d)\\#(name)\#($0)"# }).first(where: isFile) { script = s }
             }
+        }
+        if let script, found == nil {
+            throw Failure("\(script) is a .bat or .cmd shim (pyenv-win installs these), which RepoZest won't run. Install Python from "
+                          + "python.org or the Microsoft Store, and Git for Windows (git-scm.com), then try again.")
         }
         // Never a path relative to the current folder, which is often the untrusted repository.
         guard let found, isAbsolute(found) else {

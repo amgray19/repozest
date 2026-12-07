@@ -275,6 +275,12 @@ extension Engine {
         if let custom = try? await git(repo, ["config", "core.hooksPath"]), !custom.isEmpty {
             return .blocked("This repository keeps its hooks in \(custom) (core.hooksPath), so RepoZest leaves them alone.")
         }
+        #if os(Windows)
+        // Git for Windows runs commit-msg.exe when there is no commit-msg (its only fallback): that is someone else's hook.
+        if let path = try? await hookPath(repo), !FileManager.default.fileExists(atPath: path), FileManager.default.fileExists(atPath: path + ".exe") {
+            return .blocked("This repository already has its own commit-msg hook.")
+        }
+        #endif
         guard let path = try? await hookPath(repo), FileManager.default.fileExists(atPath: path) else { return .none }
         let text = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
         return text.contains(Self.hookMarker) || text.contains(Self.legacyHookMarker) ? .installed : .blocked("This repository already has its own commit-msg hook.")
@@ -339,9 +345,11 @@ extension Rules {
 
     /// The same hook for Git for Windows, which runs a hook's interpreter by its bare name from PATH, where python3 may be
     /// missing or a Microsoft Store stub. Git's own sh runs the Python, fed on stdin, with the interpreter RepoZest found.
+    /// -I: a script read from stdin would otherwise import modules from the current folder, the untrusted work tree.
+    /// Not gated to Windows, so its tests also run on the Mac.
     static func windowsHook(_ script: String, python: String) -> String {
         let body = script.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).dropFirst().joined()   // drop the shebang
         let exe = python.replacingOccurrences(of: "\\", with: "/").replacingOccurrences(of: "'", with: #"'\''"#)
-        return "#!/bin/sh\n\(Engine.hookMarker): runs the Python below.\nexec '\(exe)' - \"$@\" <<'REPOZEST_HOOK'\n\(body)REPOZEST_HOOK\n"
+        return "#!/bin/sh\n\(Engine.hookMarker): runs the Python below.\nexec '\(exe)' -I - \"$@\" <<'REPOZEST_HOOK'\n\(body)REPOZEST_HOOK\n"
     }
 }
