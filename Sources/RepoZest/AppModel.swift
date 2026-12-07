@@ -958,6 +958,8 @@ struct SavedProfiles: Codable {
     @ObservationIgnored private var report: [String: RunResult] = [:]
     /// "Wi-Fi", "Ethernet", or nil: the link backups to a network folder travel over.
     var link: String?
+    /// How far the backup in progress has got, 0 to 1, per repository: drives the meter in the status card.
+    var backupFraction: [String: Double] = [:]
 
     /// A safety copy before history changes: the backup folder when backups are on, and always a local undo point.
     private func safetyCopy(_ id: String, _ engine: Engine, backups: Bool) async throws {
@@ -973,10 +975,11 @@ struct SavedProfiles: Codable {
                     guard let self, let done = await engine.backupProgress(id), done > 0, !Task.isCancelled else { continue }
                     let rate = Double(done) / Date().timeIntervalSince(started)
                     let left = max(0, Double(total - done)) / max(rate, 1)
+                    backupFraction[id] = total > 0 ? min(1, Double(done) / Double(total)) : nil
                     setStatus(id, "Backing up: \(ByteCountFormatter.string(fromByteCount: done, countStyle: .file)) of \(totalText), \(roughDuration(left)) left")
                 }
             }
-            defer { progress.cancel() }
+            defer { progress.cancel(); backupFraction[id] = nil }
             report[id]?.backup = try await engine.backup(id)
             recordBackupSpeed(bytes: total, seconds: Date().timeIntervalSince(started))
         }
