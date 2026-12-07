@@ -177,7 +177,12 @@ struct SavedProfiles: Codable {
     /// Every repository cleans unpushed commits on a schedule unless it opts out.
     var autoCleanAll: Bool { didSet { UserDefaults.standard.set(autoCleanAll, forKey: "autoCleanAll") } }
     func autoCleans(_ r: Repo) -> Bool { r.autoCleanOverride ?? autoCleanAll }
-    var useRemoteAI: Bool { didSet { UserDefaults.standard.set(useRemoteAI, forKey: "useRemoteAI"); refresh() } }
+    var useRemoteAI: Bool {
+        didSet {
+            UserDefaults.standard.set(useRemoteAI, forKey: "useRemoteAI"); refresh()
+            if useRemoteAI, !oldValue { Task { await refreshAIList() } }   // the daily check skipped while it was off
+        }
+    }
     var allAI: [String] { extraAI + (useRemoteAI ? remoteAI : []) }
     var scanHidden: Bool { didSet { UserDefaults.standard.set(scanHidden, forKey: "scanHidden") } }
     /// Off means local undo points are the only safety copy.

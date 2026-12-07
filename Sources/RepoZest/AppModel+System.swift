@@ -108,7 +108,8 @@ extension AppModel {
     /// Downloads RepoZest's list of AI identities at most once a day. Keeps the last good list when offline.
     func refreshAIList(force: Bool = false) async {
         let d = UserDefaults.standard
-        guard force || checkIsDue(last: d.object(forKey: "remoteAIChecked") as? Date),
+        // Turned off in Settings means no request at all, not just an unused list.
+        guard useRemoteAI, force || checkIsDue(last: d.object(forKey: "remoteAIChecked") as? Date),
               let repo = Bundle.main.object(forInfoDictionaryKey: "RCUpdateRepo") as? String else { return }
         var requests = [URLRequest(url: URL(string: "https://raw.githubusercontent.com/\(repo)/main/ai-identities.json")!)]
         if let token = githubToken {
