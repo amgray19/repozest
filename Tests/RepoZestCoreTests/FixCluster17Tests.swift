@@ -28,8 +28,13 @@ import Foundation
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     let url = dir.appendingPathComponent("lifted-protection.json")
     try Data("{not json".utf8).write(to: url)
+    #if os(Windows)
+    let lock = try Locked(url.path, allowRead: true)   // a read-only folder still allows renames on Windows
+    defer { lock.release() }
+    #else
     try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir.path)
     defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path) }
+    #endif
     let r = LiftedProtection.loadChecked(url)
     #expect(r.records.isEmpty && r.unreadable == url)
 }

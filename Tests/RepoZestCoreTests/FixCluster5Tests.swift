@@ -21,7 +21,7 @@ import Testing
 
 @Test func errorsGetStderrAndOutStaysClean() async throws {
     let err = Latched()
-    let r = try await Tool.run("sh", ["-c", "echo out; echo https://user:token@example.com/x >&2; exit 3"], errors: { s in err.set(s) })
+    let r = try await Tool.run(unix("sh"), ["-c", "echo out; echo https://user:token@example.com/x >&2; exit 3"], errors: { s in err.set(s) })
     #expect(r.code == 3)
     #expect(r.out == "out\n")
     #expect(err.get() == "https://example.com/x\n", "stderr reaches the caller, redacted")
@@ -40,12 +40,12 @@ import Testing
     #expect(try await e.inspect(f.repo).analysis.toClaim == moved.analysis.toClaim - 1, "changed rules are never served from the cache")
 }
 
-@Test(.enabled(if: geteuid() != 0, "mode 000 does not stop root")) func failedArchiveLeavesNoPartial() async throws {
+@Test(.enabled(if: notRoot, "mode 000 does not stop root")) func failedArchiveLeavesNoPartial() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
     let locked = "\(f.repo)/locked"
     try "secret".write(toFile: locked, atomically: true, encoding: .utf8)
-    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked)
-    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: locked) }
+    let lock = try Locked(locked)
+    defer { lock.release() }
     let e = f.engine()
     await #expect(throws: Failure.self) { try await e.backup(f.repo) }
     let folder = try #require(e.backupFolder(f.repo))
@@ -59,7 +59,7 @@ import Testing
 
 @Test func pushAndProbesShareTheEnglishEnvAndToolPassesItOn() async throws {
     #expect(Engine.englishEnv == ["LC_ALL": "C"])   // push() passes exactly this constant to Tool.run
-    let r = try await Tool.run("sh", ["-c", "printf %s \"$LC_ALL\""], env: Engine.englishEnv)
+    let r = try await Tool.run(unix("sh"), ["-c", "printf %s \"$LC_ALL\""], env: Engine.englishEnv)
     #expect(r.out == "C")
 }
 

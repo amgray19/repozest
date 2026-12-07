@@ -231,7 +231,7 @@ func pushRejectionsAreClassified(output: String, expected: PushResult) {
         func add(_ s: String) { lock.lock(); text += s; lock.unlock() }
     }
     let c = Collected()
-    _ = try await Tool.run("sh", ["-c", "printf 'remote: https://user:sec'; sleep 0.3; printf 'ret@github.com/o/r\\n'"], log: c.add)
+    _ = try await Tool.run(unix("sh"), ["-c", "printf 'remote: https://user:sec'; sleep 0.3; printf 'ret@github.com/o/r\\n'"], log: c.add)
     #expect(c.text.contains("https://github.com/o/r"))
     #expect(!c.text.contains("sec"))
 }

@@ -2,7 +2,7 @@ import Testing
 import Foundation
 @testable import RepoZestCore
 
-@Test(.enabled(if: geteuid() != 0)) func failedCopyThenDefaultsWrittenStillMigratesOldFilesOnRetry() throws {
+@Test(.enabled(if: notRoot)) func failedCopyThenDefaultsWrittenStillMigratesOldFilesOnRetry() throws {
     let fm = FileManager.default
     let support = fm.temporaryDirectory.appendingPathComponent("mig-\(UUID().uuidString)")
     let old = support.appendingPathComponent("RepoCleaner"), new = support.appendingPathComponent("RepoZest")
@@ -10,9 +10,9 @@ import Foundation
     try Data("old".utf8).write(to: old.appendingPathComponent("profiles.json"))
     let locked = old.appendingPathComponent("locked.json")
     try Data("x".utf8).write(to: locked)
-    try fm.setAttributes([.posixPermissions: 0o000], ofItemAtPath: locked.path)
+    let lock = try Locked(locked.path)
     defer {
-        try? fm.setAttributes([.posixPermissions: 0o644], ofItemAtPath: locked.path)
+        lock.release()
         try? fm.removeItem(at: support)
     }
     let suiteName = "mig-\(UUID().uuidString)"
@@ -26,7 +26,7 @@ import Foundation
     Migration.fromRepoCleaner(support: support, defaults: suite, from: none)   // repeat call in the same launch
     #expect(try String(contentsOf: new.appendingPathComponent("profiles.json"), encoding: .utf8) == "default")
     #expect(!suite.bool(forKey: "migratedFromRepoCleaner"))
-    try fm.setAttributes([.posixPermissions: 0o644], ofItemAtPath: locked.path)
+    lock.release()
     _ = Migration.migrated(support: support, defaults: suite, from: none)   // next launch
     #expect(try String(contentsOf: new.appendingPathComponent("profiles.json"), encoding: .utf8) == "old")
     #expect(fm.fileExists(atPath: new.appendingPathComponent("locked.json").path))

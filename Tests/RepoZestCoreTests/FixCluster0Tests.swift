@@ -19,7 +19,7 @@ import Synchronization
     try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: tmp) }
     let got = Mutex("")
-    let r = try Tool.runBlocking("/bin/sh", ["-c", "echo 'fail https://user:tok@github.com/o/r' >&2; echo out"], nil, [:], nil,
+    let r = try Tool.runBlocking(unix("/bin/sh"), ["-c", "echo 'fail https://user:tok@github.com/o/r' >&2; echo out"], nil, [:], nil,
                                  errors: { s in got.withLock { $0 = s } }, tempDir: tmp)
     #expect(r.out == "out\n")
     #expect(got.withLock { $0 }.contains("https://github.com/o/r"))
@@ -29,11 +29,11 @@ import Synchronization
 
 @Test func toolRunCollectFalseStillStreamsLog() async throws {
     let lines = Mutex("")
-    let r = try await Tool.run("/bin/sh", ["-c", "echo streamed"], log: { s in lines.withLock { $0 += s } }, collect: false)
+    let r = try await Tool.run(unix("/bin/sh"), ["-c", "echo streamed"], log: { s in lines.withLock { $0 += s } }, collect: false)
     #expect(r.out.isEmpty)
     #expect(lines.withLock { $0 }.contains("streamed"))
 }
 
 @Test func toolPathAcceptsAbsolutePath() throws {
-    #expect(try Tool.path("/bin/sh") == "/bin/sh")
+    #expect(try Tool.path(unix("/bin/sh")) == unix("/bin/sh"))
 }
