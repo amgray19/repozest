@@ -375,6 +375,12 @@ struct SavedProfiles: Codable {
     }
 
     @ObservationIgnored private var lastFinderStatus = Data()
+    @ObservationIgnored private var finderGroupLogged = false
+    /// Shared with the sandboxed Finder extension; nil without a team-signed build. A test copy (`-dataFolder`) keeps it in its own folder.
+    static var finderFolder: URL? {
+        if UserDefaults(suiteName: nil)?.volatileDomain(forName: UserDefaults.argumentDomain)["dataFolder"] != nil { return supportFolder }
+        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "Y9UCS5F3PM.com.leftwardlabs.repozest")
+    }
 
     /// What the Finder extension badges: every repository in the list, and the ones that need cleaning.
     private func writeFinderStatus() {
@@ -382,7 +388,13 @@ struct SavedProfiles: Codable {
         let status: [String: [String]] = ["repos": repos.map(\.id).sorted(), "needs": needingClean.map(\.id).sorted()]
         guard let data = try? JSONSerialization.data(withJSONObject: status, options: .sortedKeys), data != lastFinderStatus else { return }
         lastFinderStatus = data
-        try? data.write(to: Self.supportFolder.appendingPathComponent("finder.json"), options: .atomic)
+        guard let group = Self.finderFolder else {
+            if !finderGroupLogged { finderGroupLogged = true; append("No App Group container (ad hoc build): Finder badges are off.\n") }
+            return
+        }
+        try? data.write(to: group.appendingPathComponent("finder.json"), options: .atomic)
+        // The old copy lived in the data folder, outside the extension's sandbox reach.
+        try? FileManager.default.removeItem(at: Self.supportFolder.appendingPathComponent("finder.json"))
     }
 
     private func saveRepos() {
@@ -414,12 +426,14 @@ struct SavedProfiles: Codable {
         profiles = [p]; defaultProfileID = p.id
     }
 
-    // shortcut: the console keeps the last ~300k characters; write a log file if full history is ever needed
+    // The console keeps the last ~300k characters; the full history is mirrored to Logs/repozest.log (1 MB, two files).
+    @ObservationIgnored let diskLog = RotatingLog(folder: AppModel.supportFolder.appendingPathComponent("Logs"))
     // Appends coalesce: progress output arrives per carriage return, so the log publishes at most every 150 ms.
     @ObservationIgnored private var logBuffer = LogBuffer()
     @ObservationIgnored private var logFlush: Task<Void, Never>?
     func append(_ s: String) {
         logBuffer.append(s)
+        diskLog.append(s)
         hasLog = true
         guard logFlush == nil else { return }
         logFlush = Task { [weak self] in

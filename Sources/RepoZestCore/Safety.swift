@@ -86,9 +86,52 @@ extension Engine {
         return Date().timeIntervalSince(date) > Double(Self.undoDays) * 86_400 ? nil : (path, date)
     }
 
+    /// A branch or tag that Undo would delete or move back, with the commits only it holds.
+    public struct UndoLoss: Sendable, Equatable {
+        public let ref: String, commits: Int, added: Bool
+        public var line: String {
+            let name = ref.hasPrefix("refs/heads/") ? "branch \(ref.dropFirst(11))" : "tag \(ref.dropFirst(10))"
+            return "\(name) (\(added ? "created" : "moved") since the clean, \(plural(commits, "commit", "commits")) not in the undo point)"
+        }
+    }
+
+    /// Every branch and tag tip as it stands now, written next to the newest undo bundle. Called when a rewrite finishes.
+    func recordUndoTips(_ repo: String) async {
+        guard let point = await undoPoint(repo),
+              let tips = try? await git(repo, ["for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", "refs/tags"]) else { return }
+        try? tips.write(toFile: point.path + ".tips", atomically: true, encoding: .utf8)
+    }
+
+    /// What Undo would throw away: branches and tags made, or moved, after the clean. Empty when nothing changed or the
+    /// undo point predates the tip record.
+    public func undoLosses(_ repo: String) async throws -> [UndoLoss] {
+        guard let point = await undoPoint(repo),
+              let text = try? String(contentsOfFile: point.path + ".tips", encoding: .utf8) else { return [] }
+        var recorded: [String: String] = [:]
+        for line in text.split(separator: "\n") {
+            let f = line.split(separator: " ", maxSplits: 1).map(String.init)
+            if f.count == 2 { recorded[f[1]] = f[0] }
+        }
+        var known: [String] = []
+        for sha in Set(recorded.values) where (try? await Tool.run("git", ["cat-file", "-e", sha + "^{commit}"], in: repo))?.code == 0 { known.append(sha) }
+        var losses: [UndoLoss] = []
+        for line in try await git(repo, ["for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", "refs/tags"]).split(separator: "\n") {
+            let f = line.split(separator: " ", maxSplits: 1).map(String.init)
+            guard f.count == 2, recorded[f[1]] != f[0] else { continue }
+            let n = Int(try await git(repo, ["rev-list", "--count", f[1]] + (known.isEmpty ? [] : ["--not"] + known))) ?? 0
+            losses.append(UndoLoss(ref: f[1], commits: n, added: recorded[f[1]] == nil))
+        }
+        return losses
+    }
+
     /// Puts every branch and tag back where they were before the last clean. Local only: a pushed clean stays on the remote.
-    public func undo(_ repo: String) async throws {
+    /// Refuses, listing what would be lost, when branches or tags changed after the clean, unless `force` is set.
+    public func undo(_ repo: String, force: Bool = false) async throws {
         guard let point = await undoPoint(repo) else { throw Failure("There's no undo point from the last \(Self.undoDays) days.") }
+        let losses = try await undoLosses(repo)
+        if !force, !losses.isEmpty {
+            throw Failure("Undo would lose work done since the clean, so nothing was undone: " + losses.map(\.line).joined(separator: "; ") + ".")
+        }
         guard try await git(repo, ["--no-optional-locks", "status", "--porcelain"]).isEmpty else {
             throw Failure("Uncommitted changes, so nothing was undone. Commit or stash them first.")
         }
@@ -104,6 +147,7 @@ extension Engine {
         }
         try await must("git", ["reset", "--hard", "--quiet", "HEAD"], in: repo)
         try FileManager.default.removeItem(atPath: point.path)
+        try? FileManager.default.removeItem(atPath: point.path + ".tips")
         log("Undone: branches and tags are back where they were before the clean.\n")
     }
 

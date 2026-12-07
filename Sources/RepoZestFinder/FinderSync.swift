@@ -7,11 +7,10 @@ import os
 final class FinderSync: FIFinderSync {
     struct Status: Decodable { let repos: [String]; let needs: [String] }
 
-    /// The real home folder: inside the sandbox, the usual APIs return the container.
-    static let statusURL: URL = {
-        let home = getpwuid(getuid()).flatMap { String(validatingCString: $0.pointee.pw_dir) } ?? NSHomeDirectory()
-        return URL(fileURLWithPath: home).appendingPathComponent("Library/Application Support/RepoZest/finder.json")
-    }()
+    /// The App Group container the app writes finder.json to.
+    static let statusURL: URL? = FileManager.default
+        .containerURL(forSecurityApplicationGroupIdentifier: "Y9UCS5F3PM.com.leftwardlabs.repozest")?
+        .appendingPathComponent("finder.json")
 
     private var needs: Set<String> = []
     private var repos: [String] = []
@@ -28,13 +27,14 @@ final class FinderSync: FIFinderSync {
     }
 
     private func load() {
-        let date = (try? Self.statusURL.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        guard let url = Self.statusURL else { return }
+        let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
         guard date != stamp else { return }
         stamp = date
         let log = Logger(subsystem: "com.leftwardlabs.repozest", category: "finder")
         var status: Status?
         do {
-            status = try JSONDecoder().decode(Status.self, from: Data(contentsOf: Self.statusURL))
+            status = try JSONDecoder().decode(Status.self, from: Data(contentsOf: url))
         } catch {
             log.error("could not read finder.json: \(String(describing: type(of: error)), privacy: .public) \(error.localizedDescription, privacy: .private)")
         }

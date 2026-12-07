@@ -111,6 +111,7 @@ struct AppCommands: Commands {
         }
         CommandGroup(replacing: .help) {
             Button("RepoZest Help") { openWindow(id: "help") }.keyboardShortcut("?")
+            Button("Export Diagnostics…") { model.exportDiagnostics() }
         }
         CommandGroup(replacing: .appInfo) {
             Button("About RepoZest") { openWindow(id: "about") }

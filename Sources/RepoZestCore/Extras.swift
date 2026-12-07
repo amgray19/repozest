@@ -202,6 +202,7 @@ extension Engine {
         for ref in try await git(repo, ["for-each-ref", "--format=%(refname)", "refs/original"]).split(separator: "\n") {
             try await must("git", ["update-ref", "-d", String(ref)], in: repo)
         }
+        await recordUndoTips(repo)
     }
 
     // MARK: .mailmap

@@ -446,6 +446,7 @@ public struct Engine: Sendable {
         // filter-repo removes origin; put it back even if the rewrite failed partway.
         if !url.isEmpty, await origin(repo).isEmpty { try await must("git", ["remote", "add", "origin", url], in: repo) }
         try result.get()
+        await recordUndoTips(repo)
     }
 
     public func rewrite(_ repo: String) async throws {

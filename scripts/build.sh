@@ -37,7 +37,7 @@ iconutil -c icns build/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
 xattr -cr "$APP"
 codesign --force --options runtime "${SIGN[@]}" "$APP/Contents/Helpers/repozest"
 codesign --force --options runtime "${SIGN[@]}" --entitlements Resources/Finder/Finder.entitlements "$EXT"
-codesign --force --options runtime "${SIGN[@]}" "$APP"
+codesign --force --options runtime "${SIGN[@]}" --entitlements Resources/RepoZest.entitlements "$APP"
 codesign --verify --strict --deep "$APP"
 if [ $RELEASE = 1 ]; then
   # App Store Connect API key from ~/.zshrc; notarytool reads the .p8 itself and never prints it.

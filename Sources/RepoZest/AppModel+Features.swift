@@ -9,6 +9,8 @@ struct AddressSuggestion: Identifiable, Equatable {
     var commits: Int
     var repos: [String]
     var pick = true
+    /// A verified address on your signed-in GitHub account.
+    var fromGitHub = false
     var id: String { "\(profile)-\(email.lowercased())" }
 }
 
@@ -37,10 +39,18 @@ extension AppModel {
 
     func undo(_ id: String) {
         guard let r = repo(id), let date = r.undoDate else { return }
-        guard alert("Undo the clean of \(r.name)?",
-                    "Every branch and tag goes back to where it was on \(date.formatted(date: .abbreviated, time: .shortened)). This changes only this Mac: if the clean was pushed, the remote keeps the cleaned history until you push again.",
-                    confirm: "Undo Clean") else { return }
-        solo(id, "Undoing the last clean") { try await $0.undo(id) }
+        Task {
+            let losses = (try? await engine(for: id).undoLosses(id)) ?? []
+            let lost = losses.isEmpty ? "" : "\n\nUndo would lose work done since the clean: " + losses.map(\.line).joined(separator: "; ") + "."
+            guard alert(losses.isEmpty ? "Undo the clean of \(r.name)?" : "Undo the clean of \(r.name) and lose newer work?",
+                        "Every branch and tag goes back to where it was on \(date.formatted(date: .abbreviated, time: .shortened)). This changes only this Mac: if the clean was pushed, the remote keeps the cleaned history until you push again." + lost,
+                        confirm: losses.isEmpty ? "Undo Clean" : "Undo Anyway", destructive: !losses.isEmpty) else { return }
+            runUndo(id, force: !losses.isEmpty)
+        }
+    }
+
+    private func runUndo(_ id: String, force: Bool) {
+        solo(id, "Undoing the last clean") { try await $0.undo(id, force: force) }
     }
 
     func restore(_ id: String, _ backup: BackupInfo) {
@@ -105,11 +115,17 @@ extension AppModel {
 
     var addressSuggestions: [AddressSuggestion] {
         var found: [String: AddressSuggestion] = [:]
+        let account = githubEmails?.emails ?? []
         for r in repos where !r.notYours {
             let profile = profile(forPath: r.id)
-            for a in r.info.analysis.authors where a.likelyYou && Rules.isAddress(a.email) {
+            // Account addresses go only to the profile whose own address is on that account; unclaimed authors only.
+            let linked = account.contains(profile.identity.email.lowercased())
+            for a in r.info.analysis.authors where Rules.isAddress(a.email) {
+                let theirs = linked && a.role == .kept && account.contains(a.email.lowercased())
+                guard a.likelyYou || theirs else { continue }
                 let key = "\(profile.id)-\(a.email.lowercased())"
                 found[key, default: AddressSuggestion(email: a.email, line: a.line, profile: profile.id, commits: 0, repos: [])].commits += a.commits
+                if theirs { found[key]?.fromGitHub = true }
                 found[key]?.repos.append(r.name)
             }
         }
@@ -189,5 +205,18 @@ enum RunReport {
                   r.started.formatted(.iso8601), r.finished.formatted(.iso8601)].joined(separator: ",") + "\n"
         }
         return s
+    }
+}
+
+extension AppModel {
+    /// The saved console log plus app and macOS versions, for a problem report. The log is already masked.
+    func exportDiagnostics() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "RepoZest Diagnostics.txt"
+        panel.allowedContentTypes = [.plainText]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
+        let text = "RepoZest \(version)\nmacOS \(ProcessInfo.processInfo.operatingSystemVersionString)\n\n" + diskLog.contents()
+        do { try text.write(to: url, atomically: true, encoding: .utf8) } catch { alert("Couldn't save the diagnostics", error.localizedDescription) }
     }
 }

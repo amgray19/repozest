@@ -154,7 +154,7 @@ extension HelpTopic {
 
         ## Finding your other addresses
 
-        **Find My Other Addresses…** looks through your repositories for authors that look like you, such as an old address or a GitHub noreply address. Mark the ones that are yours, choose **Claim**, and their commits become yours too, in every repository. When you're signed in to GitHub, the addresses on your GitHub account are recognized automatically.
+        **Find My Other Addresses…** looks through your repositories for authors that look like you, such as an old address or a GitHub noreply address. Mark the ones that are yours, choose **Claim**, and their commits become yours too, in every repository. When you're signed in to GitHub, the verified addresses on your GitHub account that appear as authors in your repositories are listed too, ticked and marked as from your GitHub account. Nothing is claimed until you choose Claim.
         """),
 
         HelpTopic(id: "running", title: "Running a Clean", symbol: "play.circle", body: """

@@ -114,7 +114,7 @@ struct AddressesSheet: View {
                 Toggle(isOn: $p.pick) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(p.line).font(.headline)
-                        Text("\(plural(p.commits, "commit", "commits")) in \(p.repos.prefix(3).joined(separator: ", "))\(p.repos.count > 3 ? " and \(p.repos.count - 3) more" : "") · \(model.profiles.first { $0.id == p.profile }?.label ?? "")")
+                        Text("\(plural(p.commits, "commit", "commits")) in \(p.repos.prefix(3).joined(separator: ", "))\(p.repos.count > 3 ? " and \(p.repos.count - 3) more" : "") · \(model.profiles.first { $0.id == p.profile }?.label ?? "")\(p.fromGitHub ? " · from your GitHub account" : "")")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -131,7 +131,11 @@ struct AddressesSheet: View {
         .textSelection(.enabled)
         .padding(24)
         .frame(width: 620, height: 460)
-        .onAppear { picks = model.addressSuggestions }
+        .task {
+            picks = model.addressSuggestions
+            // Signed in: add the account's addresses once they load.
+            if await model.accountEmails() != nil { picks = model.addressSuggestions }
+        }
     }
 }
 
