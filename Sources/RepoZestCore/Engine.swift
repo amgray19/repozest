@@ -35,7 +35,7 @@ public struct RemoteAhead: LocalizedError, Equatable {
         return switch gap {
         case .behind: "The remote has newer commits on \(list). Update from the remote, then clean."
         case .alreadyRewritten: "The remote already has a cleaned copy of \(list): the same files with rewritten history. This copy is older."
-        case .diverged: "\(list) changed both here and on the remote. Merge them in Terminal or your Git app, then clean."
+        case .diverged: "\(list) changed both here and on the remote. Combine with the remote, then clean."
         }
     }
 }
@@ -434,6 +434,11 @@ public struct Engine: Sendable {
         if let problem = backupProblem { throw Failure(problem) }
         // A linked worktree or submodule keeps its history elsewhere, so copying the folder would back up nothing.
         let common = try await git(repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
+        // Finder leaves .DS_Store files in any folder it shows, .git included. One under refs fails git fsck ("badRefName"),
+        // and none of them is ever Git's data.
+        let finder = (FileManager.default.enumerator(atPath: common)?.compactMap { $0 as? String } ?? []).filter { ($0 as NSString).lastPathComponent == ".DS_Store" }
+        for file in finder { try? FileManager.default.removeItem(atPath: "\(common)/\(file)") }
+        if !finder.isEmpty { log("Removed \(plural(finder.count, "Finder .DS_Store file", "Finder .DS_Store files")) from inside .git.\n") }
         let own = URL(fileURLWithPath: repo).appendingPathComponent(".git").resolvingSymlinksInPath().path
         let trees = try await git(repo, ["worktree", "list", "--porcelain"]).components(separatedBy: "\n").filter { $0.hasPrefix("worktree ") }
         guard URL(fileURLWithPath: common).resolvingSymlinksInPath().path == own, trees.count == 1 else {
@@ -502,7 +507,7 @@ public struct Engine: Sendable {
         guard await !origin(repo).isEmpty else { return }
         try await must("git", ["fetch", "--prune", "--no-tags", "origin"], in: repo)
         let gaps = try await remoteGaps(repo)
-        if let worst = gaps.values.max() { throw RemoteAhead(gap: worst, branches: gaps.keys.sorted()) }
+        if let worst = gaps.values.max() { throw RemoteAhead(gap: worst, branches: gaps.filter { $0.value == worst }.keys.sorted()) }
         try await recordRemoteTips(repo)
     }
 
@@ -532,7 +537,7 @@ public struct Engine: Sendable {
         }
         var moved: [String: RemoteGap] = [:]
         for (b, gap) in gaps where try await git(repo, ["rev-parse", "refs/remotes/origin/\(b)"]) != seen[b] { moved[b] = gap }
-        if let worst = moved.values.max() { throw RemoteAhead(gap: worst, branches: moved.keys.sorted()) }
+        if let worst = moved.values.max() { throw RemoteAhead(gap: worst, branches: moved.filter { $0.value == worst }.keys.sorted()) }
     }
 
     /// Branches where origin has commits the local branch lacks, and how they differ. Call after a fetch.
@@ -577,6 +582,61 @@ public struct Engine: Sendable {
         }
         // A cleaned remote's tags point at its rewritten commits: take them too.
         if gaps.values.contains(.alreadyRewritten) { try await must("git", ["fetch", "--tags", "--force", "origin"], in: repo) }
+    }
+
+    /// For every branch that changed both here and on origin: replays this copy's own commits on top of origin's, so
+    /// neither side loses work. "Own" means the commits after the newest local commit whose files match some commit on
+    /// origin's branch: the common ancestor when the histories are related, the same point under a rewritten history
+    /// when they aren't. A conflict puts that branch back as it was and stops. Saves an undo point first; returns the
+    /// branches it combined.
+    @discardableResult
+    public func combineWithRemote(_ repo: String) async throws -> [String] {
+        try await must("git", ["fetch", "--prune", "--no-tags", "origin"], in: repo)
+        guard try await git(repo, Self.trackedChanges).isEmpty else {
+            throw Failure("Uncommitted changes, so nothing was combined. Commit or stash them first.")
+        }
+        let branches = try await remoteGaps(repo).filter { $0.value == .diverged }.keys.sorted()
+        guard !branches.isEmpty else { return [] }
+        let start = try await Tool.run("git", Tool.gitHardening + ["symbolic-ref", "--quiet", "--short", "HEAD"], in: repo).out
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !start.isEmpty else { throw Failure("No branch is checked out (detached HEAD), so nothing was combined. Check out a branch first.") }
+        try await saveUndo(repo)   // the replay moves branches: Undo Last Clean puts them back
+        var done: [String] = []
+        func back() async { _ = try? await Tool.run("git", ["checkout", "--quiet", start], in: repo) }
+        for b in branches {
+            let remote = "refs/remotes/origin/\(b)"
+            let theirs = Set(try await git(repo, ["log", "--format=%T", remote]).split(separator: "\n").map(String.init))
+            let mine = try await git(repo, ["log", "--topo-order", "--format=%H %T", "refs/heads/\(b)"]).split(separator: "\n").map { $0.split(separator: " ").map(String.init) }
+            let combined = done.isEmpty ? "" : " Already combined: \(done.joined(separator: ", "))."
+            guard let shared = mine.first(where: { $0.count == 2 && theirs.contains($0[1]) })?[0] else {
+                await back()
+                throw Failure("\(b) here and \(b) on the remote never held the same files, so they can't be combined automatically.\(combined)")
+            }
+            // The newest local commit already matches an older remote commit (work here was undone again): replaying
+            // nothing would drop those commits from the branch without a word.
+            guard mine.first?[0] != shared else {
+                await back()
+                throw Failure("\(b) here holds the same files as an earlier commit on the remote, so there is nothing of yours to replay. Update that branch from the remote in Terminal or your Git app.\(combined)")
+            }
+            let count = mine.firstIndex { $0[0] == shared } ?? 0
+            log("\(b): replaying \(plural(count, "commit", "commits")) of yours after \(shared.prefix(8)) on top of the remote.\n")
+            log("$ git rebase --rebase-merges --onto origin/\(b) \(shared.prefix(8)) \(b)\n")
+            // No hooks, editor, or signing: this runs unattended, and other people's commits in the range are not ours to sign.
+            let r = try await Tool.run("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.editor=true", "-c", "commit.gpgsign=false", "rebase", "--no-gpg-sign", "--rebase-merges", "--onto", remote, shared, b],
+                                       in: repo, env: ["GIT_EDITOR": "true", "GIT_SEQUENCE_EDITOR": "true"], log: log)
+            guard r.code == 0 else {
+                let files = ((try? await git(repo, ["diff", "--name-only", "--diff-filter=U"])) ?? "").split(separator: "\n").prefix(5).joined(separator: ", ")
+                _ = try? await Tool.run("git", ["rebase", "--abort"], in: repo, log: log)
+                await back()
+                throw Failure("Couldn't combine \(b): " + (files.isEmpty ? "git stopped. The console has the details."
+                    : "it and the remote both changed \(files). Merge that branch in Terminal or your Git app.")
+                    + " \(b) is as it was.\(combined)")
+            }
+            done.append(b)
+        }
+        await back()
+        log("Combined with the remote: \(done.joined(separator: ", ")).\n")
+        return done
     }
 
     /// Changes to tracked files only. filter-repo's cleanup is git reset --hard, which never touches untracked files,

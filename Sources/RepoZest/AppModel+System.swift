@@ -176,8 +176,7 @@ extension AppModel {
         guard let repo = Bundle.main.object(forInfoDictionaryKey: "RCUpdateRepo") as? String else { return }
         UserDefaults.standard.set(Date(), forKey: "lastUpdateCheck")
         do {
-            let release = try await Updater.latest(repo: repo, token: githubToken)
-            guard Updater.isNewer(release.version, than: Self.version) else {
+            guard let release = try await Updater.latest(repo: repo, token: githubToken), Updater.isNewer(release.version, than: Self.version) else {
                 if userInitiated { alert("RepoZest is up to date", "Version \(Self.version) is the newest.") }
                 return
             }
@@ -219,15 +218,26 @@ extension AppModel {
 enum Updater {
     struct Release { let version: String, notes: String, page: URL, asset: URL? }
 
-    static func latest(repo: String, token: String?) async throws -> Release {
+    /// Nil when the project has no published release yet.
+    static func latest(repo: String, token: String?) async throws -> Release? {
         var req = URLRequest(url: URL(string: "https://api.github.com/repos/\(repo)/releases/latest")!)
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         let (data, response) = try await URLSession.shared.data(for: req)
-        guard (response as? HTTPURLResponse)?.statusCode == 200,
+        let status = (response as? HTTPURLResponse)?.statusCode
+        if status == 404 {
+            // GitHub answers 404 for "no release yet" and for a project it can't see (private without a sign-in, or a
+            // wrong name). Only the first means up to date, so ask whether the project itself is visible.
+            req.url = URL(string: "https://api.github.com/repos/\(repo)")!
+            guard ((try await URLSession.shared.data(for: req)).1 as? HTTPURLResponse)?.statusCode == 200 else {
+                throw Failure("GitHub couldn't find RepoZest's releases. If you're signed out of GitHub, sign in under Settings > GitHub and check again.")
+            }
+            return nil
+        }
+        guard status == 200,
               let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let tag = json["tag_name"] as? String, let page = (json["html_url"] as? String).flatMap(URL.init) else {
-            throw Failure("No published release was found.")
+            throw Failure("GitHub didn't answer the update check\(status.map { " (status \($0))" } ?? ""). Try again later.")
         }
         let asset = (json["assets"] as? [[String: Any]] ?? []).first { ($0["name"] as? String)?.hasSuffix(".zip") == true }
         return Release(version: tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV")), notes: json["body"] as? String ?? "",

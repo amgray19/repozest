@@ -12,13 +12,18 @@ struct ContentView: View {
             SidebarView()
                 .navigationSplitViewColumnWidth(min: 250, ideal: 290, max: 400)
         } detail: {
-            DetailView()
+            // A split inside the detail, not .inspector: the inspector kept the detail at full width and pushed the
+            // sidebar half off the window.
+            HStack(spacing: 0) {
+                DetailView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                if model.showConsole {
+                    Divider()
+                    ConsoleView().frame(width: 380).frame(maxHeight: .infinity)
+                }
+            }
         }
         .navigationTitle("RepoZest")
         .navigationSubtitle(model.subtitle)
-        .inspector(isPresented: $model.showConsole) {
-            ConsoleView().inspectorColumnWidth(min: 300, ideal: 420, max: 720)
-        }
         .toolbar {
             ToolbarItemGroup(placement: .navigation) {
                 Button { model.choose() } label: { Label("Add Repositories", systemImage: "plus") }
@@ -75,7 +80,9 @@ struct ContentView: View {
             return true
         }
         .containerBackground(for: .window) { Backdrop() }
-        .frame(minWidth: 900, minHeight: 620)   // fits scaled 1024-wide displays; extra toolbar buttons fall into the >> overflow
+        // 900 fits scaled 1024-wide displays; extra toolbar buttons fall into the >> overflow. The open console needs its
+        // own room on top: without it the sidebar and console slide off the two edges of a narrow window.
+        .frame(minWidth: model.showConsole ? 1240 : 900, minHeight: 620)
         .onAppear {
             model.openMain = { [openWindow] in openWindow(id: "main") }
             // Getting Started opens by itself once, on the first launch.
@@ -106,6 +113,7 @@ extension ContentView {
         case "help": openWindow(id: "help")
         case "about": openWindow(id: "about")
         case "github": model.showGitHubRepos = true
+        case "console": model.showConsole = true
         case "changes": model.showPreview = model.selection
         case "addresses": model.showAddresses = true
         case "run": model.start(PendingRun(jobs: model.repos.map { (repo: $0.id, job: Job.clean(commit: false)) }), push: true)

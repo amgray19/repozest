@@ -83,12 +83,12 @@ struct Candidate: Identifiable {
     var name: String { (id as NSString).lastPathComponent }
 }
 
-enum Job { case push, asIs, clean(commit: Bool), takeRemote }
+enum Job { case push, asIs, clean(commit: Bool), takeRemote, combine }
 
 struct PendingRun: Identifiable {
     let id = UUID()
     let jobs: [(repo: String, job: Job)]
-    var pushes: Bool { jobs.contains { if case .takeRemote = $0.job { false } else { true } } }
+    var pushes: Bool { jobs.contains { switch $0.job { case .takeRemote, .combine: false; default: true } } }
     var cleans: Bool { jobs.contains { if case .clean = $0.job { true } else { false } } }
 }
 
@@ -948,6 +948,13 @@ struct SavedProfiles: Codable {
         }
         run(only: [id], job: .takeRemote, confirm: false)
     }
+    func combineWithRemote(_ id: String) {
+        if let problem = backupProblem { alert("Backups aren't available", problem); return }
+        guard alert("Combine \((id as NSString).lastPathComponent) with the remote?",
+                    (backupsEnabled ? "This copy is backed up first. " : "Backups are off, so only an undo point is saved first (Undo Last Clean restores it). ") + "Then your commits that the remote lacks are replayed on top of the remote's, branch by branch, so neither side loses work. If the same lines changed in both places, that branch is put back as it was and you're told which files. Nothing is pushed.",
+                    confirm: "Combine") else { return }
+        run(only: [id], job: .combine, confirm: false)
+    }
     func openInTerminal(_ id: String) {
         NSWorkspace.shared.open([URL(fileURLWithPath: id)], withApplicationAt: URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app"),
                                 configuration: NSWorkspace.OpenConfiguration())
@@ -1016,6 +1023,15 @@ struct SavedProfiles: Codable {
                 let info = try await engine.inspect(id)
                 update(id) { $0.info = info; $0.includeOverride = nil; $0.status = .ready }
                 append("This copy now matches the remote.\n")
+                return
+            case .combine:
+                try await safetyCopy(id, engine, backups: backups)
+                setStatus(id, "Combining with the remote")
+                let combined = try await engine.combineWithRemote(id)
+                let info = try await engine.inspect(id)
+                update(id) { $0.info = info; $0.includeOverride = nil; $0.status = .ready }
+                append(combined.isEmpty ? "Nothing needed combining.\n"
+                       : "\(combined.joined(separator: ", ")) now \(combined.count == 1 ? "holds" : "hold") the remote's commits and yours. Clean to push.\n")
                 return
             case .push: break
             case .asIs:

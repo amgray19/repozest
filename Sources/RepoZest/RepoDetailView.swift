@@ -166,7 +166,10 @@ struct StatusCard: View {
         case .remoteAhead(.alreadyRewritten, _):
             Button("Use Remote Version…") { model.takeRemote(repo.id) }.prominent().disabled(model.running)
         case .remoteAhead(.diverged, _):
-            Button("Open in Terminal") { model.openInTerminal(repo.id) }
+            HStack {
+                Button("Open in Terminal") { model.openInTerminal(repo.id) }
+                Button("Combine with Remote…") { model.combineWithRemote(repo.id) }.prominent().disabled(model.running)
+            }
         case .ready where repo.olderThan != nil:
             VStack(alignment: .trailing, spacing: 8) {
                 Button("Show Live Copy") { model.selection = repo.olderThan }.prominent()
