@@ -222,7 +222,7 @@ private func shas(_ f: Fixture) async throws -> String {
     let f = try await Fixture.make(); defer { f.cleanup() }
     let e = f.engine()
     // A commit whose tree is the empty tree, which git never stored: fsck reports "missing tree" and exits 2.
-    let c = try await Fixture.git(["commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", "empty"], in: f.repo).trimmingCharacters(in: .whitespacesAndNewlines)
+    let c = try await Fixture.git(["-c", "user.name=Sam Owner", "-c", "user.email=sam@example.com", "commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", "empty"], in: f.repo).trimmingCharacters(in: .whitespacesAndNewlines)
     _ = try await Fixture.git(["update-ref", "refs/heads/empty", c], in: f.repo)
     try? FileManager.default.removeItem(atPath: "\(f.repo)/.git/objects/4b/825dc642cb6eb9a060e54bf8d69288fbee4904")
     #expect(try await Tool.run("git", ["fsck", "--no-dangling", "--no-progress"], in: f.repo).code != 0)
@@ -294,6 +294,7 @@ private func shas(_ f: Fixture) async throws -> String {
     #expect(await e.backupProgress(f.repo) == nil, "and is cleared once the backup ends")
 }
 
+#if !os(Windows)   // these lock a file or folder with POSIX permissions, which Windows ignores
 @Test func backupToAFolderThatCannotBeWrittenFailsAndLeavesNoPartial() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
     let e = f.engine()
@@ -305,7 +306,9 @@ private func shas(_ f: Fixture) async throws -> String {
     #expect((try FileManager.default.contentsOfDirectory(atPath: folder)).isEmpty)
     #expect(await e.backupProgress(f.repo) == nil)
 }
+#endif
 
+#if !os(Windows)   // POSIX permissions again
 @Test func backupFailsWhenTarCannotReadAFileAndLeavesNoPartial() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
     let e = f.engine()
@@ -318,6 +321,7 @@ private func shas(_ f: Fixture) async throws -> String {
     let folder = try #require(e.backupFolder(f.repo))
     #expect(((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).isEmpty)
 }
+#endif
 
 @Test func backupFolderInsideTheRepositoryIsRefused() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }

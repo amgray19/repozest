@@ -179,7 +179,8 @@ public struct Engine: Sendable {
         walk(base) { url, level, isFolder in
             // Windows hides by file attribute, not by a leading dot: skip both.
             let shown = hidden || !(url.lastPathComponent.hasPrefix(".") || (try? url.resourceValues(forKeys: [.isHiddenKey]))?.isHidden == true)
-            guard isFolder, shown, !skip.contains(url.lastPathComponent), url.lastPathComponent != "$Recycle.Bin" else { return false }
+            guard isFolder, shown, !skip.contains(url.lastPathComponent), url.lastPathComponent != "$Recycle.Bin",
+                  downloads.map({ url.path.caseInsensitiveCompare($0) != .orderedSame }) ?? true else { return false }
             if fm.fileExists(atPath: url.appendingPathComponent(".git").path) { found.append(url.path); return false }
             return level < maxDepth
         }
