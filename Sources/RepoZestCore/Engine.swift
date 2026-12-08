@@ -528,6 +528,11 @@ public struct Engine: Sendable {
         guard try await git(repo, Self.trackedChanges).isEmpty else {
             throw Failure("Files changed after RepoZest checked this repository, so history was not rewritten. Choose what to do with them under Uncommitted changes, then run again.")
         }
+        // Every clean is its own run. With this marker from an earlier clean, filter-repo treats the run as a
+        // continuation, and once the marker is a day old it stops to ask Y/N on a terminal the app doesn't have.
+        if let dir = try? await git(repo, ["rev-parse", "--absolute-git-dir"]) {
+            try? FileManager.default.removeItem(atPath: "\(dir)/filter-repo/already_ran")
+        }
         let url = await origin(repo)
         let result: Result<Void, Error>
         do { try await must("python3", [filterRepo, "--force"] + args, in: repo, env: env, shown: shown); result = .success(()) }
