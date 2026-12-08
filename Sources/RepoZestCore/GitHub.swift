@@ -55,7 +55,12 @@ public struct GitHub: Sendable {
         return nil
     }
 
+    /// A test copy (`-dataFolder`) leaves the Keychain alone: it is a different program each build, so macOS would ask
+    /// for the login password every launch, and it must never replace or delete the real saved token.
+    static let isTestCopy = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["dataFolder"] != nil
+
     static func keychainToken() -> String? {
+        if isTestCopy { return nil }
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
                                 kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
         var item: CFTypeRef?
@@ -65,6 +70,7 @@ public struct GitHub: Sendable {
 
     /// Saves the token in the login Keychain, or deletes it when nil.
     public static func saveToken(_ token: String?) throws {
+        if isTestCopy { throw Failure("A test copy doesn't save or remove tokens.") }
         let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]
         let deleted = SecItemDelete(base as CFDictionary)
         guard deleted == errSecSuccess || deleted == errSecItemNotFound else { throw Failure("Couldn't remove the saved token from the Keychain (\(deleted)).") }

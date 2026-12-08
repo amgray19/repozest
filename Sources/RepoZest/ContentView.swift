@@ -12,13 +12,18 @@ struct ContentView: View {
             SidebarView()
                 .navigationSplitViewColumnWidth(min: 250, ideal: 290, max: 400)
         } detail: {
-            DetailView()
+            // A split inside the detail, not .inspector: the inspector kept the detail at full width and pushed the
+            // sidebar half off the window.
+            HStack(spacing: 0) {
+                DetailView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                if model.showConsole {
+                    Divider()
+                    ConsoleView().frame(width: 380).frame(maxHeight: .infinity)
+                }
+            }
         }
         .navigationTitle("RepoZest")
         .navigationSubtitle(model.subtitle)
-        .inspector(isPresented: $model.showConsole) {
-            ConsoleView().inspectorColumnWidth(min: 300, ideal: 420, max: 720)
-        }
         .toolbar {
             ToolbarItemGroup(placement: .navigation) {
                 Button { model.choose() } label: { Label("Add Repositories", systemImage: "plus") }
@@ -106,6 +111,7 @@ extension ContentView {
         case "help": openWindow(id: "help")
         case "about": openWindow(id: "about")
         case "github": model.showGitHubRepos = true
+        case "console": model.showConsole = true
         case "changes": model.showPreview = model.selection
         case "addresses": model.showAddresses = true
         case "run": model.start(PendingRun(jobs: model.repos.map { (repo: $0.id, job: Job.clean(commit: false)) }), push: true)
