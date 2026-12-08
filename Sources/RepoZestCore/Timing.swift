@@ -23,15 +23,55 @@ extension Engine {
         return total
     }
 
-    /// The archive each repository's backup is writing right now, so progress is one stat of a known file.
-    /// Listing the backup folder instead took up to 30 seconds on a network share that was busy taking the backup.
-    static let partials = Mutex<[String: String]>([:])
+    /// Bytes each repository's backup in progress has written, counted here as they are written. Asking a network
+    /// share for the growing file's size (a listing, stat, or fstat) took 8 to 33 seconds while it was taking the backup.
+    static let written = Mutex<[String: Int64]>([:])
 
     /// Bytes written so far to the backup in progress for this repository, or nil when none is being written.
-    /// Archive backups are one growing file, so this is one stat; file-by-file backups aren't measured.
-    @concurrent public func backupProgress(_ repo: String) async -> Int64? {
-        guard let partial = Self.partials.withLock({ $0[repo] }) else { return nil }
-        return (try? FileManager.default.attributesOfItem(atPath: partial)[.size] as? Int64) ?? nil
+    /// Archive backups only; file-by-file backups aren't measured.
+    @concurrent public func backupProgress(_ repo: String) async -> Int64? { Self.written.withLock { $0[repo] } }
+
+    /// Runs `tar -cf - args` and writes its output to `file`, counting the bytes for `backupProgress`.
+    /// Any write error, a failed close, or a nonzero exit from tar throws.
+    func archive(_ repo: String, _ args: [String], to file: String) async throws {
+        log("$ tar -cf \(file) \(args.joined(separator: " "))\n")
+        let exe = try Tool.path("tar"), handle = Tool.Handle(), log = log
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    done.resume(with: Result {
+                        guard FileManager.default.createFile(atPath: file, contents: nil), let out = FileHandle(forWritingAtPath: file) else {
+                            throw Failure("Couldn't create the backup file at \(file).")
+                        }
+                        let p = Process(), data = Pipe(), errors = Pipe()
+                        p.executableURL = URL(fileURLWithPath: exe)
+                        p.arguments = ["-cf", "-"] + args
+                        p.standardInput = FileHandle.nullDevice; p.standardOutput = data; p.standardError = errors
+                        Self.written.withLock { $0[repo] = 0 }
+                        defer { Self.written.withLock { $0[repo] = nil } }
+                        try handle.start(p)
+                        // Drained on its own thread, so a long list of warnings never stalls tar.
+                        let said = Mutex(Data()), drained = DispatchSemaphore(value: 0)
+                        DispatchQueue.global().async {
+                            let d = errors.fileHandleForReading.readDataToEndOfFile(); said.withLock { $0 = d }; drained.signal()
+                        }
+                        var failure: Error?
+                        do {
+                            while let chunk = try data.fileHandleForReading.read(upToCount: 1 << 20), !chunk.isEmpty {
+                                try out.write(contentsOf: chunk)
+                                Self.written.withLock { $0[repo, default: 0] += Int64(chunk.count) }
+                            }
+                            try out.close()   // a network share can report a failed write only here
+                        } catch { failure = error; p.terminate(); try? out.close() }
+                        p.waitUntilExit(); drained.wait()
+                        let text = redact(String(decoding: said.withLock { $0 }, as: UTF8.self))
+                        if !text.isEmpty { log(text) }
+                        if let failure { throw Failure("Writing the backup failed: \(failure.localizedDescription)") }
+                        guard p.terminationStatus == 0 else { throw Failure("tar failed (exit \(p.terminationStatus)). The console has the details.") }
+                    })
+                }
+            }
+        } onCancel: { handle.cancel() }
     }
 
     /// Whether the backup folder is on another machine (a NAS or file server), where the link speed decides how long backups take.

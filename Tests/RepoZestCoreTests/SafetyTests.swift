@@ -227,13 +227,11 @@ private func shas(_ f: Fixture) async throws -> String {
     await #expect(throws: Failure.self) { try await e.backup(f.repo) }
 }
 
-@Test func backupProgressReadsTheArchiveBeingWritten() async throws {
+@Test func backupProgressIsKeptPerRepository() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
     let e = f.engine()
     #expect(await e.backupProgress(f.repo) == nil)
-    let partial = f.repo + "-growing.tar.partial"; defer { try? FileManager.default.removeItem(atPath: partial) }
-    try Data(count: 4096).write(to: URL(fileURLWithPath: partial))
-    Engine.partials.withLock { $0[f.repo] = partial }; defer { Engine.partials.withLock { $0[f.repo] = nil } }
+    Engine.written.withLock { $0[f.repo] = 4096 }; defer { Engine.written.withLock { $0[f.repo] = nil } }
     #expect(await e.backupProgress(f.repo) == 4096)
     // Keyed by the repository's full path: another repository never reads this one's progress.
     let other = try await Fixture.make(); defer { other.cleanup() }
@@ -264,15 +262,31 @@ private func shas(_ f: Fixture) async throws -> String {
     let e = f.engine()
     var big = Data(count: 96_000_000); big[0] = 1
     try big.write(to: URL(fileURLWithPath: "\(f.repo)/big.bin"))
-    let seen = Mutex(false)
+    let seen = Mutex(Int64(0))
     let poll = Task {
         while !Task.isCancelled {
-            if await e.backupProgress(f.repo) != nil { seen.withLock { $0 = true } }
+            if let n = await e.backupProgress(f.repo) { seen.withLock { $0 = max($0, n) } }
             try? await Task.sleep(for: .milliseconds(1))
         }
     }
-    _ = try await e.backup(f.repo)
+    let dest = try await e.backup(f.repo)
     poll.cancel(); await poll.value
-    #expect(seen.withLock { $0 }, "progress was readable while the archive was being written")
+    #expect(seen.withLock { $0 } > 0, "progress was readable while the archive was being written")
+    // The archive on disk is whole: every byte tar produced was written, and it lists the big file.
+    #expect(try await Tool.run("tar", ["-tf", dest]).out.contains("big.bin"))
+    let size = try #require(try FileManager.default.attributesOfItem(atPath: dest)[.size] as? Int64)
+    #expect(size > 96_000_000 && seen.withLock { $0 } <= size)
     #expect(await e.backupProgress(f.repo) == nil, "and is cleared once the backup ends")
+}
+
+@Test func backupToAFolderThatCannotBeWrittenFailsAndLeavesNoPartial() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    let folder = try #require(e.backupFolder(f.repo))
+    try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder) }
+    await #expect(throws: Failure.self) { try await e.backup(f.repo) }
+    #expect((try FileManager.default.contentsOfDirectory(atPath: folder)).isEmpty)
+    #expect(await e.backupProgress(f.repo) == nil)
 }
