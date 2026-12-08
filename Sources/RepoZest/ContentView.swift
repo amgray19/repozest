@@ -80,7 +80,9 @@ struct ContentView: View {
             return true
         }
         .containerBackground(for: .window) { Backdrop() }
-        .frame(minWidth: 900, minHeight: 620)   // fits scaled 1024-wide displays; extra toolbar buttons fall into the >> overflow
+        // 900 fits scaled 1024-wide displays; extra toolbar buttons fall into the >> overflow. The open console needs its
+        // own room on top: without it the sidebar and console slide off the two edges of a narrow window.
+        .frame(minWidth: model.showConsole ? 1240 : 900, minHeight: 620)
         .onAppear {
             model.openMain = { [openWindow] in openWindow(id: "main") }
             // Getting Started opens by itself once, on the first launch.

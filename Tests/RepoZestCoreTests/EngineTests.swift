@@ -391,3 +391,64 @@ func writeProbeIsClassified(code: Int32, output: String, expected: WriteAccess) 
     #expect(names(home) == ["app"])
     #expect(names(downloads) == ["someone-elses"])
 }
+
+@Test func combineReplaysLocalWorkOnTopOfTheRemote() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let other = "\(f.tmp)/other"
+    try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
+    try await f.commit("Teammate", "mate@example.com", "remote work", in: other)
+    try await Fixture.git(["push", "-q", "origin", "main"], in: other)
+    try await f.commit("Sole Owner", "owner@example.com", "local work")
+    let e = f.engine()
+    try await e.combineWithRemote(f.repo)
+    let subjects = try await Fixture.git(["log", "--format=%s", "-2"], in: f.repo)
+    #expect(subjects.split(separator: "\n").map(String.init) == ["local work", "remote work"])
+    try await e.checkRemoteNotAhead(f.repo)   // origin is now part of this branch
+}
+
+@Test func combineWorksWhenThisCopyWasRewrittenAndBothSidesWentOn() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let other = "\(f.tmp)/other"
+    try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
+    let e = f.engine()
+    try await e.checkRemoteNotAhead(f.repo)
+    try await e.rewrite(f.repo)   // cleaned here, never pushed: no commit in common with origin any more
+    try await f.commit("Teammate", "mate@example.com", "remote work", in: other)
+    try await Fixture.git(["push", "-q", "origin", "main"], in: other)
+    try await f.commit("Sole Owner", "owner@example.com", "local work")
+    await #expect(throws: RemoteAhead(gap: .diverged, branches: ["main"])) { try await e.checkRemoteNotAhead(f.repo) }
+    try await e.combineWithRemote(f.repo)
+    let subjects = try await Fixture.git(["log", "--format=%s", "-2"], in: f.repo)
+    #expect(subjects.split(separator: "\n").map(String.init) == ["local work", "remote work"])
+    try await e.checkRemoteNotAhead(f.repo)
+}
+
+@Test func combineThatConflictsPutsTheBranchBack() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let other = "\(f.tmp)/other"
+    try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
+    for (dir, text) in [(other, "theirs"), (f.repo, "mine")] {
+        try text.write(toFile: "\(dir)/same.txt", atomically: true, encoding: .utf8)
+        _ = try await Fixture.git(["add", "same.txt"], in: dir)
+        _ = try await Fixture.git(["-c", "user.name=Sam Owner", "-c", "user.email=sam@example.com", "commit", "-q", "-m", text], in: dir)
+    }
+    try await Fixture.git(["push", "-q", "origin", "main"], in: other)
+    let before = try await Fixture.git(["rev-parse", "HEAD"], in: f.repo)
+    await #expect(throws: Failure.self) { try await f.engine().combineWithRemote(f.repo) }
+    #expect(try await Fixture.git(["rev-parse", "HEAD"], in: f.repo) == before)
+    #expect(try await Fixture.git(["status", "--porcelain"], in: f.repo).isEmpty, "no rebase left in progress")
+    #expect(!FileManager.default.fileExists(atPath: "\(f.repo)/.git/rebase-merge"))
+}
+
+@Test func combineRefusesWhenLocalWorkWasUndoneAgainInsteadOfDroppingIt() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let other = "\(f.tmp)/other"
+    try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
+    try await f.commit("Teammate", "mate@example.com", "remote work", in: other)
+    try await Fixture.git(["push", "-q", "origin", "main"], in: other)
+    try await f.commit("Sole Owner", "owner@example.com", "local work")
+    _ = try await Fixture.git(["-c", "user.name=Sam Owner", "-c", "user.email=sam@example.com", "revert", "--no-edit", "HEAD"], in: f.repo)
+    let before = try await Fixture.git(["rev-parse", "HEAD"], in: f.repo)
+    await #expect(throws: Failure.self) { try await f.engine().combineWithRemote(f.repo) }
+    #expect(try await Fixture.git(["rev-parse", "HEAD"], in: f.repo) == before, "the two local commits are still on the branch")
+}

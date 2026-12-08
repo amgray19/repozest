@@ -134,7 +134,7 @@ extension Repo {
                             detail: "The remote has the same files with cleaned history, so this copy is out of date. Use the remote's version instead of cleaning again.")
             case .diverged:
                 StatusStyle(symbol: "arrow.triangle.branch", color: .red, title: "Changed here and on the remote",
-                            detail: "\(branches.joined(separator: ", ")) has commits in both places. Pull and merge in Terminal or your Git app, then clean again.")
+                            detail: "\(branches.joined(separator: ", ")) has commits in both places. Combine with the remote to keep both, then clean again.")
             }
         case .error(let m):
             StatusStyle(symbol: "xmark.octagon.fill", color: .red, title: "Stopped", detail: m)

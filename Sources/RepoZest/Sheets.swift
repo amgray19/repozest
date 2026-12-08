@@ -187,6 +187,7 @@ struct RunConfirmSheet: View {
         case .asIs: "Push as is"
         case .push: "Push only"
         case .takeRemote: "Update from remote"
+        case .combine: "Combine with remote"
         }
     }
 }
