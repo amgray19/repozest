@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import Synchronization
 @testable import RepoZestCore
 
 private func shas(_ f: Fixture) async throws -> String {
@@ -215,4 +216,113 @@ private func shas(_ f: Fixture) async throws -> String {
     try Tool.exclusive { try "Finder".write(toFile: "\(f.repo)/.DS_Store", atomically: true, encoding: .utf8) }
     try await e.undo(f.repo)
     #expect(try await shas(f) == before)
+}
+
+@Test func backupOfARepositoryMissingOnlyTheEmptyTreeStillChecksOut() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    // A commit whose tree is the empty tree, which git never stored: fsck reports "missing tree" and exits 2.
+    let c = try await Fixture.git(["commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", "empty"], in: f.repo).trimmingCharacters(in: .whitespacesAndNewlines)
+    _ = try await Fixture.git(["update-ref", "refs/heads/empty", c], in: f.repo)
+    try? FileManager.default.removeItem(atPath: "\(f.repo)/.git/objects/4b/825dc642cb6eb9a060e54bf8d69288fbee4904")
+    #expect(try await Tool.run("git", ["fsck", "--no-dangling", "--no-progress"], in: f.repo).code != 0)
+    let backup = try await e.backup(f.repo)   // backup() runs the check
+    #expect(FileManager.default.fileExists(atPath: backup))
+    // The excuse covers the empty tree alone: a real object missing beside it still fails.
+    let tree = try await Fixture.git(["rev-parse", "HEAD^{tree}"], in: f.repo).trimmingCharacters(in: .whitespacesAndNewlines)
+    try FileManager.default.removeItem(atPath: "\(f.repo)/.git/objects/\(tree.prefix(2))/\(tree.dropFirst(2))")
+    await #expect(throws: Failure.self) { try await e.backup(f.repo) }
+}
+
+@Test func backupMissingARealObjectFailsTheCheck() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    let tree = try await Fixture.git(["rev-parse", "HEAD^{tree}"], in: f.repo).trimmingCharacters(in: .whitespacesAndNewlines)
+    try FileManager.default.removeItem(atPath: "\(f.repo)/.git/objects/\(tree.prefix(2))/\(tree.dropFirst(2))")
+    await #expect(throws: Failure.self) { try await e.backup(f.repo) }
+}
+
+@Test func backupProgressIsKeptPerRepository() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    #expect(await e.backupProgress(f.repo) == nil)
+    Engine.written.withLock { $0[f.repo] = 4096 }; defer { Engine.written.withLock { $0[f.repo] = nil } }
+    #expect(await e.backupProgress(f.repo) == 4096)
+    // Keyed by the repository's full path: another repository never reads this one's progress.
+    let other = try await Fixture.make(); defer { other.cleanup() }
+    #expect(await e.backupProgress(other.repo) == nil)
+}
+
+@Test func backupWithADamagedPackFailsTheFsckCheck() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    // One large blob, packed, then 16 bytes overwritten in the middle of the pack. git fsck reports this only on
+    // stderr, and the commit count still matches because counting commits never reads a blob.
+    var noise = Data(count: 400_000); for i in noise.indices { noise[i] = UInt8.random(in: 0...255) }
+    try noise.write(to: URL(fileURLWithPath: "\(f.repo)/noise.bin"))
+    _ = try await Fixture.git(["add", "noise.bin"], in: f.repo)
+    _ = try await Fixture.git(["-c", "user.name=Sam Owner", "-c", "user.email=sam@example.com", "commit", "-qm", "noise"], in: f.repo)
+    _ = try await Fixture.git(["repack", "-adq"], in: f.repo)
+    let dir = "\(f.repo)/.git/objects/pack"
+    let pack = try #require(try FileManager.default.contentsOfDirectory(atPath: dir).first { $0.hasSuffix(".pack") })
+    try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: "\(dir)/\(pack)")
+    let h = try FileHandle(forUpdating: URL(fileURLWithPath: "\(dir)/\(pack)"))
+    try h.seek(toOffset: h.seekToEnd() / 2); try h.write(contentsOf: Data(repeating: 0x5a, count: 16)); try h.close()
+    do { _ = try await e.backup(f.repo); Issue.record("a backup with a damaged pack passed the check") }
+    catch let failure as Failure { #expect(failure.message.contains("git fsck"), "\(failure.message)") }
+}
+
+@Test func backupRecordsTheArchiveItIsWritingForProgress() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    var big = Data(count: 96_000_000); big[0] = 1
+    try big.write(to: URL(fileURLWithPath: "\(f.repo)/big.bin"))
+    let seen = Mutex(Int64(0))
+    let poll = Task {
+        while !Task.isCancelled {
+            if let n = await e.backupProgress(f.repo) { seen.withLock { $0 = max($0, n) } }
+            try? await Task.sleep(for: .milliseconds(1))
+        }
+    }
+    let dest = try await e.backup(f.repo)
+    poll.cancel(); await poll.value
+    #expect(seen.withLock { $0 } > 0, "progress was readable while the archive was being written")
+    // The archive on disk is whole: every byte tar produced was written, and it lists the big file.
+    #expect(try await Tool.run("tar", ["-tf", dest]).out.contains("big.bin"))
+    let size = try #require(try FileManager.default.attributesOfItem(atPath: dest)[.size] as? Int64)
+    #expect(size > 96_000_000 && seen.withLock { $0 } <= size)
+    #expect(await e.backupProgress(f.repo) == nil, "and is cleared once the backup ends")
+}
+
+@Test func backupToAFolderThatCannotBeWrittenFailsAndLeavesNoPartial() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    let folder = try #require(e.backupFolder(f.repo))
+    try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder) }
+    await #expect(throws: Failure.self) { try await e.backup(f.repo) }
+    #expect((try FileManager.default.contentsOfDirectory(atPath: folder)).isEmpty)
+    #expect(await e.backupProgress(f.repo) == nil)
+}
+
+@Test func backupFailsWhenTarCannotReadAFileAndLeavesNoPartial() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    let secret = "\(f.repo)/unreadable.bin"
+    try Data(count: 10).write(to: URL(fileURLWithPath: secret))
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: secret)
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: secret) }
+    // tar streams the rest of the archive and then exits nonzero: the backup must not be kept.
+    await #expect(throws: Failure.self) { try await e.backup(f.repo) }
+    let folder = try #require(e.backupFolder(f.repo))
+    #expect(((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).isEmpty)
+}
+
+@Test func backupFolderInsideTheRepositoryIsRefused() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    var e = f.engine()
+    e.backupBase = "\(f.repo)/Backups"
+    await #expect(throws: Failure.self) { try await e.backup(f.repo) }
+    #expect(!FileManager.default.fileExists(atPath: "\(f.repo)/Backups"))
 }

@@ -163,7 +163,11 @@ public struct Engine: Sendable {
     // MARK: Finding and inspecting
 
     /// Git repositories under `base`, not descending into a repo or into folders that never hold one.
-    public static func findRepos(under base: URL, maxDepth: Int = 4, hidden: Bool = false) -> [String] {
+    /// The user's Downloads folder: scans of a folder above it skip it, because what lands there is other people's
+    /// code and stale copies. Choosing Downloads itself, or a repository inside it, still works.
+    public static let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first?.resolvingSymlinksInPath().path
+
+    public static func findRepos(under base: URL, maxDepth: Int = 4, hidden: Bool = false, downloads: String? = Engine.downloads) -> [String] {
         let fm = FileManager.default
         if fm.fileExists(atPath: base.appendingPathComponent(".git").path) { return [base.path] }
         // Hidden caches and tool installs are full of third-party clones.
@@ -184,7 +188,7 @@ public struct Engine: Sendable {
         guard let e = fm.enumerator(at: base, includingPropertiesForKeys: [.isDirectoryKey], options: options) else { return [] }
         while let url = e.nextObject() as? URL {
             guard (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
-            if skip.contains(url.lastPathComponent) { e.skipDescendants(); continue }
+            if skip.contains(url.lastPathComponent) || url.resolvingSymlinksInPath().path == downloads { e.skipDescendants(); continue }
             if fm.fileExists(atPath: url.appendingPathComponent(".git").path) { found.append(url.path); e.skipDescendants() }
             else if e.level >= maxDepth { e.skipDescendants() }
         }
@@ -436,6 +440,11 @@ public struct Engine: Sendable {
         }
         let name = (repo as NSString).lastPathComponent
         let parent = backupFolder(repo)!
+        // A backup folder inside the repository would put every backup, and the one being written, into the next one.
+        let inside = URL(fileURLWithPath: parent).resolvingSymlinksInPath().path, root = URL(fileURLWithPath: repo).resolvingSymlinksInPath().path
+        guard inside != root, !inside.hasPrefix(root + "/") else {
+            throw Failure("The backup folder is inside this repository. Choose a backup folder outside it in Settings > Backups.")
+        }
         let ext = backupMode == .archive ? ".tar" : ""
         var dest = "\(parent)/backup-\(Self.stamp())"
         while FileManager.default.fileExists(atPath: dest + ext) { dest += "-1" }
@@ -448,8 +457,8 @@ public struct Engine: Sendable {
                 try FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true)
                 // Uncompressed: Git objects are already compressed, and one sequential file is what makes it fast.
                 // The undo bundles are a second copy of the history: leave them out.
-                try await must("tar", ["-cf", partial] + skip.flatMap { ["--exclude", $0] } + ["--exclude", "./\(name)/.git/repocleaner"]
-                               + ["-C", (repo as NSString).deletingLastPathComponent, "./" + name])   // "./": a folder named -x or @x is never an option
+                try await archive(repo, skip.flatMap { ["--exclude", $0] } + ["--exclude", "./\(name)/.git/repocleaner"]
+                                  + ["-C", (repo as NSString).deletingLastPathComponent, "./" + name], to: partial)   // "./": a folder named -x or @x is never an option
             case .files:
                 try FileManager.default.createDirectory(atPath: partial, withIntermediateDirectories: true)
                 #if os(Windows)
@@ -578,6 +587,11 @@ public struct Engine: Sendable {
         // filter-repo --force hard-resets the working tree, so uncommitted work would be destroyed.
         guard try await git(repo, Self.trackedChanges).isEmpty else {
             throw Failure("Files changed after RepoZest checked this repository, so history was not rewritten. Choose what to do with them under Uncommitted changes, then run again.")
+        }
+        // Every clean is its own run. With this marker from an earlier clean, filter-repo treats the run as a
+        // continuation, and once the marker is a day old it stops to ask Y/N on a terminal the app doesn't have.
+        if let dir = try? await git(repo, ["rev-parse", "--absolute-git-dir"]) {
+            try? FileManager.default.removeItem(atPath: "\(dir)/filter-repo/already_ran")
         }
         let url = await origin(repo)
         let result: Result<Void, Error>

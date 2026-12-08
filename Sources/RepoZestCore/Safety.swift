@@ -173,24 +173,42 @@ extension Engine {
 
     /// Opens the backup as Git would and compares its commit count with the original. An archive's `.git` is
     /// unpacked to a scratch folder on this Mac for the check, then deleted.
+    static let emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
     public func verifyBackup(_ dest: String, of repo: String) async throws {
         let expected = try await git(repo, ["rev-list", "--all", "--count"])
-        func check(_ copy: String) async throws {
-            guard try await Tool.run("git", ["fsck", "--no-dangling", "--no-progress"], in: copy, log: { _ in }).code == 0,
-                  let n = try? await git(copy, ["rev-list", "--all", "--count"]), n == expected else {
-                throw Failure("The backup at \(dest) didn't check out (git fsck or the commit count failed), so history was not rewritten.")
+        func check(_ copy: String) async throws -> Bool {
+            // Errors and findings together: fsck reports some damage only on stderr.
+            let said = Mutex("")
+            let code = try await Tool.run("git", ["fsck", "--no-dangling", "--no-progress"], in: copy, env: Self.englishEnv,
+                                          log: { t in said.withLock { $0 += t } }).code
+            // Git treats the empty tree as always present and often never stores it, so fsck reports it missing
+            // (an old reflog entry is enough) in a repository that is whole. Any other finding still fails.
+            let lines = said.withLock { $0 }.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            let found = lines.filter { $0 != "missing tree \(Self.emptyTree)" }
+            // A failure is excused only when the exit code is 2 (a reachable object is missing; damaged packs, refs,
+            // and objects set other bits) and fsck named the empty tree and said nothing else at all.
+            let excused = code == 2 && found.isEmpty && !lines.isEmpty
+            guard code == 0 || excused else {
+                throw Failure("The backup at \(dest) didn't pass git fsck (\(found.first ?? "exit \(code)")), so history was not rewritten.")
             }
+            let n = try? await git(copy, ["rev-list", "--all", "--count"])
+            guard n == expected else {
+                throw Failure("The backup at \(dest) has \(n ?? "no readable") commits and the repository has \(expected), so history was not rewritten.")
+            }
+            return excused
         }
+        var emptyTreeOnly = false
         if dest.hasSuffix(".tar") {
             let name = (repo as NSString).lastPathComponent
             try await scratch { dir in
                 try await must("tar", ["-xf", dest, "-C", dir, "./\(name)/.git"], shown: "tar -x (checking the backup)")
-                try await check("\(dir)/\(name)")
+                emptyTreeOnly = try await check("\(dir)/\(name)")
             }
         } else {
-            try await check(dest)
+            emptyTreeOnly = try await check(dest)
         }
-        log("Backup checked: \(expected) commits, git fsck passed.\n")
+        log("Backup checked: \(expected) commits, git fsck passed\(emptyTreeOnly ? " (git's empty tree isn't stored, which is harmless)" : "").\n")
     }
 
     /// The same list, read off the main thread: a network backup folder can take seconds to answer while it's busy.

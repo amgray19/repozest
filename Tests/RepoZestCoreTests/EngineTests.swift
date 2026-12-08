@@ -365,3 +365,29 @@ func writeProbeIsClassified(code: Int32, output: String, expected: WriteAccess) 
     #expect(try await e.push(f.repo) == .ok)
     #expect(try await e.push(f.repo) == .ok, "Push Again on an already pushed clean")
 }
+
+@Test func cleaningAgainMoreThanADayLaterNeverStopsToAsk() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    try await e.checkRemoteNotAhead(f.repo)
+    try await e.rewrite(f.repo)
+    // filter-repo leaves this marker; once it is a day old, an unchanged filter-repo asks Y/N and dies on no input.
+    let marker = "\(f.repo)/.git/filter-repo/already_ran"
+    #expect(FileManager.default.fileExists(atPath: marker))
+    try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -3 * 86_400)], ofItemAtPath: marker)
+    try await e.rewrite(f.repo)
+    #expect(try await e.inspect(f.repo).isClean)
+}
+
+@Test func scansSkipTheDownloadsFolderUnlessItIsTheFolderChosen() throws {
+    let fm = FileManager.default
+    let home = fm.temporaryDirectory.appendingPathComponent("rz-scan-\(UUID().uuidString)").resolvingSymlinksInPath()
+    defer { try? fm.removeItem(at: home) }
+    for repo in ["Projects/app", "Downloads/someone-elses"] {
+        try fm.createDirectory(at: home.appendingPathComponent("\(repo)/.git"), withIntermediateDirectories: true)
+    }
+    let downloads = home.appendingPathComponent("Downloads")
+    func names(_ base: URL) -> [String] { Engine.findRepos(under: base, downloads: downloads.path).map { ($0 as NSString).lastPathComponent } }
+    #expect(names(home) == ["app"])
+    #expect(names(downloads) == ["someone-elses"])
+}

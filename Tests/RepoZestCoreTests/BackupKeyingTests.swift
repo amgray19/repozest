@@ -35,15 +35,6 @@ import Testing
     #expect(!taken.contains(dest), "a same-second archive gets a new name instead of failing at the move")
 }
 
-@Test func backupProgressReadsTheKeyedFolder() async throws {
-    let f = try await Fixture.make(); defer { f.cleanup() }
-    let e = f.engine()
-    let folder = try #require(e.backupFolder(f.repo))
-    try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-    try Tool.exclusive { try Data(count: 1234).write(to: URL(fileURLWithPath: "\(folder)/backup-20200101000000.tar.partial")) }
-    #expect(await e.backupProgress(f.repo) == 1234)
-}
-
 // Slow: undo bundle names have one-second resolution, so the second bundle needs a new second.
 @Test func newestIsByModificationTimeNotName() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }

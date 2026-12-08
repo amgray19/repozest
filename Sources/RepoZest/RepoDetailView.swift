@@ -115,6 +115,12 @@ struct StatusCard: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(style.title).font(.title3.weight(.semibold))
                 Text(style.detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if repo.status.isWorking, let fraction = model.backupFraction[repo.id] {
+                    ProgressView(value: fraction)
+                        .frame(maxWidth: 320)
+                        .accessibilityLabel("Backup progress")
+                        .accessibilityValue("\(Int(fraction * 100)) percent")
+                }
                 if repo.needsYou {
                     Button { copyText("\(repo.name): \(style.title). \(style.detail)") } label: { Label("Copy Message", systemImage: "doc.on.doc") }
                         .buttonStyle(.link).font(.callout)

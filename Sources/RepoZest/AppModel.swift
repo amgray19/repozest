@@ -958,6 +958,8 @@ struct SavedProfiles: Codable {
     @ObservationIgnored private var report: [String: RunResult] = [:]
     /// "Wi-Fi", "Ethernet", or nil: the link backups to a network folder travel over.
     var link: String?
+    /// How far the backup in progress has got, 0 to 1, per repository: drives the meter in the status card.
+    var backupFraction: [String: Double] = [:]
 
     /// A safety copy before history changes: the backup folder when backups are on, and always a local undo point.
     private func safetyCopy(_ id: String, _ engine: Engine, backups: Bool) async throws {
@@ -968,15 +970,25 @@ struct SavedProfiles: Codable {
             let totalText = ByteCountFormatter.string(fromByteCount: total, countStyle: .file)
             // Progress from the growing archive: bytes written so far, and the time left at the speed so far.
             let progress = Task { [weak self] in
+                var writing = false
                 while !Task.isCancelled {
-                    try? await Task.sleep(for: .seconds(2))
-                    guard let self, let done = await engine.backupProgress(id), done > 0, !Task.isCancelled else { continue }
+                    try? await Task.sleep(for: .seconds(1))
+                    let done = await engine.backupProgress(id)
+                    guard let self, !Task.isCancelled else { continue }
+                    guard let done else {
+                        // The archive is written; what remains is reading it back to check it.
+                        if writing { writing = false; backupFraction[id] = nil; setStatus(id, "Checking the backup") }
+                        continue
+                    }
+                    writing = true
+                    backupFraction[id] = total > 0 ? min(1, Double(done) / Double(total)) : nil
+                    guard done > 0 else { continue }
                     let rate = Double(done) / Date().timeIntervalSince(started)
                     let left = max(0, Double(total - done)) / max(rate, 1)
                     setStatus(id, "Backing up: \(ByteCountFormatter.string(fromByteCount: done, countStyle: .file)) of \(totalText), \(roughDuration(left)) left")
                 }
             }
-            defer { progress.cancel() }
+            defer { progress.cancel(); backupFraction[id] = nil }
             report[id]?.backup = try await engine.backup(id)
             recordBackupSpeed(bytes: total, seconds: Date().timeIntervalSince(started))
         }
