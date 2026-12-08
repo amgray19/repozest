@@ -50,7 +50,7 @@ struct HelloJSON: Encodable { let `protocol`: Int, version: String, platform: St
 struct InspectionJSON: Encodable {
     let origin: String, dirty: Bool, analysis: Analysis, latestBackup: Null<String>, lastCommit: Null<Date>, finderFiles: Int, isClean: Bool
     init(_ i: Inspection) {
-        origin = redact(i.origin); dirty = i.dirty; analysis = i.analysis; latestBackup = Null(i.latestBackup)
+        origin = i.origin; dirty = i.dirty; analysis = i.analysis; latestBackup = Null(i.latestBackup)
         lastCommit = Null(i.lastCommit); finderFiles = i.finderFiles; isClean = i.isClean
     }
 }
@@ -79,14 +79,26 @@ public actor Server {
 
     public init(workspace: Workspace, version: String) { self.workspace = workspace; self.version = version }
 
+    /// The one place a line is made: every string in it, whatever it is, passes through `redact` first.
     static func encode<T: Encodable>(_ v: T) -> String {
         let e = JSONEncoder()
-        e.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         e.dateEncodingStrategy = .iso8601
-        return (try? e.encode(v)).map { String(decoding: $0, as: UTF8.self) } ?? #"{"id":null,"error":{"message":"The reply could not be encoded."}}"#
+        let fallback = #"{"id":null,"error":{"message":"The reply could not be encoded."}}"#
+        guard let data = try? e.encode(v), let tree = try? JSONSerialization.jsonObject(with: data),
+              let out = try? JSONSerialization.data(withJSONObject: redacted(tree), options: [.sortedKeys, .withoutEscapingSlashes]) else { return fallback }
+        return String(decoding: out, as: UTF8.self)
     }
 
-    static func failure(_ id: RequestID, _ message: String) -> String { encode(Failed(id: id, error: .init(message: redact(message)))) }
+    private static func redacted(_ any: Any) -> Any {
+        switch any {
+        case let s as String: redact(s)
+        case let a as [Any]: a.map(redacted)
+        case let d as [String: Any]: d.mapValues(redacted)
+        default: any
+        }
+    }
+
+    static func failure(_ id: RequestID, _ message: String) -> String { encode(Failed(id: id, error: .init(message: message))) }
 
     /// Answers one request line: events go to `emit` while it runs, and the returned line is the reply.
     public func reply(to line: String, emit: @escaping LineSink) async -> String {
@@ -102,9 +114,9 @@ public actor Server {
             if live { stopped.insert(target); running[target]?.cancel() }
             return Self.encode(Success(id: id, result: AnyResult(value: ["canceled": live])))
         }
-        let log: Log = { emit(Self.encode(TextEvent(id: id, event: "log", text: redact($0)))) }
+        let log: Log = { emit(Self.encode(TextEvent(id: id, event: "log", text: $0))) }
         let events = CleanEvents(say: { log($0 + "\n") },
-                                 status: { emit(Self.encode(TextEvent(id: id, event: "status", text: redact($0)))) },
+                                 status: { emit(Self.encode(TextEvent(id: id, event: "status", text: $0))) },
                                  bytes: { emit(Self.encode(ProgressEvent(id: id, event: "progress", done: $0, total: Null($1)))) })
         let task = Task { AnyResult(value: try await self.dispatch(req.method, p, log, events)) }
         running[id] = task

@@ -106,7 +106,24 @@ private final class Session: @unchecked Sendable {
     let url = "https://sam:SECRETTOKEN123@example.com/project.git"
     try await Fixture.git(["config", "remote.origin.url", url], in: f.repo)
     try await Fixture.git(["config", "url.\(f.bare).insteadOf", url], in: f.repo)
-    let r = await s.ask(s.server, #"{"id":9,"method":"clean","params":{"path":"\#(f.repo)","push":true,"backup":true}}"#)
+    let server = s.server
+    var replies: [String] = []
+    // First the URL reaches nothing: list shows the origin and a clean fails, both with the token in play.
+    try await Fixture.git(["config", "--unset", "url.\(f.bare).insteadOf"], in: f.repo)
+    try await Fixture.git(["config", "remote.origin.url", "https://sam:SECRETTOKEN123@localhost.invalid/project.git"], in: f.repo)
+    replies.append(await server.reply(to: #"{"id":1,"method":"add","params":{"paths":["\#(f.repo)"]}}"#, emit: s.sink))
+    let listed = await server.reply(to: #"{"id":2,"method":"list"}"#, emit: s.sink)
+    replies.append(listed)
+    #expect(listed.contains("\"origin\":\"https://localhost.invalid/project.git\""), "the URL stays, its credentials go")
+    let failed = await server.reply(to: #"{"id":3,"method":"clean","params":{"path":"\#(f.repo)","backup":false}}"#, emit: s.sink)
+    replies.append(failed)
+    #expect(s.error(Session.parse(failed)) != nil)
+    replies.append(Server.failure(.int(4), "could not reach https://sam:SECRETTOKEN123@example.com/x.git"))
+    try await Fixture.git(["config", "remote.origin.url", url], in: f.repo)
+    try await Fixture.git(["config", "url.\(f.bare).insteadOf", url], in: f.repo)
+    let line = await server.reply(to: #"{"id":9,"method":"clean","params":{"path":"\#(f.repo)","push":true,"backup":true}}"#, emit: s.sink)
+    replies.append(line)
+    let r = Session.parse(line)
     #expect(s.error(r) == nil, "\(r)")
     let res = s.result(r)
     #expect(res["pushed"] as? Bool == true && (res["inspection"] as? [String: Any])?["isClean"] as? Bool == true)
@@ -116,7 +133,7 @@ private final class Session: @unchecked Sendable {
     #expect(events.contains { $0["event"] as? String == "status" && $0["text"] as? String == "Backing up" })
     #expect(events.contains { $0["event"] as? String == "progress" && $0["done"] as? Int == 0 })
     #expect((res["inspection"] as? [String: Any])?["latestBackup"] is String, "the backup was taken and listed")
-    let all = (s.lines.withLock { $0 } + [String(describing: r)]).joined()
+    let all = (s.lines.withLock { $0 } + replies).joined()
     #expect(!all.contains("SECRETTOKEN123"))
 }
 
