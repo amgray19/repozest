@@ -277,15 +277,17 @@ private func shas(_ f: Fixture) async throws -> String {
     let e = f.engine()
     var big = Data(count: 96_000_000); big[0] = 1
     try big.write(to: URL(fileURLWithPath: "\(f.repo)/big.bin"))
-    let seen = Mutex(Int64(0))
-    let poll = Task {
-        while !Task.isCancelled {
-            if let n = await e.backupProgress(f.repo) { seen.withLock { $0 = max($0, n) } }
-            try? await Task.sleep(for: .milliseconds(1))
+    // Polled from its own thread: on a busy machine a Task can go unscheduled for the whole write, which failed once on CI.
+    let seen = Mutex(Int64(0)), stop = Mutex(false)
+    let repo = f.repo
+    Thread.detachNewThread {
+        while !stop.withLock({ $0 }) {
+            if let n = Engine.written.withLock({ $0[repo] }) { seen.withLock { $0 = max($0, n) } }
+            Thread.sleep(forTimeInterval: 0.0002)
         }
     }
     let dest = try await e.backup(f.repo)
-    poll.cancel(); await poll.value
+    stop.withLock { $0 = true }   // the count is cleared by now, so a last look by the thread changes nothing
     #expect(seen.withLock { $0 } > 0, "progress was readable while the archive was being written")
     // The archive on disk is whole: every byte tar produced was written, and it lists the big file.
     #expect(try await Tool.run("tar", ["-tf", dest]).out.contains("big.bin"))
