@@ -307,6 +307,16 @@ extension Engine {
     /// success but the item is still there). Windows asks first if the item is too big for the Recycle Bin, rather than
     /// deleting it outright.
     static func recycle(_ path: String) -> Int32 {
+        // Git for Windows makes its object files read-only, and the shell refuses to recycle those without asking.
+        walk(URL(fileURLWithPath: path)) { url, _, isFolder in
+            if !isFolder, reparseTag(url.path) == nil {
+                url.path.withCString(encodedAs: UTF16.self) { p in
+                    let a = GetFileAttributesW(p)
+                    if a != INVALID_FILE_ATTRIBUTES, a & DWORD(FILE_ATTRIBUTE_READONLY) != 0 { _ = SetFileAttributesW(p, a & ~DWORD(FILE_ATTRIBUTE_READONLY)) }
+                }
+            }
+            return isFolder
+        }
         var from = Array(path.replacingOccurrences(of: "/", with: "\\").utf16) + [0, 0]   // a list ending in two nulls
         let code = from.withUnsafeMutableBufferPointer { f in
             var op = SHFILEOPSTRUCTW()
