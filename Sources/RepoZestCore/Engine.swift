@@ -650,6 +650,7 @@ public struct Engine: Sendable {
             let r = try await Tool.run("git", ["-c", "core.hooksPath=\(noHooks)", "-c", "core.editor=true", "-c", "commit.gpgsign=false", "rebase", "--no-gpg-sign", "--rebase-merges", "--onto", remote, shared, b],
                                        in: repo, env: ["GIT_EDITOR": "true", "GIT_SEQUENCE_EDITOR": "true"], log: log)
             guard r.code == 0 else {
+                print("RZDIAG", r.code, r.out)
                 let files = ((try? await git(repo, ["diff", "--name-only", "--diff-filter=U"])) ?? "").split(separator: "\n").prefix(5).joined(separator: ", ")
                 _ = try? await Tool.run("git", ["rebase", "--abort"], in: repo, log: log)
                 await back()
