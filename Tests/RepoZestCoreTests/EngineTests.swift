@@ -452,3 +452,24 @@ func writeProbeIsClassified(code: Int32, output: String, expected: WriteAccess) 
     await #expect(throws: Failure.self) { try await f.engine().combineWithRemote(f.repo) }
     #expect(try await Fixture.git(["rev-parse", "HEAD"], in: f.repo) == before, "the two local commits are still on the branch")
 }
+
+@Test func combineRunsNoHooks() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let other = "\(f.tmp)/other"
+    try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
+    try await f.commit("Sam Owner", "sam@example.com", "remote work", in: other)
+    try await Fixture.git(["push", "-q", "origin", "main"], in: other)
+    try await f.commit("Sam Owner", "sam@example.com", "local work")
+    let marker = "\(f.tmp)/hook-ran"
+    let hook = "\(f.repo)/.git/hooks/pre-rebase"
+    try Tool.exclusive { try "#!/bin/sh\necho ran > \"\(marker)\"\nexit 1\n".write(toFile: hook, atomically: true, encoding: .utf8) }
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hook)
+    try await f.engine().combineWithRemote(f.repo)
+    #expect(!FileManager.default.fileExists(atPath: marker), "the repository's hook never ran")
+}
+
+@Test func filterRepoGitCallsGetFsmonitorOffAfterExistingConfig() {
+    let e = Engine.fsmonitorOff(["GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "a.b", "RC_RULES": "x"])
+    #expect(e["GIT_CONFIG_COUNT"] == "3" && e["GIT_CONFIG_KEY_2"] == "core.fsmonitor" && e["GIT_CONFIG_VALUE_2"] == "false")
+    #expect(e["GIT_CONFIG_KEY_0"] == "a.b" && e["RC_RULES"] == "x")
+}

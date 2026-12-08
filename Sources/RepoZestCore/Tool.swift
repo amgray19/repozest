@@ -111,7 +111,7 @@ public enum Tool {
         }
         if let script, found == nil {
             throw Failure("\(script) is a .bat or .cmd shim (pyenv-win installs these), which RepoZest won't run. Install Python from "
-                          + "python.org or the Microsoft Store, and Git for Windows (git-scm.com), then try again.")
+                          + "python.org, and Git for Windows (git-scm.com), then try again.")
         }
         // Never a path relative to the current folder, which is often the untrusted repository.
         guard let found, isAbsolute(found) else {

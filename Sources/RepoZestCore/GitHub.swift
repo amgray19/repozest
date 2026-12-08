@@ -92,10 +92,13 @@ public struct GitHub: Sendable {
     }
     #elseif os(Windows)
     // Windows Credential Manager: a generic credential whose target name is the same service string as the Mac's Keychain item.
-    static func keychainToken() -> String? { credential(service) }
+    static func keychainToken() -> String? { isTestCopy ? nil : credential(service) }
 
     /// Saves the token in Windows Credential Manager, or deletes it when nil.
-    public static func saveToken(_ token: String?) throws { try saveCredential(token, service) }
+    public static func saveToken(_ token: String?) throws {
+        if isTestCopy { throw Failure("A test copy doesn't save or remove tokens.") }
+        try saveCredential(token, service)
+    }
 
     static func credential(_ target: String) -> String? {
         var cred: PCREDENTIALW?

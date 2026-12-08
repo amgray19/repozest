@@ -431,12 +431,19 @@ extension Engine {
             let items = ((try? fm.contentsOfDirectory(atPath: folder.path)) ?? []).filter { $0.hasPrefix("backup-") }
             guard !items.isEmpty else { return nil }
             var bytes: Int64 = 0
+            #if os(Windows)
+            Engine.walk(folder) { url, _, isFolder in   // never follows a junction or link
+                if !isFolder { bytes += Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
+                return isFolder
+            }
+            #else
             if let e = fm.enumerator(at: folder, includingPropertiesForKeys: [.totalFileAllocatedSizeKey, .fileSizeKey]) {
                 for case let url as URL in e {
                     let v = try? url.resourceValues(forKeys: [.totalFileAllocatedSizeKey, .fileSizeKey])
                     bytes += Int64(v?.totalFileAllocatedSize ?? v?.fileSize ?? 0)
                 }
             }
+            #endif
             return BackupUsage(repo: repo, count: items.filter { !$0.hasSuffix(".partial") }.count, bytes: bytes)
         }
         .sorted { $0.bytes > $1.bytes }

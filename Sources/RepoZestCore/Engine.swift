@@ -436,8 +436,17 @@ public struct Engine: Sendable {
         let common = try await git(repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
         // Finder leaves .DS_Store files in any folder it shows, .git included. One under refs fails git fsck ("badRefName"),
         // and none of them is ever Git's data.
-        let finder = (FileManager.default.enumerator(atPath: common)?.compactMap { $0 as? String } ?? []).filter { ($0 as NSString).lastPathComponent == ".DS_Store" }
-        for file in finder { try? FileManager.default.removeItem(atPath: "\(common)/\(file)") }
+        #if os(Windows)
+        var finder: [String] = []   // walk never follows a junction or link out of .git
+        Self.walk(URL(fileURLWithPath: common)) { url, _, isFolder in
+            if url.lastPathComponent == ".DS_Store" { finder.append(url.path) }
+            return isFolder
+        }
+        #else
+        let finder = (FileManager.default.enumerator(atPath: common)?.compactMap { $0 as? String } ?? [])
+            .filter { ($0 as NSString).lastPathComponent == ".DS_Store" }.map { "\(common)/\($0)" }
+        #endif
+        for file in finder { try? FileManager.default.removeItem(atPath: file) }
         if !finder.isEmpty { log("Removed \(plural(finder.count, "Finder .DS_Store file", "Finder .DS_Store files")) from inside .git.\n") }
         let own = URL(fileURLWithPath: repo).appendingPathComponent(".git").resolvingSymlinksInPath().path
         let trees = try await git(repo, ["worktree", "list", "--porcelain"]).components(separatedBy: "\n").filter { $0.hasPrefix("worktree ") }
@@ -460,6 +469,18 @@ public struct Engine: Sendable {
         do {
             switch backupMode {
             case .archive:
+                #if os(Windows)
+                // System32 tar follows junctions, so one inside the repository would archive files from outside it.
+                var linked: String?
+                Self.walk(URL(fileURLWithPath: repo)) { url, _, isFolder in
+                    if linked != nil || skip.contains(url.lastPathComponent) { return false }
+                    if let tag = Self.reparseTag(url.path), tag != 0xA000_000C { linked = url.path; return false }   // 0xA000000C: symbolic link
+                    return isFolder
+                }
+                if let linked {
+                    throw Failure("\(linked) is a junction or another kind of link that the archive could follow out of this repository. Remove it, or choose File by file in Settings > Backups.")
+                }
+                #endif
                 try FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true)
                 // Uncompressed: Git objects are already compressed, and one sequential file is what makes it fast.
                 // The undo bundles are a second copy of the history: leave them out.
@@ -622,7 +643,11 @@ public struct Engine: Sendable {
             log("\(b): replaying \(plural(count, "commit", "commits")) of yours after \(shared.prefix(8)) on top of the remote.\n")
             log("$ git rebase --rebase-merges --onto origin/\(b) \(shared.prefix(8)) \(b)\n")
             // No hooks, editor, or signing: this runs unattended, and other people's commits in the range are not ours to sign.
-            let r = try await Tool.run("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.editor=true", "-c", "commit.gpgsign=false", "rebase", "--no-gpg-sign", "--rebase-merges", "--onto", remote, shared, b],
+            // An empty folder is the one hooks path that means "no hooks" on every platform (Windows git may not map /dev/null).
+            let noHooks = FileManager.default.temporaryDirectory.appendingPathComponent("rz-nohooks-\(UUID().uuidString)").path
+            try FileManager.default.createDirectory(atPath: noHooks, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(atPath: noHooks) }
+            let r = try await Tool.run("git", ["-c", "core.hooksPath=\(noHooks)", "-c", "core.editor=true", "-c", "commit.gpgsign=false", "rebase", "--no-gpg-sign", "--rebase-merges", "--onto", remote, shared, b],
                                        in: repo, env: ["GIT_EDITOR": "true", "GIT_SEQUENCE_EDITOR": "true"], log: log)
             guard r.code == 0 else {
                 let files = ((try? await git(repo, ["diff", "--name-only", "--diff-filter=U"])) ?? "").split(separator: "\n").prefix(5).joined(separator: ", ")
@@ -656,12 +681,18 @@ public struct Engine: Sendable {
         }
         let url = await origin(repo)
         let result: Result<Void, Error>
-        do { try await must("python3", try Self.filterRepoCommand(filterRepo) + ["--force"] + args, in: repo, env: env, shown: shown); result = .success(()) }
+        do { try await must("python3", try Self.filterRepoCommand(filterRepo) + ["--force"] + args, in: repo, env: Self.fsmonitorOff(env), shown: shown); result = .success(()) }
         catch { result = .failure(error) }
         // filter-repo removes origin; put it back even if the rewrite failed partway.
         if !url.isEmpty, await origin(repo).isEmpty { try await must("git", ["remote", "add", "origin", url], in: repo) }
         try result.get()
         await recordUndoTips(repo)
+    }
+
+    /// `env` plus core.fsmonitor=false for every git filter-repo starts, added after any GIT_CONFIG_* entries already set.
+    static func fsmonitorOff(_ env: [String: String]) -> [String: String] {
+        let n = max(0, Int(env["GIT_CONFIG_COUNT"] ?? ProcessInfo.processInfo.environment["GIT_CONFIG_COUNT"] ?? "") ?? 0)
+        return env.merging(["GIT_CONFIG_COUNT": "\(n + 1)", "GIT_CONFIG_KEY_\(n)": "core.fsmonitor", "GIT_CONFIG_VALUE_\(n)": "false"]) { $1 }
     }
 
     /// Python's arguments for running filter-repo, before filter-repo's own.
@@ -679,11 +710,11 @@ public struct Engine: Sendable {
     #if os(Windows)
     static let filterRepoLauncher = """
     import platform, runpy, subprocess, sys
-    platform.system()   # cached before the pin: on Windows the first call may ask cmd for "ver", which isn't git
+    platform.system = lambda: "Windows"   # the real query may start a program ("ver" through cmd), which isn't git
     git, script = sys.argv[1], sys.argv[2]
     start = subprocess.Popen.__init__
     def pinned(self, args, *rest, **kw):
-        if kw.get("shell") or isinstance(args, (str, bytes)) or not args or list(args)[0] not in ("git", b"git"):
+        if kw.get("shell") or "executable" in kw or isinstance(args, (str, bytes)) or not args or list(args)[0] not in ("git", b"git"):
             raise SystemExit("RepoZest refused a program git-filter-repo tried to start: %r" % (args,))
         start(self, [git] + list(args)[1:], *rest, **kw)
     subprocess.Popen.__init__ = pinned
@@ -773,7 +804,7 @@ extension Engine {
     /// Where a missing tool comes from, for the setup list.
     static func toolSource(git: Bool) -> String {
         #if os(Windows)
-        git ? "Install Git for Windows from git-scm.com." : "Install Python 3 from python.org or the Microsoft Store."
+        git ? "Install Git for Windows from git-scm.com." : "Install Python 3 from python.org."
         #else
         "Comes with Apple's Command Line Tools."
         #endif

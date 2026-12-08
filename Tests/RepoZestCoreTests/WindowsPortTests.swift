@@ -339,4 +339,53 @@ func junction(_ link: String, to target: String) async throws {
     for d in ["$Recycle.Bin/S-1-5-21/$R1/.git", "real/.git"] { try fm.createDirectory(atPath: "\(tmp)/\(d)", withIntermediateDirectories: true) }
     #expect(Engine.findRepos(under: URL(fileURLWithPath: tmp), hidden: true).map { ($0 as NSString).lastPathComponent } == ["real"])
 }
+
+@Test func archiveBackupRefusesAJunctionAndArchivesNothing() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let fm = FileManager.default
+    try fm.createDirectory(atPath: "\(f.tmp)/outside", withIntermediateDirectories: true)
+    try Tool.exclusive { try "secret".write(toFile: "\(f.tmp)/outside/secret.txt", atomically: true, encoding: .utf8) }
+    try await junction("\(f.repo)/link", to: "\(f.tmp)/outside")
+    do { _ = try await f.engine(.archive).backup(f.repo); Issue.record("the backup ran") }
+    catch let e as Failure { #expect(e.message.contains("link") && e.message.contains("junction")) }
+    var made: [String] = []
+    Engine.walk(URL(fileURLWithPath: "\(f.tmp)/backups")) { url, _, isFolder in made.append(url.lastPathComponent); return isFolder }
+    #expect(made.allSatisfy { !$0.hasSuffix(".tar") && !$0.hasSuffix(".partial") }, "no archive was written: \(made)")
+    try fm.removeItem(atPath: "\(f.repo)/link")
+}
+
+@Test func backupUsageNeverFollowsAJunction() async throws {
+    let fm = FileManager.default
+    let tmp = fm.temporaryDirectory.appendingPathComponent("rz-usage-\(UUID().uuidString)").path
+    defer { try? fm.removeItem(atPath: tmp) }
+    for d in ["outside", "base/proj/backup-1"] { try fm.createDirectory(atPath: "\(tmp)/\(d)", withIntermediateDirectories: true) }
+    try Tool.exclusive {
+        try Data(count: 5000).write(to: URL(fileURLWithPath: "\(tmp)/outside/big.bin"))
+        try "x".write(toFile: "\(tmp)/base/proj/backup-1/a.txt", atomically: true, encoding: .utf8)
+    }
+    try await junction("\(tmp)/base/proj/backup-1/link", to: "\(tmp)/outside")
+    #expect(await Engine.backupUsage(in: "\(tmp)/base").first?.bytes == 1)
+    try fm.removeItem(atPath: "\(tmp)/base/proj/backup-1/link")
+}
+
+@Test func theLauncherPinsPlatformAndRefusesAnExecutableOverride() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let script = "\(f.tmp)/probe.py"
+    try Tool.exclusive {
+        try """
+        import platform, subprocess
+        print(platform.system())
+        try: subprocess.Popen(["git", "--version"], executable="cmd.exe")
+        except SystemExit: print("refused")
+        """.write(toFile: script, atomically: true, encoding: .utf8)
+    }
+    #expect(!Engine.filterRepoLauncher.contains("platform.system()"))
+    let r = try await Tool.run("python3", try Engine.filterRepoCommand(script))
+    #expect(r.out.contains("Windows") && r.out.contains("refused"), "\(r.out)")
+}
+
+@Test func toolSourceDoesNotPointAtStorePython() {
+    #expect(!Engine.toolSource(git: false).contains("Store"))
+}
+
 #endif
