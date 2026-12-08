@@ -225,7 +225,15 @@ enum Updater {
         if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         let (data, response) = try await URLSession.shared.data(for: req)
         let status = (response as? HTTPURLResponse)?.statusCode
-        if status == 404 { return nil }
+        if status == 404 {
+            // GitHub answers 404 for "no release yet" and for a project it can't see (private without a sign-in, or a
+            // wrong name). Only the first means up to date, so ask whether the project itself is visible.
+            req.url = URL(string: "https://api.github.com/repos/\(repo)")!
+            guard ((try await URLSession.shared.data(for: req)).1 as? HTTPURLResponse)?.statusCode == 200 else {
+                throw Failure("GitHub couldn't find RepoZest's releases. If you're signed out of GitHub, sign in under Settings > GitHub and check again.")
+            }
+            return nil
+        }
         guard status == 200,
               let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let tag = json["tag_name"] as? String, let page = (json["html_url"] as? String).flatMap(URL.init) else {
