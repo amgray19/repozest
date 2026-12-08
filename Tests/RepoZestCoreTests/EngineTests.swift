@@ -378,3 +378,16 @@ func writeProbeIsClassified(code: Int32, output: String, expected: WriteAccess) 
     try await e.rewrite(f.repo)
     #expect(try await e.inspect(f.repo).isClean)
 }
+
+@Test func scansSkipTheDownloadsFolderUnlessItIsTheFolderChosen() throws {
+    let fm = FileManager.default
+    let home = fm.temporaryDirectory.appendingPathComponent("rz-scan-\(UUID().uuidString)").resolvingSymlinksInPath()
+    defer { try? fm.removeItem(at: home) }
+    for repo in ["Projects/app", "Downloads/someone-elses"] {
+        try fm.createDirectory(at: home.appendingPathComponent("\(repo)/.git"), withIntermediateDirectories: true)
+    }
+    let downloads = home.appendingPathComponent("Downloads")
+    func names(_ base: URL) -> [String] { Engine.findRepos(under: base, downloads: downloads.path).map { ($0 as NSString).lastPathComponent } }
+    #expect(names(home) == ["app"])
+    #expect(names(downloads) == ["someone-elses"])
+}

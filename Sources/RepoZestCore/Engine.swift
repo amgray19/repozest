@@ -158,7 +158,11 @@ public struct Engine: Sendable {
     // MARK: Finding and inspecting
 
     /// Git repositories under `base`, not descending into a repo or into folders that never hold one.
-    public static func findRepos(under base: URL, maxDepth: Int = 4, hidden: Bool = false) -> [String] {
+    /// The user's Downloads folder: scans of a folder above it skip it, because what lands there is other people's
+    /// code and stale copies. Choosing Downloads itself, or a repository inside it, still works.
+    public static let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first?.resolvingSymlinksInPath().path
+
+    public static func findRepos(under base: URL, maxDepth: Int = 4, hidden: Bool = false, downloads: String? = Engine.downloads) -> [String] {
         let fm = FileManager.default
         if fm.fileExists(atPath: base.appendingPathComponent(".git").path) { return [base.path] }
         // Hidden caches and tool installs are full of third-party clones.
@@ -170,7 +174,7 @@ public struct Engine: Sendable {
         var found: [String] = []
         while let url = e.nextObject() as? URL {
             guard (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
-            if skip.contains(url.lastPathComponent) { e.skipDescendants(); continue }
+            if skip.contains(url.lastPathComponent) || url.resolvingSymlinksInPath().path == downloads { e.skipDescendants(); continue }
             if fm.fileExists(atPath: url.appendingPathComponent(".git").path) { found.append(url.path); e.skipDescendants() }
             else if e.level >= maxDepth { e.skipDescendants() }
         }

@@ -240,7 +240,7 @@ struct GitHubReposSheet: View {
             let home = FileManager.default.homeDirectoryForCurrentUser.path
             var all: [String: [String]] = [:]
             for path in await Engine.findReposInBackground(under: URL(fileURLWithPath: home), hidden: model.scanHidden)
-            where !path.hasPrefix(home + "/Downloads/") && !path.hasPrefix(home + "/.Trash/") {
+            {   // findRepos already skips Downloads and the Trash
                 let remote = Engine.normalizeRemote(await model.engine.origin(path))
                 if !remote.isEmpty { all[remote, default: []].append(path) }
             }
