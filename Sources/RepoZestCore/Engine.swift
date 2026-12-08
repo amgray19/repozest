@@ -644,16 +644,19 @@ public struct Engine: Sendable {
             log("$ git rebase --rebase-merges --onto origin/\(b) \(shared.prefix(8)) \(b)\n")
             // No hooks, editor, or signing: this runs unattended, and other people's commits in the range are not ours to sign.
             // An empty folder is the one hooks path that means "no hooks" on every platform (Windows git may not map /dev/null).
+            // The replayed commits get the profile's identity as committer: Git may have none of its own configured.
+            var env = ["GIT_EDITOR": "true", "GIT_SEQUENCE_EDITOR": "true"]
+            if rules.identity.isSet { env["GIT_COMMITTER_NAME"] = rules.identity.name; env["GIT_COMMITTER_EMAIL"] = rules.identity.email }
             let noHooks = FileManager.default.temporaryDirectory.appendingPathComponent("rz-nohooks-\(UUID().uuidString)").path
             try FileManager.default.createDirectory(atPath: noHooks, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(atPath: noHooks) }
             let r = try await Tool.run("git", ["-c", "core.hooksPath=\(noHooks)", "-c", "core.editor=true", "-c", "commit.gpgsign=false", "rebase", "--no-gpg-sign", "--rebase-merges", "--onto", remote, shared, b],
-                                       in: repo, env: ["GIT_EDITOR": "true", "GIT_SEQUENCE_EDITOR": "true"], log: log)
+                                       in: repo, env: env, log: log)
             guard r.code == 0 else {
                 let files = ((try? await git(repo, ["diff", "--name-only", "--diff-filter=U"])) ?? "").split(separator: "\n").prefix(5).joined(separator: ", ")
                 _ = try? await Tool.run("git", ["rebase", "--abort"], in: repo, log: log)
                 await back()
-                throw Failure("Couldn't combine \(b): " + (files.isEmpty ? "git stopped. The console has the details."
+                throw Failure("Couldn't combine \(b): " + (files.isEmpty ? "git stopped\(Self.cause(r.out)). The console has the details."
                     : "it and the remote both changed \(files). Merge that branch in Terminal or your Git app.")
                     + " \(b) is as it was.\(combined)")
             }

@@ -400,7 +400,6 @@ func setOwner(_ repo: String) async throws {
 
 @Test func combineReplaysLocalWorkOnTopOfTheRemote() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
-    try await setOwner(f.repo)
     let other = "\(f.tmp)/other"
     try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
     try await f.commit("Teammate", "mate@example.com", "remote work", in: other)
@@ -408,6 +407,8 @@ func setOwner(_ repo: String) async throws {
     try await f.commit("Sole Owner", "owner@example.com", "local work")
     let e = f.engine()
     try await e.combineWithRemote(f.repo)
+    // No Git identity is configured here on a CI machine: the committer comes from the profile.
+    #expect(try await Fixture.git(["log", "-1", "--format=%cn <%ce>"], in: f.repo).trimmingCharacters(in: .whitespacesAndNewlines) == f.rules.identity.line)
     let subjects = try await Fixture.git(["log", "--format=%s", "-2"], in: f.repo)
     #expect(subjects.split(separator: "\n").map(String.init) == ["local work", "remote work"])
     try await e.checkRemoteNotAhead(f.repo)   // origin is now part of this branch
