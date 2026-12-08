@@ -392,8 +392,15 @@ func writeProbeIsClassified(code: Int32, output: String, expected: WriteAccess) 
     #expect(names(downloads) == ["someone-elses"])
 }
 
+/// A replayed commit needs a committer; a CI machine has no global identity.
+func setOwner(_ repo: String) async throws {
+    try await Fixture.git(["config", "user.name", "Sam Owner"], in: repo)
+    try await Fixture.git(["config", "user.email", "sam@example.com"], in: repo)
+}
+
 @Test func combineReplaysLocalWorkOnTopOfTheRemote() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
+    try await setOwner(f.repo)
     let other = "\(f.tmp)/other"
     try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
     try await f.commit("Teammate", "mate@example.com", "remote work", in: other)
@@ -408,6 +415,7 @@ func writeProbeIsClassified(code: Int32, output: String, expected: WriteAccess) 
 
 @Test func combineWorksWhenThisCopyWasRewrittenAndBothSidesWentOn() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
+    try await setOwner(f.repo)
     let other = "\(f.tmp)/other"
     try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
     let e = f.engine()
@@ -455,6 +463,7 @@ func writeProbeIsClassified(code: Int32, output: String, expected: WriteAccess) 
 
 @Test func combineRunsNoHooks() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
+    try await setOwner(f.repo)
     let other = "\(f.tmp)/other"
     try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
     try await f.commit("Sam Owner", "sam@example.com", "remote work", in: other)
