@@ -386,6 +386,11 @@ public struct Engine: Sendable {
         if let problem = backupProblem { throw Failure(problem) }
         // A linked worktree or submodule keeps its history elsewhere, so copying the folder would back up nothing.
         let common = try await git(repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
+        // Finder leaves .DS_Store files in any folder it shows, .git included. One under refs fails git fsck ("badRefName"),
+        // and none of them is ever Git's data.
+        let finder = (FileManager.default.enumerator(atPath: common)?.compactMap { $0 as? String } ?? []).filter { ($0 as NSString).lastPathComponent == ".DS_Store" }
+        for file in finder { try? FileManager.default.removeItem(atPath: "\(common)/\(file)") }
+        if !finder.isEmpty { log("Removed \(plural(finder.count, "Finder .DS_Store file", "Finder .DS_Store files")) from inside .git.\n") }
         let own = URL(fileURLWithPath: repo).appendingPathComponent(".git").resolvingSymlinksInPath().path
         let trees = try await git(repo, ["worktree", "list", "--porcelain"]).components(separatedBy: "\n").filter { $0.hasPrefix("worktree ") }
         guard URL(fileURLWithPath: common).resolvingSymlinksInPath().path == own, trees.count == 1 else {

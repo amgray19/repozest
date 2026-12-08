@@ -315,3 +315,12 @@ private func shas(_ f: Fixture) async throws -> String {
     await #expect(throws: Failure.self) { try await e.backup(f.repo) }
     #expect(!FileManager.default.fileExists(atPath: "\(f.repo)/Backups"))
 }
+
+@Test func backupRemovesFinderFilesFromInsideGitSoTheCheckPasses() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let stray = ["\(f.repo)/.git/.DS_Store", "\(f.repo)/.git/refs/.DS_Store", "\(f.repo)/.git/refs/heads/.DS_Store"]
+    for path in stray { try Data("Finder".utf8).write(to: URL(fileURLWithPath: path)) }
+    let backup = try await f.engine().backup(f.repo)   // backup() runs git fsck on the copy, which rejects refs/.DS_Store
+    #expect(FileManager.default.fileExists(atPath: backup))
+    #expect(stray.allSatisfy { !FileManager.default.fileExists(atPath: $0) })
+}
