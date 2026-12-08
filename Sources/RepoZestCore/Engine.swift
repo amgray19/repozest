@@ -122,7 +122,7 @@ public struct Engine: Sendable {
         let err = Mutex("")
         let r = try await Tool.run("git", args, in: repo, errors: { s in err.withLock { $0 = s } })
         guard r.code == 0 else {
-            throw Failure("git \(args.first ?? "") failed (exit \(r.code)) in \((repo as NSString).lastPathComponent)\(Self.cause(err.withLock { $0 }))")
+            throw Failure("git \(args.first ?? "") failed (exit \(r.code)) in \((repo as NSString).lastPathComponent)\(Self.cause(redact(err.withLock { $0 })))")
         }
         return r.out.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -471,7 +471,8 @@ public struct Engine: Sendable {
             case .archive:
                 #if os(Windows)
                 // System32 tar follows junctions, so one inside the repository would archive files from outside it.
-                var linked: String?
+                // Best effort: a junction made after this look and before tar reads the folder is still followed.
+                var linked: String? = Self.reparseTag(repo).flatMap { $0 != 0xA000_000C ? repo : nil }
                 Self.walk(URL(fileURLWithPath: repo)) { url, _, isFolder in
                     if linked != nil || skip.contains(url.lastPathComponent) { return false }
                     if let tag = Self.reparseTag(url.path), tag != 0xA000_000C { linked = url.path; return false }   // 0xA000000C: symbolic link
@@ -656,7 +657,7 @@ public struct Engine: Sendable {
                 let files = ((try? await git(repo, ["diff", "--name-only", "--diff-filter=U"])) ?? "").split(separator: "\n").prefix(5).joined(separator: ", ")
                 _ = try? await Tool.run("git", ["rebase", "--abort"], in: repo, log: log)
                 await back()
-                throw Failure("Couldn't combine \(b): " + (files.isEmpty ? "git stopped\(Self.cause(r.out)). The console has the details."
+                throw Failure("Couldn't combine \(b): " + (files.isEmpty ? "git stopped\(Self.cause(redact(r.out))). The console has the details."
                     : "it and the remote both changed \(files). Merge that branch in Terminal or your Git app.")
                     + " \(b) is as it was.\(combined)")
             }
@@ -694,7 +695,7 @@ public struct Engine: Sendable {
 
     /// `env` plus core.fsmonitor=false for every git filter-repo starts, added after any GIT_CONFIG_* entries already set.
     static func fsmonitorOff(_ env: [String: String]) -> [String: String] {
-        let n = max(0, Int(env["GIT_CONFIG_COUNT"] ?? ProcessInfo.processInfo.environment["GIT_CONFIG_COUNT"] ?? "") ?? 0)
+        let n = min(max(0, Int(env["GIT_CONFIG_COUNT"] ?? ProcessInfo.processInfo.environment["GIT_CONFIG_COUNT"] ?? "") ?? 0), 10_000)   // capped: a huge count would overflow below
         return env.merging(["GIT_CONFIG_COUNT": "\(n + 1)", "GIT_CONFIG_KEY_\(n)": "core.fsmonitor", "GIT_CONFIG_VALUE_\(n)": "false"]) { $1 }
     }
 

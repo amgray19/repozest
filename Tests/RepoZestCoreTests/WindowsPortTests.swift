@@ -380,6 +380,7 @@ func junction(_ link: String, to target: String) async throws {
         """.write(toFile: script, atomically: true, encoding: .utf8)
     }
     #expect(!Engine.filterRepoLauncher.contains("platform.system()"))
+    #expect(Engine.filterRepoLauncher.contains(#"platform.system = lambda: "Windows""#), "the pin itself: on Windows the real query gives the same answer")
     let r = try await Tool.run("python3", try Engine.filterRepoCommand(script))
     #expect(r.out.contains("Windows") && r.out.contains("refused"), "\(r.out)")
 }
