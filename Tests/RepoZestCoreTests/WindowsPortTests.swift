@@ -317,13 +317,19 @@ func junction(_ link: String, to target: String) async throws {
     #expect(attributes("\(tmp)/dst/shown") & DWORD(FILE_ATTRIBUTE_HIDDEN) == 0)
 }
 
-@Test func replacedFoldersGoToTheRecycleBin() throws {
+@Test func replacedFoldersGoToTheRecycleBin() async throws {
     let fm = FileManager.default
     let tmp = fm.temporaryDirectory.appendingPathComponent("rz-recycle-\(UUID().uuidString)").path
     defer { try? fm.removeItem(atPath: tmp) }
     try fm.createDirectory(atPath: "\(tmp)/old/.git", withIntermediateDirectories: true)
     #expect(Engine.recycle("\(tmp)/old") == 0)
     #expect(!fm.fileExists(atPath: "\(tmp)/old"))
+    // A real repository (git makes its objects read-only), named the way restore names it.
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let aside = "\(f.tmp)/project (replaced 20261207000000Z)"
+    try fm.moveItem(atPath: f.repo, toPath: aside)
+    #expect(Engine.recycle(aside) == 0)
+    #expect(!fm.fileExists(atPath: aside))
 }
 
 @Test func scansSkipTheRecycleBin() throws {
