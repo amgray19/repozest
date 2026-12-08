@@ -26,7 +26,7 @@ struct Fixture {
 
     func commit(_ name: String, _ email: String, _ message: String, in dir: String? = nil) async throws {
         let dir = dir ?? repo
-        try UUID().uuidString.write(toFile: "\(dir)/\(UUID().uuidString)", atomically: true, encoding: .utf8)
+        try Tool.exclusive { try UUID().uuidString.write(toFile: "\(dir)/\(UUID().uuidString)", atomically: true, encoding: .utf8) }
         try await Self.git(["add", "-A"], in: dir)
         try await Self.git(["-c", "user.name=\(name)", "-c", "user.email=\(email)", "-c", "commit.gpgsign=false",
                             "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", message], in: dir)
@@ -83,7 +83,7 @@ struct Fixture {
 
 @Test func refusesToRewriteUncommittedWork() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
-    try "work".write(toFile: "\(f.repo)/unsaved", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "work".write(toFile: "\(f.repo)/unsaved", atomically: true, encoding: .utf8) }
     _ = try await Fixture.git(["add", "unsaved"], in: f.repo)   // a staged file: tracked work a reset --hard would lose
     await #expect(throws: Failure.self) { try await f.engine().rewrite(f.repo) }
     #expect(FileManager.default.fileExists(atPath: "\(f.repo)/unsaved"))
@@ -139,10 +139,10 @@ struct Fixture {
     #expect(try await e.push(other) == .ok)
     try await Fixture.git(["fetch", "-q", "origin"], in: f.repo)
     let trap = "\(f.tmp)/ran", script = "\(f.tmp)/evil.sh"
-    try "#!/bin/sh\ntouch \(trap)\n".write(toFile: script, atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "#!/bin/sh\ntouch \(trap)\n".write(toFile: script, atomically: true, encoding: .utf8) }
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script)
     try await Fixture.git(["config", "diff.external", script], in: f.repo)
-    try "* diff=evil\n".write(toFile: "\(f.repo)/.gitattributes", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "* diff=evil\n".write(toFile: "\(f.repo)/.gitattributes", atomically: true, encoding: .utf8) }
     try await Fixture.git(["config", "diff.evil.textconv", script], in: f.repo)
     #expect(await e.staleness(f.repo, online: false) == .alreadyRewritten)
     #expect(!FileManager.default.fileExists(atPath: trap), "no repo-configured diff program ran")
@@ -174,7 +174,7 @@ struct Fixture {
 @Test func untrustedRepoConfigRunsNothing() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
     let trap = "\(f.tmp)/trap.sh", marker = "\(f.tmp)/TRAP-RAN"
-    try "#!/bin/sh\ntouch '\(marker)'\ncat\n".write(toFile: trap, atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "#!/bin/sh\ntouch '\(marker)'\ncat\n".write(toFile: trap, atomically: true, encoding: .utf8) }
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: trap)
     let e = f.engine()
 
@@ -182,14 +182,14 @@ struct Fixture {
     _ = try await e.inspect(f.repo)
     #expect(!FileManager.default.fileExists(atPath: marker), "core.fsmonitor")
 
-    try "* filter=evil\n".write(toFile: "\(f.repo)/.gitattributes", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "* filter=evil\n".write(toFile: "\(f.repo)/.gitattributes", atomically: true, encoding: .utf8) }
     try await Fixture.git(["config", "filter.evil.clean", trap], in: f.repo)
     _ = try await e.inspect(f.repo, withStatus: false)
     #expect(!FileManager.default.fileExists(atPath: marker), "filter driver")
 
     let tree = try await Fixture.git(["mktree"], in: f.repo).trimmingCharacters(in: .whitespacesAndNewlines)
     let forged = "tree \(tree)\nauthor a <a@a> 1700000000 +0000\ncommitter a <a@a> 1700000000 +0000\ngpgsig -----BEGIN PGP SIGNATURE-----\n AAAA\n -----END PGP SIGNATURE-----\n\nsigned\n"
-    try forged.write(toFile: "\(f.tmp)/forged", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try forged.write(toFile: "\(f.tmp)/forged", atomically: true, encoding: .utf8) }
     let sha = try await Fixture.git(["hash-object", "-t", "commit", "-w", "\(f.tmp)/forged"], in: f.repo).trimmingCharacters(in: .whitespacesAndNewlines)
     try await Fixture.git(["update-ref", "refs/heads/signed", sha], in: f.repo)
     try await Fixture.git(["config", "log.showSignature", "true"], in: f.repo)
@@ -231,7 +231,7 @@ func pushRejectionsAreClassified(output: String, expected: PushResult) {
         func add(_ s: String) { lock.lock(); text += s; lock.unlock() }
     }
     let c = Collected()
-    _ = try await Tool.run("sh", ["-c", "printf 'remote: https://user:sec'; sleep 0.3; printf 'ret@github.com/o/r\\n'"], log: c.add)
+    _ = try await Tool.run(unix("sh"), ["-c", "printf 'remote: https://user:sec'; sleep 0.3; printf 'ret@github.com/o/r\\n'"], log: c.add)
     #expect(c.text.contains("https://github.com/o/r"))
     #expect(!c.text.contains("sec"))
 }
@@ -261,7 +261,7 @@ func pushRejectionsAreClassified(output: String, expected: PushResult) {
 @Test func folderBackupSkipsDependenciesAndBothModesAreFound() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
     try FileManager.default.createDirectory(atPath: "\(f.repo)/web/node_modules/pkg", withIntermediateDirectories: true)
-    try "x".write(toFile: "\(f.repo)/web/node_modules/pkg/index.js", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "x".write(toFile: "\(f.repo)/web/node_modules/pkg/index.js", atomically: true, encoding: .utf8) }
     let folder = try await f.engine(.files).backup(f.repo)
     #expect(FileManager.default.fileExists(atPath: "\(folder)/.git/HEAD"))
     #expect(!FileManager.default.fileExists(atPath: "\(folder)/web/node_modules"))
@@ -286,7 +286,7 @@ func writeProbeIsClassified(code: Int32, output: String, expected: WriteAccess) 
 @Test func writeProbeChangesNothingAndIgnoresRepoConfig() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
     let trap = "\(f.tmp)/ran", script = "\(f.tmp)/evil.sh"
-    try "#!/bin/sh\ntouch \(trap)\nexit 1\n".write(toFile: script, atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "#!/bin/sh\ntouch \(trap)\nexit 1\n".write(toFile: script, atomically: true, encoding: .utf8) }
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script)
     for (k, v) in [("credential.helper", "!\(script)"), ("core.askPass", script), ("remote.origin.receivepack", script),
                    ("remote.origin.uploadpack", script), ("core.hooksPath", f.tmp)] {
@@ -392,6 +392,12 @@ func writeProbeIsClassified(code: Int32, output: String, expected: WriteAccess) 
     #expect(names(downloads) == ["someone-elses"])
 }
 
+/// A replayed commit needs a committer; a CI machine has no global identity.
+func setOwner(_ repo: String) async throws {
+    try await Fixture.git(["config", "user.name", "Sam Owner"], in: repo)
+    try await Fixture.git(["config", "user.email", "sam@example.com"], in: repo)
+}
+
 @Test func combineReplaysLocalWorkOnTopOfTheRemote() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
     let other = "\(f.tmp)/other"
@@ -401,6 +407,8 @@ func writeProbeIsClassified(code: Int32, output: String, expected: WriteAccess) 
     try await f.commit("Sole Owner", "owner@example.com", "local work")
     let e = f.engine()
     try await e.combineWithRemote(f.repo)
+    // No Git identity is configured here on a CI machine: the committer comes from the profile.
+    #expect(try await Fixture.git(["log", "-1", "--format=%cn <%ce>"], in: f.repo).trimmingCharacters(in: .whitespacesAndNewlines) == f.rules.identity.line)
     let subjects = try await Fixture.git(["log", "--format=%s", "-2"], in: f.repo)
     #expect(subjects.split(separator: "\n").map(String.init) == ["local work", "remote work"])
     try await e.checkRemoteNotAhead(f.repo)   // origin is now part of this branch
@@ -408,6 +416,7 @@ func writeProbeIsClassified(code: Int32, output: String, expected: WriteAccess) 
 
 @Test func combineWorksWhenThisCopyWasRewrittenAndBothSidesWentOn() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
+    try await setOwner(f.repo)
     let other = "\(f.tmp)/other"
     try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
     let e = f.engine()
@@ -428,7 +437,7 @@ func writeProbeIsClassified(code: Int32, output: String, expected: WriteAccess) 
     let other = "\(f.tmp)/other"
     try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
     for (dir, text) in [(other, "theirs"), (f.repo, "mine")] {
-        try text.write(toFile: "\(dir)/same.txt", atomically: true, encoding: .utf8)
+        try Tool.exclusive { try text.write(toFile: "\(dir)/same.txt", atomically: true, encoding: .utf8) }
         _ = try await Fixture.git(["add", "same.txt"], in: dir)
         _ = try await Fixture.git(["-c", "user.name=Sam Owner", "-c", "user.email=sam@example.com", "commit", "-q", "-m", text], in: dir)
     }
@@ -451,4 +460,26 @@ func writeProbeIsClassified(code: Int32, output: String, expected: WriteAccess) 
     let before = try await Fixture.git(["rev-parse", "HEAD"], in: f.repo)
     await #expect(throws: Failure.self) { try await f.engine().combineWithRemote(f.repo) }
     #expect(try await Fixture.git(["rev-parse", "HEAD"], in: f.repo) == before, "the two local commits are still on the branch")
+}
+
+@Test func combineRunsNoHooks() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try await setOwner(f.repo)
+    let other = "\(f.tmp)/other"
+    try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
+    try await f.commit("Sam Owner", "sam@example.com", "remote work", in: other)
+    try await Fixture.git(["push", "-q", "origin", "main"], in: other)
+    try await f.commit("Sam Owner", "sam@example.com", "local work")
+    let marker = "\(f.tmp)/hook-ran"
+    let hook = "\(f.repo)/.git/hooks/pre-rebase"
+    try Tool.exclusive { try "#!/bin/sh\necho ran > \"\(marker)\"\nexit 1\n".write(toFile: hook, atomically: true, encoding: .utf8) }
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hook)
+    try await f.engine().combineWithRemote(f.repo)
+    #expect(!FileManager.default.fileExists(atPath: marker), "the repository's hook never ran")
+}
+
+@Test func filterRepoGitCallsGetFsmonitorOffAfterExistingConfig() {
+    let e = Engine.fsmonitorOff(["GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "a.b", "RC_RULES": "x"])
+    #expect(e["GIT_CONFIG_COUNT"] == "3" && e["GIT_CONFIG_KEY_2"] == "core.fsmonitor" && e["GIT_CONFIG_VALUE_2"] == "false")
+    #expect(e["GIT_CONFIG_KEY_0"] == "a.b" && e["RC_RULES"] == "x")
 }

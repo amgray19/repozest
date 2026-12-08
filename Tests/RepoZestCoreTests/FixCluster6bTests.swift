@@ -38,10 +38,10 @@ import Testing
         Engine.resetHistoryForTests(); e.loadHistoryFile()
         #expect(Engine.history.withLock { $0.isEmpty })
         try FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try "not json".write(to: u, atomically: true, encoding: .utf8)
+        try Tool.exclusive { try "not json".write(to: u, atomically: true, encoding: .utf8) }
         Engine.resetHistoryForTests(); e.loadHistoryFile()
         #expect(Engine.history.withLock { $0.isEmpty })
-        try #"{"version":0,"entries":{"\#(NSTemporaryDirectory())":{"key":"k","analysis":{},"finderFiles":1}}}"#.write(to: u, atomically: true, encoding: .utf8)
+        try Tool.exclusive { try #"{"version":0,"entries":{"\#(NSTemporaryDirectory())":{"key":"k","analysis":{},"finderFiles":1}}}"#.write(to: u, atomically: true, encoding: .utf8) }
         Engine.resetHistoryForTests(); e.loadHistoryFile()
         #expect(Engine.history.withLock { $0.isEmpty })
     }

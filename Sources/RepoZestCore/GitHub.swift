@@ -1,5 +1,12 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking   // URLSession off Apple platforms
+#endif
+#if canImport(Security)
 import Security
+#elseif os(Windows)
+import WinSDK
+#endif
 
 public struct GitHubRepo: Sendable, Equatable, Decodable, Identifiable {
     public struct Owner: Sendable, Equatable, Decodable { public let login: String }
@@ -59,6 +66,7 @@ public struct GitHub: Sendable {
     /// for the login password every launch, and it must never replace or delete the real saved token.
     static let isTestCopy = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["dataFolder"] != nil
 
+    #if canImport(Security)
     static func keychainToken() -> String? {
         if isTestCopy { return nil }
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
@@ -82,6 +90,48 @@ public struct GitHub: Sendable {
         let status = SecItemAdd(add as CFDictionary, nil)
         guard status == errSecSuccess else { throw Failure("Couldn't save the token to the Keychain (\(status)).") }
     }
+    #elseif os(Windows)
+    // Windows Credential Manager: a generic credential whose target name is the same service string as the Mac's Keychain item.
+    static func keychainToken() -> String? { isTestCopy ? nil : credential(service) }
+
+    /// Saves the token in Windows Credential Manager, or deletes it when nil.
+    public static func saveToken(_ token: String?) throws {
+        if isTestCopy { throw Failure("A test copy doesn't save or remove tokens.") }
+        try saveCredential(token, service)
+    }
+
+    static func credential(_ target: String) -> String? {
+        var cred: PCREDENTIALW?
+        guard target.withCString(encodedAs: UTF16.self, { CredReadW($0, DWORD(CRED_TYPE_GENERIC), 0, &cred) }), let c = cred else { return nil }
+        defer { CredFree(c) }
+        guard let blob = c.pointee.CredentialBlob else { return nil }
+        return String(data: Data(bytes: blob, count: Int(c.pointee.CredentialBlobSize)), encoding: .utf8)
+    }
+
+    static func saveCredential(_ token: String?, _ target: String) throws {
+        let deleted = target.withCString(encodedAs: UTF16.self) { CredDeleteW($0, DWORD(CRED_TYPE_GENERIC), 0) }
+        guard deleted || GetLastError() == DWORD(ERROR_NOT_FOUND) else {
+            throw Failure("Couldn't remove the saved token from Windows Credential Manager (\(GetLastError())).")
+        }
+        guard let token, !token.isEmpty else { return }
+        var name = Array(target.utf16) + [0], user = Array("github".utf16) + [0], secret = Array(token.utf8)
+        let saved = name.withUnsafeMutableBufferPointer { n in
+            user.withUnsafeMutableBufferPointer { u in
+                secret.withUnsafeMutableBufferPointer { s in
+                    var c = CREDENTIALW()
+                    c.`Type` = DWORD(CRED_TYPE_GENERIC)
+                    c.TargetName = n.baseAddress
+                    c.UserName = u.baseAddress
+                    c.CredentialBlob = s.baseAddress
+                    c.CredentialBlobSize = DWORD(s.count)
+                    c.Persist = DWORD(CRED_PERSIST_LOCAL_MACHINE)   // this user on this PC, never roamed
+                    return CredWriteW(&c, 0)
+                }
+            }
+        }
+        guard saved else { throw Failure("Couldn't save the token to Windows Credential Manager (\(GetLastError())).") }
+    }
+    #endif
 
     // MARK: Requests
 

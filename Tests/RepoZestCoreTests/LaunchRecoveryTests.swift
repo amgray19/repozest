@@ -6,7 +6,7 @@ import Testing
     let f = try await Fixture.make(); defer { f.cleanup() }
     let e = f.engine()
     #expect(try await !e.recoverAside(f.repo), "nothing waiting")
-    try "edited".write(toFile: "\(f.repo)/tracked.txt", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "edited".write(toFile: "\(f.repo)/tracked.txt", atomically: true, encoding: .utf8) }
     try await Fixture.git(["add", "tracked.txt"], in: f.repo)
     #expect(try await e.setAside(f.repo) != nil)   // the app is killed here, before putBack
     #expect(try await e.recoverAside(f.repo))
@@ -17,10 +17,10 @@ import Testing
 @Test func changesLeftAsideWaitWhenTheTreeHasNewerEdits() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
     let e = f.engine()
-    try "edited".write(toFile: "\(f.repo)/tracked.txt", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "edited".write(toFile: "\(f.repo)/tracked.txt", atomically: true, encoding: .utf8) }
     try await Fixture.git(["add", "tracked.txt"], in: f.repo)
     #expect(try await e.setAside(f.repo) != nil)
-    try "newer".write(toFile: "\(f.repo)/tracked.txt", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "newer".write(toFile: "\(f.repo)/tracked.txt", atomically: true, encoding: .utf8) }
     try await Fixture.git(["add", "tracked.txt"], in: f.repo)
     await #expect(throws: Failure.self) { try await e.recoverAside(f.repo) }
     #expect(try String(contentsOfFile: "\(f.repo)/tracked.txt", encoding: .utf8) == "newer", "newer edits untouched")
@@ -30,10 +30,10 @@ import Testing
 @Test func settingChangesAsideTwiceKeepsTheEarlierSet() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
     let e = f.engine()
-    try "first".write(toFile: "\(f.repo)/tracked.txt", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "first".write(toFile: "\(f.repo)/tracked.txt", atomically: true, encoding: .utf8) }
     try await Fixture.git(["add", "tracked.txt"], in: f.repo)
     let first = try #require(try await e.setAside(f.repo))
-    try "second".write(toFile: "\(f.repo)/tracked.txt", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "second".write(toFile: "\(f.repo)/tracked.txt", atomically: true, encoding: .utf8) }
     try await Fixture.git(["add", "tracked.txt"], in: f.repo)
     await #expect(throws: Failure.self) { try await e.setAside(f.repo) }
     #expect(try await Fixture.git(["rev-parse", Engine.asideRef], in: f.repo).trimmingCharacters(in: .whitespacesAndNewlines) == first, "earlier set still saved")
@@ -57,10 +57,10 @@ import Testing
     let f = try await Fixture.make(); defer { f.cleanup() }
     let e = f.engine()
     // The user's own stash entry.
-    try "base".write(toFile: "\(f.repo)/tracked.txt", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "base".write(toFile: "\(f.repo)/tracked.txt", atomically: true, encoding: .utf8) }
     _ = try await Fixture.git(["add", "tracked.txt"], in: f.repo)
     _ = try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-qm", "tracked"], in: f.repo)
-    try "mine".write(toFile: "\(f.repo)/tracked.txt", atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "mine".write(toFile: "\(f.repo)/tracked.txt", atomically: true, encoding: .utf8) }
     _ = try await Fixture.git(["stash", "push", "-q", "-m", "userstash"], in: f.repo)
     // A submodule whose pointer moved: a tracked change that git stash ignores.
     let sub = "\(f.tmp)/subsrc"

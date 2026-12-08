@@ -1,5 +1,8 @@
 import Foundation
-import os
+import Synchronization
+#if os(Windows)
+import WinSDK
+#endif
 
 public struct Inspection: Sendable, Equatable {
     public var origin = ""
@@ -116,10 +119,10 @@ public struct Engine: Sendable {
 
     /// Query that must succeed.
     func git(_ repo: String, _ args: [String]) async throws -> String {
-        let err = OSAllocatedUnfairLock(initialState: "")
+        let err = Mutex("")
         let r = try await Tool.run("git", args, in: repo, errors: { s in err.withLock { $0 = s } })
         guard r.code == 0 else {
-            throw Failure("git \(args.first ?? "") failed (exit \(r.code)) in \((repo as NSString).lastPathComponent)\(Self.cause(err.withLock { $0 }))")
+            throw Failure("git \(args.first ?? "") failed (exit \(r.code)) in \((repo as NSString).lastPathComponent)\(Self.cause(redact(err.withLock { $0 })))")
         }
         return r.out.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -148,6 +151,8 @@ public struct Engine: Sendable {
     }
 
     public static func save(_ id: Identity) async throws {
+        // Every caller already checks this; on Windows an empty value would also vanish from git's command line.
+        guard id.isSet else { throw Failure("Set your Git name and email first.") }
         for (k, v) in [("user.name", id.name), ("user.email", id.email)] {
             guard try await Tool.run("git", ["config", "--global", k, v.trimmingCharacters(in: .whitespaces)]).code == 0 else {
                 throw Failure("Could not save \(k) to your Git config.")
@@ -169,17 +174,59 @@ public struct Engine: Sendable {
         let skip: Set<String> = ["Library", "Applications", "node_modules", "venv", "Pods", "DerivedData", "build", "dist", "vendor",
                                  ".Trash", ".cache", ".npm", ".nvm", ".cargo", ".rustup", ".pyenv", ".gradle", ".m2", ".cocoapods",
                                  ".venv", ".build", ".local", ".oh-my-zsh", ".vscode", ".cursor", ".docker", ".expo", ".swiftpm", "plugins"]
+        var found: [String] = []
+        #if os(Windows)
+        walk(base) { url, level, isFolder in
+            // Windows hides by file attribute, not by a leading dot: skip both.
+            let shown = hidden || !(url.lastPathComponent.hasPrefix(".") || (try? url.resourceValues(forKeys: [.isHiddenKey]))?.isHidden == true)
+            guard isFolder, shown, !skip.contains(url.lastPathComponent), url.lastPathComponent != "$Recycle.Bin",
+                  downloads.map({ url.path.caseInsensitiveCompare($0) != .orderedSame }) ?? true else { return false }
+            if fm.fileExists(atPath: url.appendingPathComponent(".git").path) { found.append(url.path); return false }
+            return level < maxDepth
+        }
+        #else
         let options: FileManager.DirectoryEnumerationOptions = hidden ? [.skipsPackageDescendants] : [.skipsHiddenFiles, .skipsPackageDescendants]
         guard let e = fm.enumerator(at: base, includingPropertiesForKeys: [.isDirectoryKey], options: options) else { return [] }
-        var found: [String] = []
         while let url = e.nextObject() as? URL {
             guard (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
             if skip.contains(url.lastPathComponent) || url.resolvingSymlinksInPath().path == downloads { e.skipDescendants(); continue }
             if fm.fileExists(atPath: url.appendingPathComponent(".git").path) { found.append(url.path); e.skipDescendants() }
             else if e.level >= maxDepth { e.skipDescendants() }
         }
+        #endif
         return found.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
+
+    #if os(Windows)
+    /// Windows Foundation's directory enumerator stops descending everywhere once skipDescendants is called, so walks
+    /// there recurse by hand. `visit` gets each item under `base`, its depth (1 for direct children), and whether it is a
+    /// folder (links and junctions are not, so a walk never leaves `base`), and returns whether to go into it.
+    static func walk(_ base: URL, _ visit: (URL, Int, Bool) -> Bool) {
+        func go(_ dir: URL, _ level: Int) {
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] {
+                let url = dir.appendingPathComponent(name)
+                let isFolder = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.type] as? FileAttributeType == .typeDirectory
+                    && reparseTag(url.path) == nil
+                if visit(url, level, isFolder), isFolder { go(url, level + 1) }
+            }
+        }
+        go(base, 1)
+    }
+
+    /// The reparse tag of a symbolic link, junction, or other name surrogate (an entry that points somewhere else), or nil
+    /// for an ordinary item. Other reparse points, such as OneDrive's cloud files, hold their own data and count as
+    /// ordinary. An item that can't be read counts as a link, so nothing unknown is followed.
+    static func reparseTag(_ path: String) -> UInt32? {
+        var data = WIN32_FIND_DATAW()
+        var p = path.replacingOccurrences(of: "/", with: "\\")
+        if Tool.isAbsolute(p), !p.hasPrefix(#"\\"#) { p = #"\\?\"# + p }   // past MAX_PATH, as Foundation reads them
+        let h = p.withCString(encodedAs: UTF16.self) { FindFirstFileW($0, &data) }
+        guard let h, h != INVALID_HANDLE_VALUE else { return UInt32.max }
+        FindClose(h)
+        guard data.dwFileAttributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) != 0, data.dwReserved0 & 0x2000_0000 != 0 else { return nil }
+        return data.dwReserved0
+    }
+    #endif
 
     public func root(of path: String) async -> String? {
         try? await git(path, ["rev-parse", "--show-toplevel"])
@@ -224,7 +271,7 @@ public struct Engine: Sendable {
 
     /// The last history results per repo. The two full-history logs are the slow part of inspect, which runs several
     /// times per repo per run, so they are reused while every ref tip, HEAD, the scope, and the rules are unchanged.
-    static let history = OSAllocatedUnfairLock(initialState: [String: (key: String, analysis: Analysis, finderFiles: Int)]())
+    static let history = Mutex([String: (key: String, analysis: Analysis, finderFiles: Int)]())
 
     /// Where the history results persist across launches; nil keeps them in memory only. The key guards staleness.
     public var historyFile: URL?
@@ -233,8 +280,8 @@ public struct Engine: Sendable {
     /// Bump when `Rules.analyze`, AI-name matching, or `Analysis` change meaning: a file with another version is discarded.
     static let historyVersion = 1
     /// Files already read this process, so each `historyFile` loads once.
-    private static let historyLoaded = OSAllocatedUnfairLock(initialState: Set<URL>())
-    private static let saveQueued = OSAllocatedUnfairLock(initialState: false)
+    private static let historyLoaded = Mutex(Set<URL>())
+    private static let saveQueued = Mutex(false)
 
     func loadHistoryFile() {
         guard let url = historyFile else { return }
@@ -263,7 +310,7 @@ public struct Engine: Sendable {
                 .mapValues { HistoryEntry(key: $0.key, analysis: $0.analysis, finderFiles: $0.finderFiles) }
         }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if let data = try? JSONEncoder().encode(HistoryEnvelope(version: Self.historyVersion, entries: out)) { try? data.write(to: url, options: .atomic) }
+        if let data = try? JSONEncoder().encode(HistoryEnvelope(version: Self.historyVersion, entries: out)) { try? Tool.exclusive { try data.write(to: url, options: .atomic) } }
     }
 
     /// Test hook: forget the in-memory results and let the file load again.
@@ -281,7 +328,7 @@ public struct Engine: Sendable {
         return share
     }
 
-    static let shares = OSAllocatedUnfairLock(initialState: [String: (key: String, share: AIShare)]())
+    static let shares = Mutex([String: (key: String, share: AIShare)]())
 
     /// Changes whenever anything `inspect` reads from history could; nil when the refs can't be read (no caching).
     func historyKey(_ repo: String) async -> String? {
@@ -359,6 +406,7 @@ public struct Engine: Sendable {
 
     /// Future commits in this repo carry the profile's identity, whatever the global setting says.
     public func setLocalIdentity(_ repo: String) async throws {
+        guard rules.identity.isSet else { throw Failure("Set your Git name and email first.") }   // as every caller checks
         try await must("git", ["config", "user.name", rules.identity.name], in: repo)
         try await must("git", ["config", "user.email", rules.identity.email], in: repo)
     }
@@ -388,8 +436,17 @@ public struct Engine: Sendable {
         let common = try await git(repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
         // Finder leaves .DS_Store files in any folder it shows, .git included. One under refs fails git fsck ("badRefName"),
         // and none of them is ever Git's data.
-        let finder = (FileManager.default.enumerator(atPath: common)?.compactMap { $0 as? String } ?? []).filter { ($0 as NSString).lastPathComponent == ".DS_Store" }
-        for file in finder { try? FileManager.default.removeItem(atPath: "\(common)/\(file)") }
+        #if os(Windows)
+        var finder: [String] = []   // walk never follows a junction or link out of .git
+        Self.walk(URL(fileURLWithPath: common)) { url, _, isFolder in
+            if url.lastPathComponent == ".DS_Store" { finder.append(url.path) }
+            return isFolder
+        }
+        #else
+        let finder = (FileManager.default.enumerator(atPath: common)?.compactMap { $0 as? String } ?? [])
+            .filter { ($0 as NSString).lastPathComponent == ".DS_Store" }.map { "\(common)/\($0)" }
+        #endif
+        for file in finder { try? FileManager.default.removeItem(atPath: file) }
         if !finder.isEmpty { log("Removed \(plural(finder.count, "Finder .DS_Store file", "Finder .DS_Store files")) from inside .git.\n") }
         let own = URL(fileURLWithPath: repo).appendingPathComponent(".git").resolvingSymlinksInPath().path
         let trees = try await git(repo, ["worktree", "list", "--porcelain"]).components(separatedBy: "\n").filter { $0.hasPrefix("worktree ") }
@@ -412,6 +469,19 @@ public struct Engine: Sendable {
         do {
             switch backupMode {
             case .archive:
+                #if os(Windows)
+                // System32 tar follows junctions, so one inside the repository would archive files from outside it.
+                // Best effort: a junction made after this look and before tar reads the folder is still followed.
+                var linked: String? = Self.reparseTag(repo).flatMap { $0 != 0xA000_000C ? repo : nil }
+                Self.walk(URL(fileURLWithPath: repo)) { url, _, isFolder in
+                    if linked != nil || skip.contains(url.lastPathComponent) { return false }
+                    if let tag = Self.reparseTag(url.path), tag != 0xA000_000C { linked = url.path; return false }   // 0xA000000C: symbolic link
+                    return isFolder
+                }
+                if let linked {
+                    throw Failure("\(linked) is a junction or another kind of link that the archive could follow out of this repository. Remove it, or choose File by file in Settings > Backups.")
+                }
+                #endif
                 try FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true)
                 // Uncompressed: Git objects are already compressed, and one sequential file is what makes it fast.
                 // The undo bundles are a second copy of the history: leave them out.
@@ -419,7 +489,12 @@ public struct Engine: Sendable {
                                   + ["-C", (repo as NSString).deletingLastPathComponent, "./" + name], to: partial)   // "./": a folder named -x or @x is never an option
             case .files:
                 try FileManager.default.createDirectory(atPath: partial, withIntermediateDirectories: true)
+                #if os(Windows)
+                log("$ copy \(repo) to \(partial)\n")
+                try Self.copyFolder(repo, to: partial, skipping: Set(skip), skippingFromRoot: [".git/repocleaner"])   // no rsync on Windows
+                #else
                 try await must("rsync", ["-a"] + skip.map { "--exclude=\($0)" } + ["--exclude=/.git/repocleaner", repo + "/", partial + "/"])
+                #endif
             }
             try FileManager.default.moveItem(atPath: partial, toPath: dest)
         } catch {
@@ -462,12 +537,13 @@ public struct Engine: Sendable {
     /// A later force-push may replace a remote branch only while it still sits at that tip.
     func remoteTipsFile(_ repo: String) async throws -> String {
         let path = try await git(repo, ["rev-parse", "--git-path", "repozest-remote-tips"])
-        return path.hasPrefix("/") ? path : "\(repo)/\(path)"
+        return Tool.isAbsolute(path) ? path : "\(repo)/\(path)"
     }
 
     func recordRemoteTips(_ repo: String) async throws {
         let tips = try await git(repo, ["for-each-ref", "--format=%(refname:lstrip=3) %(objectname)", "refs/remotes/origin"])
-        try tips.write(toFile: try await remoteTipsFile(repo), atomically: true, encoding: .utf8)
+        let file = try await remoteTipsFile(repo)
+        try Tool.exclusive { try tips.write(toFile: file, atomically: true, encoding: .utf8) }
     }
 
     /// Before a force-push: refuses when origin has commits the local branch lacks, unless that branch is still exactly
@@ -568,13 +644,20 @@ public struct Engine: Sendable {
             log("\(b): replaying \(plural(count, "commit", "commits")) of yours after \(shared.prefix(8)) on top of the remote.\n")
             log("$ git rebase --rebase-merges --onto origin/\(b) \(shared.prefix(8)) \(b)\n")
             // No hooks, editor, or signing: this runs unattended, and other people's commits in the range are not ours to sign.
-            let r = try await Tool.run("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.editor=true", "-c", "commit.gpgsign=false", "rebase", "--no-gpg-sign", "--rebase-merges", "--onto", remote, shared, b],
-                                       in: repo, env: ["GIT_EDITOR": "true", "GIT_SEQUENCE_EDITOR": "true"], log: log)
+            // An empty folder is the one hooks path that means "no hooks" on every platform (Windows git may not map /dev/null).
+            // The replayed commits get the profile's identity as committer: Git may have none of its own configured.
+            var env = ["GIT_EDITOR": "true", "GIT_SEQUENCE_EDITOR": "true"]
+            if rules.identity.isSet { env["GIT_COMMITTER_NAME"] = rules.identity.name; env["GIT_COMMITTER_EMAIL"] = rules.identity.email }
+            let noHooks = FileManager.default.temporaryDirectory.appendingPathComponent("rz-nohooks-\(UUID().uuidString)").path
+            try FileManager.default.createDirectory(atPath: noHooks, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(atPath: noHooks) }
+            let r = try await Tool.run("git", ["-c", "core.hooksPath=\(noHooks)", "-c", "core.editor=true", "-c", "commit.gpgsign=false", "rebase", "--no-gpg-sign", "--rebase-merges", "--onto", remote, shared, b],
+                                       in: repo, env: env, log: log)
             guard r.code == 0 else {
                 let files = ((try? await git(repo, ["diff", "--name-only", "--diff-filter=U"])) ?? "").split(separator: "\n").prefix(5).joined(separator: ", ")
                 _ = try? await Tool.run("git", ["rebase", "--abort"], in: repo, log: log)
                 await back()
-                throw Failure("Couldn't combine \(b): " + (files.isEmpty ? "git stopped. The console has the details."
+                throw Failure("Couldn't combine \(b): " + (files.isEmpty ? "git stopped\(Self.cause(redact(r.out))). The console has the details."
                     : "it and the remote both changed \(files). Merge that branch in Terminal or your Git app.")
                     + " \(b) is as it was.\(combined)")
             }
@@ -602,13 +685,47 @@ public struct Engine: Sendable {
         }
         let url = await origin(repo)
         let result: Result<Void, Error>
-        do { try await must("python3", [filterRepo, "--force"] + args, in: repo, env: env, shown: shown); result = .success(()) }
+        do { try await must("python3", try Self.filterRepoCommand(filterRepo) + ["--force"] + args, in: repo, env: Self.fsmonitorOff(env), shown: shown); result = .success(()) }
         catch { result = .failure(error) }
         // filter-repo removes origin; put it back even if the rewrite failed partway.
         if !url.isEmpty, await origin(repo).isEmpty { try await must("git", ["remote", "add", "origin", url], in: repo) }
         try result.get()
         await recordUndoTips(repo)
     }
+
+    /// `env` plus core.fsmonitor=false for every git filter-repo starts, added after any GIT_CONFIG_* entries already set.
+    static func fsmonitorOff(_ env: [String: String]) -> [String: String] {
+        let n = min(max(0, Int(env["GIT_CONFIG_COUNT"] ?? ProcessInfo.processInfo.environment["GIT_CONFIG_COUNT"] ?? "") ?? 0), 10_000)   // capped: a huge count would overflow below
+        return env.merging(["GIT_CONFIG_COUNT": "\(n + 1)", "GIT_CONFIG_KEY_\(n)": "core.fsmonitor", "GIT_CONFIG_VALUE_\(n)": "false"]) { $1 }
+    }
+
+    /// Python's arguments for running filter-repo, before filter-repo's own.
+    static func filterRepoCommand(_ filterRepo: String) throws -> [String] {
+        #if os(Windows)
+        // filter-repo starts git by bare name, and Windows looks in the current folder (the untrusted repository) before
+        // PATH, so a git.exe committed there would run. The launcher pins every program filter-repo starts to the git
+        // RepoZest resolved and refuses anything else; -I keeps Python from importing modules from that folder.
+        return ["-I", "-c", filterRepoLauncher, try Tool.path("git"), filterRepo]
+        #else
+        return [filterRepo]
+        #endif
+    }
+
+    #if os(Windows)
+    static let filterRepoLauncher = """
+    import platform, runpy, subprocess, sys
+    platform.system = lambda: "Windows"   # the real query may start a program ("ver" through cmd), which isn't git
+    git, script = sys.argv[1], sys.argv[2]
+    start = subprocess.Popen.__init__
+    def pinned(self, args, *rest, **kw):
+        if kw.get("shell") or "executable" in kw or isinstance(args, (str, bytes)) or not args or list(args)[0] not in ("git", b"git"):
+            raise SystemExit("RepoZest refused a program git-filter-repo tried to start: %r" % (args,))
+        start(self, [git] + list(args)[1:], *rest, **kw)
+    subprocess.Popen.__init__ = pinned
+    sys.argv = [script] + sys.argv[3:]
+    runpy.run_path(script, run_name="__main__")
+    """
+    #endif
 
     public func rewrite(_ repo: String) async throws {
         guard rules.identity.isSet else { throw Failure("Set your Git name and email first.") }
@@ -673,10 +790,10 @@ public struct Engine: Sendable {
         }
         let git = await version("git", ["--version"])
         let python = await version("python3", ["--version"])
-        let filter = python == nil ? nil : await version("python3", [filterRepo, "--version"])
+        let filter = python == nil ? nil : await version("python3", ((try? Self.filterRepoCommand(filterRepo)) ?? [filterRepo]) + ["--version"])
         return [
-            SetupItem(id: "git", kind: .tools, title: "Git", detail: git ?? "Comes with Apple's Command Line Tools.", ok: git != nil),
-            SetupItem(id: "python", kind: .tools, title: "Python 3", detail: python ?? "Comes with Apple's Command Line Tools.", ok: python != nil),
+            SetupItem(id: "git", kind: .tools, title: "Git", detail: git ?? Self.toolSource(git: true), ok: git != nil),
+            SetupItem(id: "python", kind: .tools, title: "Python 3", detail: python ?? Self.toolSource(git: false), ok: python != nil),
             SetupItem(id: "filter", kind: .tools, title: "git-filter-repo",
                       detail: filter == nil ? "The bundled copy needs Git and Python 3." : "Bundled with RepoZest", ok: filter != nil),
             SetupItem(id: "identity", kind: .identity, title: "Your Git identity",
@@ -688,6 +805,15 @@ public struct Engine: Sendable {
 }
 
 extension Engine {
+    /// Where a missing tool comes from, for the setup list.
+    static func toolSource(git: Bool) -> String {
+        #if os(Windows)
+        git ? "Install Git for Windows from git-scm.com." : "Install Python 3 from python.org."
+        #else
+        "Comes with Apple's Command Line Tools."
+        #endif
+    }
+
     /// `findRepos` off the caller's actor: walking a home folder can take seconds.
     @concurrent public static func findReposInBackground(under base: URL, hidden: Bool) async -> [String] {
         findRepos(under: base, hidden: hidden)

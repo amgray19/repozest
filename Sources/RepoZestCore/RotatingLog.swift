@@ -25,7 +25,7 @@ public final class RotatingLog: @unchecked Sendable {
             try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             size = (try? fm.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
             if size >= limit { try? fm.removeItem(at: previousURL); try? fm.moveItem(at: url, to: previousURL); size = 0 }
-            if !fm.fileExists(atPath: url.path) { fm.createFile(atPath: url.path, contents: nil) }
+            if !fm.fileExists(atPath: url.path) { _ = Tool.exclusive { fm.createFile(atPath: url.path, contents: nil) } }
             handle = try? FileHandle(forWritingTo: url)
             _ = try? handle?.seekToEnd()
         }

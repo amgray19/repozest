@@ -33,6 +33,6 @@ public struct LiftedProtection: Codable, Sendable, Equatable {
         var all = load(url).filter { !($0.owner == owner && $0.name == name) }
         if let l { all.append(l) }
         if all.isEmpty { try? FileManager.default.removeItem(at: url) }
-        else { try JSONEncoder().encode(all).write(to: url, options: .atomic) }
+        else { try Tool.exclusive { try JSONEncoder().encode(all).write(to: url, options: .atomic) } }
     }
 }

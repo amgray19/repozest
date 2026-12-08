@@ -26,18 +26,106 @@ public func webURL(_ remote: String) -> URL? {
 }
 
 public enum Tool {
+    #if os(Windows)
+    /// The inherited PATH (Windows spells the key "Path").
+    static let dirs = searchDirs(ProcessInfo.processInfo.environment.first { $0.key.uppercased() == "PATH" }?.value ?? "")
+    /// Absolute entries only: a relative one (".", "bin", or an empty entry) resolves against the current folder, which is
+    /// the untrusted repository while git and filter-repo run. Also minus the Microsoft Store's app aliases: its python.exe
+    /// and python3.exe are stubs that open the Store instead of running Python.
+    static func searchDirs(_ path: String) -> [String] {
+        path.split(separator: ";").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "\"")) }
+            .filter { isAbsolute($0) && !$0.replacingOccurrences(of: "/", with: "\\").lowercased().contains(#"\microsoft\windowsapps"#) }
+    }
+    #else
     static let dirs = ["/opt/homebrew/bin", "/usr/local/bin",
                        "/Library/Frameworks/Python.framework/Versions/Current/bin", "/usr/bin", "/bin"]
+    #endif
 
     /// A repo's own config can name programs for read-only git to run (core.fsmonitor, and gpg.program through
     /// log.showSignature), and scanned repos are untrusted. Neither override changes commits or pushes.
     static let gitHardening = ["-c", "core.fsmonitor=false", "-c", "log.showSignature=false"]
 
+    #if os(Windows)
+    /// Windows Foundation before Swift 6.5 opens the file behind an atomic write (and createFile) as inheritable, so a
+    /// child process started meanwhile holds it and the write fails with a sharing violation. Those writes and process
+    /// starts take turns under this lock.
+    static let startLock = NSLock()
+    #endif
+
+    /// Runs `body` so that on Windows it never overlaps a process start or an atomic write elsewhere in this process.
+    static func exclusive<T>(_ body: () throws -> T) rethrows -> T {
+        #if os(Windows)
+        startLock.lock(); defer { startLock.unlock() }
+        #endif
+        return try body()
+    }
+
+    /// A full path, never searched for: "/x" on the Mac; on Windows "C:\x", "C:/x", and UNC "\\server\share".
+    static func isAbsolute(_ p: String) -> Bool {
+        #if os(Windows)
+        let c = Array(p.utf8.prefix(3))
+        let drive = c.count == 3 && (c[0] | 0x20 >= 97 && c[0] | 0x20 <= 122) && c[1] == 58 && (c[2] == 92 || c[2] == 47)
+        return drive || p.hasPrefix(#"\\"#) || p.hasPrefix("//")   // not "\x" or "/x": those follow the current drive
+        #else
+        return p.hasPrefix("/")
+        #endif
+    }
+
+    #if os(Windows)
+    /// Only real programs run, whatever PATHEXT says: a .bat or .cmd runs through cmd.exe, which would read repo-derived
+    /// arguments (a branch named x&calc) as commands.
+    static let programExtensions = ["exe", "com"]
+
+    static func isFile(_ p: String) -> Bool {
+        var dir: ObjCBool = false
+        return FileManager.default.fileExists(atPath: p, isDirectory: &dir) && !dir.boolValue
+    }
+
+    /// Windows has no execute bit: a program is an .exe or .com file, never one of the Store's app aliases.
+    static func isProgram(_ p: String) -> Bool {
+        isFile(p) && programExtensions.contains((p as NSString).pathExtension.lowercased())
+            && !p.replacingOccurrences(of: "/", with: "\\").lowercased().contains(#"\microsoft\windowsapps\"#)
+    }
+
+    public static func path(_ name: String) throws -> String { try path(name, searching: dirs) }
+
+    static func path(_ name: String, searching dirs: [String]) throws -> String {
+        let name = name == "python3" ? "python" : name   // python.org's installer has no python3.exe
+        let ext = (name as NSString).pathExtension.lowercased()
+        var found: String?, script: String?
+        if ["bat", "cmd"].contains(ext) {
+            script = name
+        } else if isAbsolute(name) {
+            if isProgram(name) { found = name }
+        } else if name == "tar", let root = ProcessInfo.processInfo.environment.first(where: { $0.key.uppercased() == "SYSTEMROOT" })?.value,
+                  isProgram(#"\#(root)\System32\tar.exe"#) {
+            // Windows' own bsdtar, the same tar as the Mac's. Git for Windows' GNU tar reads "C:" in a path as a remote host.
+            found = #"\#(root)\System32\tar.exe"#
+        } else {
+            let exts = programExtensions.contains(ext) ? [""] : programExtensions.map { "." + $0 }
+            search: for d in dirs where isAbsolute(d) {
+                for e in exts where isProgram(#"\#(d)\\#(name)\#(e)"#) { found = #"\#(d)\\#(name)\#(e)"#; break search }
+                // A .bat or .cmd shim (pyenv-win installs python.bat) never runs; with no real program on PATH, the error names it.
+                if script == nil, let s = [".bat", ".cmd"].map({ #"\#(d)\\#(name)\#($0)"# }).first(where: isFile) { script = s }
+            }
+        }
+        if let script, found == nil {
+            throw Failure("\(script) is a .bat or .cmd shim (pyenv-win installs these), which RepoZest won't run. Install Python from "
+                          + "python.org, and Git for Windows (git-scm.com), then try again.")
+        }
+        // Never a path relative to the current folder, which is often the untrusted repository.
+        guard let found, isAbsolute(found) else {
+            throw Failure("\(name) was not found. Install Git for Windows (git-scm.com) and Python 3 (python.org), then try again.")
+        }
+        return found
+    }
+    #else
     public static func path(_ name: String) throws -> String {
         if name.hasPrefix("/"), FileManager.default.isExecutableFile(atPath: name) { return name }   // absolute: no PATH search
         for d in dirs where FileManager.default.isExecutableFile(atPath: "\(d)/\(name)") { return "\(d)/\(name)" }
         throw Failure("\(name) was not found. Install Apple's Command Line Tools: xcode-select --install")
     }
+    #endif
 
     /// Runs a tool and waits for it. With `log`, stdout and stderr are merged and streamed as they arrive.
     /// Without it, stderr is dropped, or handed to `errors` (redacted) once the tool exits.
@@ -63,7 +151,7 @@ public enum Tool {
         private var process: Process?, cancelled = false
         func start(_ p: Process) throws {
             lock.lock(); defer { lock.unlock() }
-            try p.run()
+            try Tool.exclusive { try p.run() }
             process = p
             if cancelled { p.terminate() }
         }
@@ -83,24 +171,37 @@ public enum Tool {
         p.arguments = args
         if let dir { p.currentDirectoryURL = URL(fileURLWithPath: dir) }
         var e = ProcessInfo.processInfo.environment
+        #if os(Windows)
+        e = e.filter { $0.key.uppercased() != "PATH" }   // one key: Windows matches names in any case
+        e["Path"] = dirs.joined(separator: ";")
+        #else
         e["PATH"] = dirs.joined(separator: ":")
+        #endif
         e["GIT_TERMINAL_PROMPT"] = "0"   // a GUI app has no terminal: fail instead of hanging
         e["GIT_PAGER"] = "cat"
         e["GIT_SSH_COMMAND"] = e["GIT_SSH_COMMAND"] ?? "ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4"
         p.environment = e.merging(env) { $1 }
         let stdin = input.map { _ in Pipe() }
-        p.standardInput = stdin ?? FileHandle.nullDevice
+        #if os(Windows)
+        // nullDevice isn't a real handle there: a child that passes it on (Python's subprocess) fails with WinError 6.
+        let null = FileHandle(forUpdatingAtPath: "NUL") ?? FileHandle.nullDevice
+        #else
+        let null = FileHandle.nullDevice
+        #endif
+        p.standardInput = stdin ?? null
         p.standardOutput = pipe
         // A file, not a pipe: nothing reads stderr while stdout drains, so a full pipe would stall the tool.
         let errURL = log == nil && errors != nil ? tempDir.appendingPathComponent("rz-stderr-\(UUID().uuidString)") : nil
         defer { if let errURL { try? FileManager.default.removeItem(at: errURL) } }
-        let errFile = errURL.flatMap { FileManager.default.createFile(atPath: $0.path, contents: nil) ? try? FileHandle(forWritingTo: $0) : nil }
-        p.standardError = log == nil ? errFile ?? FileHandle.nullDevice : pipe
+        let errFile = errURL.flatMap { u in Tool.exclusive { FileManager.default.createFile(atPath: u.path, contents: nil) } ? try? FileHandle(forWritingTo: u) : nil }
+        p.standardError = log == nil ? errFile ?? null : pipe
         try handle.start(p)
         if let stdin, let input {
             // Written from another thread: a large input would otherwise block while the output pipe fills.
             // No SIGPIPE and a throwing write: a child that exits early must not kill the app.
+            #if !os(Windows)   // Windows has no SIGPIPE: the write just fails
             _ = fcntl(stdin.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+            #endif
             DispatchQueue.global().async { try? stdin.fileHandleForWriting.write(contentsOf: input); try? stdin.fileHandleForWriting.close() }
         }
         var all = Data(), pending = Data()

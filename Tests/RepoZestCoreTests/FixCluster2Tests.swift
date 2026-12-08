@@ -14,12 +14,21 @@ import Testing
 }
 
 @Test func toolPathAcceptsAbsoluteExecutable() throws {
-    #expect(try Tool.path("/usr/bin/codesign") == "/usr/bin/codesign")
+    #if os(Windows)
+    let exe = ProcessInfo.processInfo.environment["ComSpec"] ?? #"C:\Windows\System32\cmd.exe"#
+    #else
+    let exe = "/usr/bin/codesign"
+    #endif
+    #expect(try Tool.path(exe) == exe)
 }
 
 @Test func toolPathRejectsMissingAndNonExecutableAbsolutePaths() {
     #expect(throws: Failure.self) { try Tool.path("/nonexistent/dir/tool") }
+    #if os(Windows)
+    #expect(throws: Failure.self) { try Tool.path(#"C:\Windows\System32\drivers\etc\hosts"#) }
+    #else
     #expect(throws: Failure.self) { try Tool.path("/etc/hosts") }
+    #endif
 }
 
 @Test func downloadedVersionMustMatchReleaseAndBeNewer() {

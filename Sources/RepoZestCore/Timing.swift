@@ -9,6 +9,16 @@ extension Engine {
     static func folderSize(_ repo: String) -> Int64 {
         let skip: Set<String> = ["node_modules", ".venv", "venv"]
         let undo = URL(fileURLWithPath: repo).appendingPathComponent(".git/repocleaner").path
+        #if os(Windows)
+        // A hand walk (see Engine.walk), and file sizes: Windows Foundation has no allocated sizes.
+        var size: Int64 = 0
+        walk(URL(fileURLWithPath: repo)) { url, _, isFolder in
+            if isFolder { return !skip.contains(url.lastPathComponent) && url.path != undo }
+            size += Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+            return false
+        }
+        return size
+        #else
         let keys: Set<URLResourceKey> = [.isDirectoryKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey, .nameKey]
         guard let walk = FileManager.default.enumerator(at: URL(fileURLWithPath: repo), includingPropertiesForKeys: Array(keys)) else { return 0 }
         var total: Int64 = 0
@@ -21,6 +31,7 @@ extension Engine {
             total += Int64(v.totalFileAllocatedSize ?? v.fileAllocatedSize ?? 0)
         }
         return total
+        #endif
     }
 
     /// Bytes each repository's backup in progress has written, counted here as they are written. Asking a network
@@ -40,7 +51,7 @@ extension Engine {
             try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
                 DispatchQueue.global(qos: .userInitiated).async {
                     done.resume(with: Result {
-                        guard FileManager.default.createFile(atPath: file, contents: nil), let out = FileHandle(forWritingAtPath: file) else {
+                        guard Tool.exclusive({ FileManager.default.createFile(atPath: file, contents: nil) }), let out = FileHandle(forWritingAtPath: file) else {
                             throw Failure("Couldn't create the backup file at \(file).")
                         }
                         #if canImport(Darwin)

@@ -73,7 +73,7 @@ extension Engine {
                     p.arguments = Tool.gitHardening + ["cat-file", "--batch"]
                     p.currentDirectoryURL = URL(fileURLWithPath: repo)
                     p.standardInput = inp; p.standardOutput = out; p.standardError = FileHandle.nullDevice
-                    try p.run()
+                    try Tool.exclusive { try p.run() }
                     // Written from another thread: a large request would otherwise block while the output pipe fills.
                     DispatchQueue.global().async { inp.fileHandleForWriting.write(request); try? inp.fileHandleForWriting.close() }
                     let data = out.fileHandleForReading.readDataToEndOfFile()
@@ -165,8 +165,10 @@ extension Engine {
             if !files.isEmpty { args += ["--invert-paths"] + files.flatMap { ["--path", $0] } }
             if !tokens.isEmpty {
                 let list = "\(dir)/replacements.txt"
-                fm.createFile(atPath: list, contents: Data(tokens.map { Self.replacementRule($0) }.joined(separator: "\n").utf8 + [0x0A]),
-                              attributes: [.posixPermissions: 0o600])
+                _ = Tool.exclusive {
+                    fm.createFile(atPath: list, contents: Data(tokens.map { Self.replacementRule($0) }.joined(separator: "\n").utf8 + [0x0A]),
+                                  attributes: [.posixPermissions: 0o600])
+                }
                 args += ["--replace-text", list]
             }
             func putBack() throws {
@@ -191,7 +193,7 @@ extension Engine {
                 if !add.isEmpty {
                     try fm.createDirectory(atPath: (exclude as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
                     let text = current + (current.isEmpty || current.hasSuffix("\n") ? "" : "\n") + "# Removed from history by RepoZest\n" + add.joined(separator: "\n") + "\n"
-                    try text.write(toFile: exclude, atomically: true, encoding: .utf8)
+                    try Tool.exclusive { try text.write(toFile: exclude, atomically: true, encoding: .utf8) }
                 }
             }
         }
@@ -252,7 +254,7 @@ extension Engine {
         let path = "\(repo)/.mailmap"
         let current = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
         let text = current + (current.isEmpty || current.hasSuffix("\n") ? "" : "\n") + "# Added by RepoZest\n" + lines.joined(separator: "\n") + "\n"
-        try text.write(toFile: path, atomically: true, encoding: .utf8)
+        try Tool.exclusive { try text.write(toFile: path, atomically: true, encoding: .utf8) }
         try await must("git", ["add", ".mailmap"], in: repo)
         try await must("git", ["-c", "user.name=\(rules.identity.name)", "-c", "user.email=\(rules.identity.email)",
                                "commit", "-q", "-m", "Credit commits with .mailmap", "--", ".mailmap"], in: repo)
@@ -273,6 +275,12 @@ extension Engine {
         if let custom = try? await git(repo, ["config", "core.hooksPath"]), !custom.isEmpty {
             return .blocked("This repository keeps its hooks in \(custom) (core.hooksPath), so RepoZest leaves them alone.")
         }
+        #if os(Windows)
+        // Git for Windows runs commit-msg.exe when there is no commit-msg (its only fallback): that is someone else's hook.
+        if let path = try? await hookPath(repo), !FileManager.default.fileExists(atPath: path), FileManager.default.fileExists(atPath: path + ".exe") {
+            return .blocked("This repository already has its own commit-msg hook.")
+        }
+        #endif
         guard let path = try? await hookPath(repo), FileManager.default.fileExists(atPath: path) else { return .none }
         let text = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
         return text.contains(Self.hookMarker) || text.contains(Self.legacyHookMarker) ? .installed : .blocked("This repository already has its own commit-msg hook.")
@@ -283,7 +291,12 @@ extension Engine {
         if case .blocked(let why) = await hookState(repo) { throw Failure(why) }
         let path = try await hookPath(repo)
         try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-        try rules.hookScript.write(toFile: path, atomically: true, encoding: .utf8)
+        #if os(Windows)
+        let script = Rules.windowsHook(rules.hookScript, python: try Tool.path("python3"))
+        #else
+        let script = rules.hookScript
+        #endif
+        try Tool.exclusive { try script.write(toFile: path, atomically: true, encoding: .utf8) }
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
         log("Commit hook installed: \(path)\n")
     }
@@ -328,5 +341,15 @@ extension Rules {
                 f.write(re.sub(rb"\\n{3,}", b"\\n\\n", msg).rstrip() + b"\\n")
 
         """
+    }
+
+    /// The same hook for Git for Windows, which runs a hook's interpreter by its bare name from PATH, where python3 may be
+    /// missing or a Microsoft Store stub. Git's own sh runs the Python, fed on stdin, with the interpreter RepoZest found.
+    /// -I: a script read from stdin would otherwise import modules from the current folder, the untrusted work tree.
+    /// Not gated to Windows, so its tests also run on the Mac.
+    static func windowsHook(_ script: String, python: String) -> String {
+        let body = script.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).dropFirst().joined()   // drop the shebang
+        let exe = python.replacingOccurrences(of: "\\", with: "/").replacingOccurrences(of: "'", with: #"'\''"#)
+        return "#!/bin/sh\n\(Engine.hookMarker): runs the Python below.\nexec '\(exe)' -I - \"$@\" <<'REPOZEST_HOOK'\n\(body)REPOZEST_HOOK\n"
     }
 }

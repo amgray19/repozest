@@ -5,7 +5,7 @@ import Testing
 @Suite struct ToolCancelTests {
     @Test func cancellingTheTaskEndsTheChildProcess() async throws {
         let start = Date()
-        let t = Task { try await Tool.run("sleep", ["30"]) }
+        let t = Task { try await Tool.run(unix("sleep"), ["30"]) }
         try await Task.sleep(nanoseconds: 300_000_000)
         t.cancel()
         _ = try await t.value
@@ -20,7 +20,7 @@ import Testing
 
     @Test func sshGetsTimeoutsByDefault() async throws {
         guard ProcessInfo.processInfo.environment["GIT_SSH_COMMAND"] == nil else { return }
-        let out = try await Tool.run("sh", ["-c", "printf %s \"$GIT_SSH_COMMAND\""]).out
+        let out = try await Tool.run(unix("sh"), ["-c", "printf %s \"$GIT_SSH_COMMAND\""]).out
         #expect(out.contains("ConnectTimeout=15"))
         #expect(out.contains("ServerAliveInterval=15"))
     }

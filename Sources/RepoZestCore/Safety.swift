@@ -1,6 +1,8 @@
 import Foundation
 import Synchronization
-import os
+#if os(Windows)
+import WinSDK
+#endif
 
 /// One dated backup of a repository in the backup folder.
 public struct BackupInfo: Sendable, Identifiable, Equatable {
@@ -107,7 +109,7 @@ extension Engine {
         guard let point = await undoPoint(repo) else { return }
         do {
             let tips = try await git(repo, ["for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", "refs/tags"])
-            try tips.write(toFile: point.path + ".tips", atomically: true, encoding: .utf8)
+            try Tool.exclusive { try tips.write(toFile: point.path + ".tips", atomically: true, encoding: .utf8) }
         } catch {
             log("The undo tip record was not saved, so Undo will list every branch and tag not in the undo point: \(error.localizedDescription)\n")
         }
@@ -254,20 +256,35 @@ extension Engine {
     }
 
     /// Replaces the repository folder with a backup. The current folder goes to the Trash first and comes back if the restore fails.
+    /// On Windows it moves aside to a sibling folder instead, and goes to the Recycle Bin once the restore succeeds.
     @discardableResult
     public func restore(_ repo: String, from backup: BackupInfo) async throws -> URL? {
         let fm = FileManager.default
         let original = URL(fileURLWithPath: repo)
         var trashed: NSURL?
+        #if os(Windows)
+        // FileManager.trashItem is unimplemented on Windows, and the Recycle Bin gives no reliable way back: the current folder
+        // moves aside to a sibling, which comes back if the restore fails and goes to the Recycle Bin once it succeeds.
+        var aside = original.deletingLastPathComponent().appendingPathComponent("\(original.lastPathComponent) (replaced \(Self.stamp()))")
+        while fm.fileExists(atPath: aside.path) { aside = URL(fileURLWithPath: aside.path + "-1") }
+        do { try fm.moveItem(at: original, to: aside); trashed = aside as NSURL }
+        catch { throw Failure("Couldn't move the current folder aside, so nothing was restored: \(error.localizedDescription)") }
+        #else
         do { try fm.trashItem(at: original, resultingItemURL: &trashed) }
         catch { throw Failure("Couldn't move the current folder to the Trash, so nothing was restored: \(error.localizedDescription)") }
+        #endif
         do {
             if backup.isArchive {
                 try await must("tar", ["-xf", backup.path, "-C", original.deletingLastPathComponent().path, "./\(original.lastPathComponent)"],
                                shown: "tar -x \(backup.name)")
             } else {
                 try fm.createDirectory(at: original, withIntermediateDirectories: false)
+                #if os(Windows)
+                log("$ copy \(backup.name)\n")
+                try Self.copyFolder(backup.path, to: repo)
+                #else
                 try await must("rsync", ["-a", backup.path + "/", repo + "/"], shown: "rsync \(backup.name)")
+                #endif
             }
             guard fm.fileExists(atPath: "\(repo)/.git") else { throw Failure("The backup didn't contain \(original.lastPathComponent)/.git.") }
         } catch {
@@ -275,15 +292,108 @@ extension Engine {
             if let t = trashed as URL? {
                 do { try fm.moveItem(at: t, to: original) }
                 catch let back {
+                    #if os(Windows)
+                    log("Could not put \(original.lastPathComponent) back from \(t.path): \(back.localizedDescription)\n")
+                    throw Failure("\(error.localizedDescription) Your original folder is still at \(t.path); "
+                                  + "it could not be moved back: \(back.localizedDescription)")
+                    #else
                     log("Could not put \(original.lastPathComponent) back from the Trash: \(back.localizedDescription)\n")
                     throw Failure("\(error.localizedDescription) Your original folder is still in the Trash at \(t.path); "
                                   + "it could not be moved back: \(back.localizedDescription)")
+                    #endif
                 }
             }
             throw error
         }
+        #if os(Windows)
+        // Not left beside the repository: a full copy there would show up in scans as a second repository.
+        let code = (trashed as URL?).map { Self.recycle($0.path) } ?? -1
+        if code == 0 {
+            log("Restored \(original.lastPathComponent) from \(backup.name). The replaced folder is in the Recycle Bin.\n")
+            return nil
+        }
+        log("Restored \(original.lastPathComponent) from \(backup.name). The replaced folder couldn't go to the Recycle Bin (error \(code)) "
+            + "and is at \((trashed as URL?)?.path ?? "").\n")
+        #else
         log("Restored \(original.lastPathComponent) from \(backup.name). The replaced folder is in the Trash.\n")
+        #endif
         return trashed as URL?
+    }
+
+    #if os(Windows)
+    /// Sends an item to the Recycle Bin: 0 once it is gone from `path`, else SHFileOperationW's error (-1 if it reported
+    /// success but the item is still there). Windows asks first if the item is too big for the Recycle Bin, rather than
+    /// deleting it outright.
+    static func recycle(_ path: String) -> Int32 {
+        // Git for Windows makes its object files read-only, and the shell refuses to recycle those without asking.
+        walk(URL(fileURLWithPath: path)) { url, _, isFolder in
+            if !isFolder, reparseTag(url.path) == nil {
+                url.path.withCString(encodedAs: UTF16.self) { p in
+                    let a = GetFileAttributesW(p)
+                    if a != INVALID_FILE_ATTRIBUTES, a & DWORD(FILE_ATTRIBUTE_READONLY) != 0 { _ = SetFileAttributesW(p, a & ~DWORD(FILE_ATTRIBUTE_READONLY)) }
+                }
+            }
+            return isFolder
+        }
+        var from = Array(path.replacingOccurrences(of: "/", with: "\\").utf16) + [0, 0]   // a list ending in two nulls
+        let code = from.withUnsafeMutableBufferPointer { f in
+            var op = SHFILEOPSTRUCTW()
+            op.wFunc = UINT(FO_DELETE)
+            op.pFrom = UnsafePointer(f.baseAddress)
+            op.fFlags = FILEOP_FLAGS(FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_WANTNUKEWARNING | FOF_SILENT | FOF_NOERRORUI)
+            return SHFileOperationW(&op)
+        }
+        return code != 0 ? code : FileManager.default.fileExists(atPath: path) ? -1 : 0
+    }
+
+    /// Git for Windows marks .git hidden; a copied folder keeps that.
+    static func keepHidden(from src: String, to dst: String) {
+        let hidden = DWORD(FILE_ATTRIBUTE_HIDDEN)
+        let a = src.withCString(encodedAs: UTF16.self) { GetFileAttributesW($0) }
+        guard a != INVALID_FILE_ATTRIBUTES, a & hidden != 0 else { return }
+        dst.withCString(encodedAs: UTF16.self) { d in _ = SetFileAttributesW(d, GetFileAttributesW(d) | hidden) }
+    }
+    #endif
+
+    /// `rsync -a src/ dst/` in Swift, for Windows: copies what is in `src` into the existing folder `dst`. Items named in
+    /// `names` are skipped at any depth and `rootPaths` ("/"-separated, relative to `src`) only there, like rsync's
+    /// --exclude=name and --exclude=/path. Links are copied as links. Any item that can't be read or copied stops the copy
+    /// with an error, so a backup is never silently incomplete. On Windows a symbolic link is recreated and a junction or
+    /// other link stops the copy: following one could pull data from outside the repository into a backup.
+    /// Not gated to Windows, so its tests also run on the Mac.
+    static func copyFolder(_ src: String, to dst: String, skipping names: Set<String> = [], skippingFromRoot rootPaths: Set<String> = []) throws {
+        let fm = FileManager.default
+        func copy(_ rel: String) throws {
+            for name in try fm.contentsOfDirectory(atPath: rel.isEmpty ? src : "\(src)/\(rel)") {
+                let item = rel.isEmpty ? name : "\(rel)/\(name)"
+                guard !names.contains(name), !rootPaths.contains(item) else { continue }
+                #if os(Windows)
+                if let tag = Engine.reparseTag("\(src)/\(item)") {
+                    guard tag == 0xA000_000C, let target = try? fm.destinationOfSymbolicLink(atPath: "\(src)/\(item)") else {   // IO_REPARSE_TAG_SYMLINK
+                        throw Failure("\(src)/\(item) is a junction or another kind of link RepoZest won't follow, so the copy stopped. "
+                                      + "Remove it, or replace it with a symbolic link, then try again.")
+                    }
+                    do { try fm.createSymbolicLink(atPath: "\(dst)/\(item)", withDestinationPath: target) }
+                    catch {
+                        throw Failure("Couldn't recreate the symbolic link \(item), so the copy stopped: Windows lets only administrators, "
+                                      + "or anyone with Developer Mode on, create one. \(error.localizedDescription)")
+                    }
+                    continue
+                }
+                #endif
+                // attributesOfItem doesn't follow links, so a linked folder is copied as the link.
+                if try fm.attributesOfItem(atPath: "\(src)/\(item)")[.type] as? FileAttributeType == .typeDirectory {
+                    try fm.createDirectory(atPath: "\(dst)/\(item)", withIntermediateDirectories: false)
+                    #if os(Windows)
+                    keepHidden(from: "\(src)/\(item)", to: "\(dst)/\(item)")
+                    #endif
+                    try copy(item)
+                } else {
+                    try fm.copyItem(atPath: "\(src)/\(item)", toPath: "\(dst)/\(item)")
+                }
+            }
+        }
+        try copy("")
     }
 
     // MARK: Large files
@@ -291,7 +401,7 @@ extension Engine {
     /// Files in the history in scope that are bigger than GitHub accepts, found before a push instead of after it fails.
     public func largeFiles(_ repo: String, over limit: Int = 100 * 1024 * 1024) async throws -> [LargeFile] {
         // Parsed as it streams (whole lines per call), so only the big blobs are kept, not a split of every object.
-        let kept = OSAllocatedUnfairLock(initialState: [String: Int]())
+        let kept = Mutex([String: Int]())
         let r = try await Tool.run("git", ["cat-file", "--batch-all-objects", "--batch-check=%(objecttype) %(objectsize) %(objectname)"],
                                    in: repo, log: { chunk in
             for line in chunk.split(separator: "\n") {
@@ -321,12 +431,19 @@ extension Engine {
             let items = ((try? fm.contentsOfDirectory(atPath: folder.path)) ?? []).filter { $0.hasPrefix("backup-") }
             guard !items.isEmpty else { return nil }
             var bytes: Int64 = 0
+            #if os(Windows)
+            Engine.walk(folder) { url, _, isFolder in   // never follows a junction or link
+                if !isFolder { bytes += Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
+                return isFolder
+            }
+            #else
             if let e = fm.enumerator(at: folder, includingPropertiesForKeys: [.totalFileAllocatedSizeKey, .fileSizeKey]) {
                 for case let url as URL in e {
                     let v = try? url.resourceValues(forKeys: [.totalFileAllocatedSizeKey, .fileSizeKey])
                     bytes += Int64(v?.totalFileAllocatedSize ?? v?.fileSize ?? 0)
                 }
             }
+            #endif
             return BackupUsage(repo: repo, count: items.filter { !$0.hasSuffix(".partial") }.count, bytes: bytes)
         }
         .sorted { $0.bytes > $1.bytes }
