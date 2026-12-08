@@ -970,12 +970,21 @@ struct SavedProfiles: Codable {
             let totalText = ByteCountFormatter.string(fromByteCount: total, countStyle: .file)
             // Progress from the growing archive: bytes written so far, and the time left at the speed so far.
             let progress = Task { [weak self] in
+                var writing = false
                 while !Task.isCancelled {
-                    try? await Task.sleep(for: .seconds(2))
-                    guard let self, let done = await engine.backupProgress(id), done > 0, !Task.isCancelled else { continue }
+                    try? await Task.sleep(for: .seconds(1))
+                    let done = await engine.backupProgress(id)
+                    guard let self, !Task.isCancelled else { continue }
+                    guard let done else {
+                        // The archive is written; what remains is reading it back to check it.
+                        if writing { writing = false; backupFraction[id] = nil; setStatus(id, "Checking the backup") }
+                        continue
+                    }
+                    writing = true
+                    backupFraction[id] = total > 0 ? min(1, Double(done) / Double(total)) : nil
+                    guard done > 0 else { continue }
                     let rate = Double(done) / Date().timeIntervalSince(started)
                     let left = max(0, Double(total - done)) / max(rate, 1)
-                    backupFraction[id] = total > 0 ? min(1, Double(done) / Double(total)) : nil
                     setStatus(id, "Backing up: \(ByteCountFormatter.string(fromByteCount: done, countStyle: .file)) of \(totalText), \(roughDuration(left)) left")
                 }
             }

@@ -43,6 +43,11 @@ extension Engine {
                         guard FileManager.default.createFile(atPath: file, contents: nil), let out = FileHandle(forWritingAtPath: file) else {
                             throw Failure("Couldn't create the backup file at \(file).")
                         }
+                        #if canImport(Darwin)
+                        // Unbuffered: otherwise macOS takes a whole archive into memory in a second and sends it to a
+                        // network share over the next minute, so the count would read "done" from the start.
+                        _ = fcntl(out.fileDescriptor, F_NOCACHE, 1)
+                        #endif
                         let p = Process(), data = Pipe(), errors = Pipe()
                         p.executableURL = URL(fileURLWithPath: exe)
                         p.arguments = ["-cf", "-"] + args
