@@ -217,6 +217,10 @@ private func shas(_ f: Fixture) async throws -> String {
     #expect(try await Tool.run("git", ["fsck", "--no-dangling", "--no-progress"], in: f.repo).code != 0)
     let backup = try await e.backup(f.repo)   // backup() runs the check
     #expect(FileManager.default.fileExists(atPath: backup))
+    // The excuse covers the empty tree alone: a real object missing beside it still fails.
+    let tree = try await Fixture.git(["rev-parse", "HEAD^{tree}"], in: f.repo).trimmingCharacters(in: .whitespacesAndNewlines)
+    try FileManager.default.removeItem(atPath: "\(f.repo)/.git/objects/\(tree.prefix(2))/\(tree.dropFirst(2))")
+    await #expect(throws: Failure.self) { try await e.backup(f.repo) }
 }
 
 @Test func backupMissingARealObjectFailsTheCheck() async throws {
@@ -289,4 +293,25 @@ private func shas(_ f: Fixture) async throws -> String {
     await #expect(throws: Failure.self) { try await e.backup(f.repo) }
     #expect((try FileManager.default.contentsOfDirectory(atPath: folder)).isEmpty)
     #expect(await e.backupProgress(f.repo) == nil)
+}
+
+@Test func backupFailsWhenTarCannotReadAFileAndLeavesNoPartial() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    let secret = "\(f.repo)/unreadable.bin"
+    try Data(count: 10).write(to: URL(fileURLWithPath: secret))
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: secret)
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: secret) }
+    // tar streams the rest of the archive and then exits nonzero: the backup must not be kept.
+    await #expect(throws: Failure.self) { try await e.backup(f.repo) }
+    let folder = try #require(e.backupFolder(f.repo))
+    #expect(((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).isEmpty)
+}
+
+@Test func backupFolderInsideTheRepositoryIsRefused() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    var e = f.engine()
+    e.backupBase = "\(f.repo)/Backups"
+    await #expect(throws: Failure.self) { try await e.backup(f.repo) }
+    #expect(!FileManager.default.fileExists(atPath: "\(f.repo)/Backups"))
 }

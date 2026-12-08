@@ -34,7 +34,7 @@ extension Engine {
     /// Runs `tar -cf - args` and writes its output to `file`, counting the bytes for `backupProgress`.
     /// Any write error, a failed close, or a nonzero exit from tar throws.
     func archive(_ repo: String, _ args: [String], to file: String) async throws {
-        log("$ tar -cf \(file) \(args.joined(separator: " "))\n")
+        log("$ tar -cf - \(redact(args.joined(separator: " "))) > \(redact(file))\n")
         let exe = try Tool.path("tar"), handle = Tool.Handle(), log = log
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
@@ -61,7 +61,8 @@ extension Engine {
                                 try out.write(contentsOf: chunk)
                                 Self.written.withLock { $0[repo, default: 0] += Int64(chunk.count) }
                             }
-                            try out.close()   // a network share can report a failed write only here
+                            try out.synchronize()   // a network share can report a failed write only here or at close
+                            try out.close()
                         } catch { failure = error; p.terminate(); try? out.close() }
                         p.waitUntilExit(); drained.wait()
                         let text = redact(String(decoding: said.withLock { $0 }, as: UTF8.self))
