@@ -416,11 +416,13 @@ public struct Engine: Sendable {
     /// Why backups can't run right now, or nil when they can.
     public var backupProblem: String? {
         guard let base = backupBase, !base.isEmpty else { return "Choose a backup folder in Settings." }
-        let parts = URL(fileURLWithPath: base).pathComponents
-        if parts.count > 2, parts[1] == "Volumes" {
-            let volume = "/Volumes/\(parts[2])"
+        // Text only, never URL(fileURLWithPath:): that asks the disk about the path, and a network share that has
+        // stopped answering then freezes whoever asked. The sidebar asks on the main thread at launch.
+        let parts = base.split(separator: "/")
+        if base.hasPrefix("/"), parts.count >= 2, parts[0] == "Volumes" {
+            let volume = "/Volumes/\(parts[1])"
             let mounted = (FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil) ?? []).contains { $0.path == volume }
-            if !mounted { return "\(parts[2]) is not connected. Connect it in Finder (Go > Connect to Server), then try again." }
+            if !mounted { return "\(parts[1]) is not connected. Connect it in Finder (Go > Connect to Server), then try again." }
         }
         return nil
     }
