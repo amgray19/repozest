@@ -616,14 +616,29 @@ public struct Engine: Sendable {
     @discardableResult
     public func combineWithRemote(_ repo: String) async throws -> [String] {
         try await must("git", ["fetch", "--prune", "--no-tags", "origin"], in: repo)
-        guard try await git(repo, Self.trackedChanges).isEmpty else {
-            throw Failure("Uncommitted changes, so nothing was combined. Commit or stash them first.")
-        }
         let branches = try await remoteGaps(repo).filter { $0.value == .diverged }.keys.sorted()
         guard !branches.isEmpty else { return [] }
         let start = try await Tool.run("git", Tool.gitHardening + ["symbolic-ref", "--quiet", "--short", "HEAD"], in: repo).out
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !start.isEmpty else { throw Failure("No branch is checked out (detached HEAD), so nothing was combined. Check out a branch first.") }
+        // Uncommitted work is set aside for the replay and put back after, whether it succeeds or not.
+        let aside = try await setAside(repo) != nil
+        if aside { log("Your uncommitted changes are set aside while the branches are combined.\n") }
+        func text(_ e: Error) -> String { (e as? Failure)?.message ?? e.localizedDescription }
+        let done: [String]
+        do { done = try await replay(repo, branches, from: start) } catch {
+            if aside { do { try await putBack(repo) } catch let stuck { throw Failure("\(text(error)) \(text(stuck))") } }
+            throw error
+        }
+        if aside {
+            do { try await putBack(repo) } catch { throw Failure("Combined \(done.joined(separator: ", ")). \(text(error))") }
+            log("Your uncommitted changes are back.\n")
+        }
+        return done
+    }
+
+    /// The replay itself, on a clean tree. Leaves `start` checked out on every path.
+    private func replay(_ repo: String, _ branches: [String], from start: String) async throws -> [String] {
         try await saveUndo(repo)   // the replay moves branches: Undo Last Clean puts them back
         var done: [String] = []
         func back() async { _ = try? await Tool.run("git", ["checkout", "--quiet", start], in: repo) }
@@ -675,10 +690,12 @@ public struct Engine: Sendable {
     /// .DS_Store changes don't count either: every clean removes those files from history.
     static let trackedChanges = ["--no-optional-locks", "status", "--porcelain", "--untracked-files=no", "--", ".", ":(glob,exclude)**/.DS_Store"]
 
+    static let filesChanged = "Files changed after RepoZest checked this repository, so history was not rewritten. Choose what to do with them under Uncommitted changes, then run again."
+
     func runFilterRepo(_ repo: String, _ args: [String], env: [String: String] = [:], shown: String) async throws {
         // filter-repo --force hard-resets the working tree, so uncommitted work would be destroyed.
         guard try await git(repo, Self.trackedChanges).isEmpty else {
-            throw Failure("Files changed after RepoZest checked this repository, so history was not rewritten. Choose what to do with them under Uncommitted changes, then run again.")
+            throw Failure(Self.filesChanged)
         }
         // Every clean is its own run. With this marker from an earlier clean, filter-repo treats the run as a
         // continuation, and once the marker is a day old it stops to ask Y/N on a terminal the app doesn't have.

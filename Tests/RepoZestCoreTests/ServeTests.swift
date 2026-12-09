@@ -33,6 +33,7 @@ private final class Session: @unchecked Sendable {
     static func parse(_ line: String) -> [String: Any] { (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any] ?? [:] }
 
     func ask(_ server: Server, _ line: String) async -> [String: Any] { Self.parse(await server.reply(to: line, emit: sink)) }
+    func add() async { _ = await ask(server, #"{"id":0,"method":"add","params":{"paths":["\#(f.repo)"]}}"#) }
     func error(_ r: [String: Any]) -> String? { (r["error"] as? [String: Any])?["message"] as? String }
     func result(_ r: [String: Any]) -> [String: Any] { r["result"] as? [String: Any] ?? [:] }
 }
@@ -51,17 +52,24 @@ private final class Session: @unchecked Sendable {
     let server = s.server
     var out: [String] = []
     let (lines, input) = AsyncStream.makeStream(of: String.self)
-    for l in ["not json", #"{"id":"a","method":"nope"}"#, #"{"id":7}"#, "", #"{"id":2,"method":"settings.get"}"#] { input.yield(l) }
+    for l in ["not json", #"{"id":"a","method":"nope"}"#, #"{"id":7}"#, "", "  \t ", #"{"id":9,"method":5}"#, #"{"id":2,"method":"settings.get"}"#] { input.yield(l) }
     input.finish()
     let collected = Mutex<[String]>([])
     await server.run(lines: lines) { l in collected.withLock { $0.append(l) } }
     out = collected.withLock { $0 }
     let r = out.map(Session.parse)
-    #expect(r.count == 4)
+    #expect(r.count == 5, "blank and whitespace-only lines get no reply")
     #expect(r[0]["id"] is NSNull && s.error(r[0]) != nil)
     #expect(r[1]["id"] as? String == "a" && s.error(r[1]) == #"Unknown method "nope"."#)
     #expect(r[2]["id"] as? Int == 7 && s.error(r[2]) != nil)
-    #expect(r[3]["id"] as? Int == 2 && s.result(r[3])["keepBackups"] as? Int == 0)
+    #expect(r[3]["id"] as? Int == 9 && s.error(r[3]) != nil, "a wrong-typed method still answers with its id")
+    #expect(r[4]["id"] as? Int == 2 && s.result(r[4])["keepBackups"] as? Int == 0)
+}
+
+@Test func aLineOverTheCapIsRefusedWithoutAnId() async throws {
+    let s = try Session(try await Fixture.make()); defer { s.finish() }
+    let r = Session.parse(await s.server.reply(to: #"{"id":1,"method":"hello","params":{"x":""#  + String(repeating: "a", count: Server.maxLine) + #""}}"#, emit: s.sink))
+    #expect(r["id"] is NSNull && s.error(r) == "A request line may be at most 1 MB.")
 }
 
 @Test func addListRemoveRoundTripKeepsTheAppsFormat() async throws {
@@ -103,22 +111,22 @@ private final class Session: @unchecked Sendable {
     let f = try await Fixture.make()
     let s = try Session(f); defer { s.finish() }
     // The remote URL carries a token; git is told to reach the local bare repository instead.
-    let url = "https://sam:SECRETTOKEN123@example.com/project.git"
+    let url = "https://sam:SECRET@TOKEN123@example.com/project.git"   // an @ inside the password
     try await Fixture.git(["config", "remote.origin.url", url], in: f.repo)
     try await Fixture.git(["config", "url.\(f.bare).insteadOf", url], in: f.repo)
     let server = s.server
     var replies: [String] = []
     // First the URL reaches nothing: list shows the origin and a clean fails, both with the token in play.
     try await Fixture.git(["config", "--unset", "url.\(f.bare).insteadOf"], in: f.repo)
-    try await Fixture.git(["config", "remote.origin.url", "https://sam:SECRETTOKEN123@localhost.invalid/project.git"], in: f.repo)
+    try await Fixture.git(["config", "remote.origin.url", "https://sam:SECRET@TOKEN123@localhost.invalid/project.git"], in: f.repo)
     replies.append(await server.reply(to: #"{"id":1,"method":"add","params":{"paths":["\#(f.repo)"]}}"#, emit: s.sink))
     let listed = await server.reply(to: #"{"id":2,"method":"list"}"#, emit: s.sink)
     replies.append(listed)
     #expect(listed.contains("\"origin\":\"https://localhost.invalid/project.git\""), "the URL stays, its credentials go")
-    let failed = await server.reply(to: #"{"id":3,"method":"clean","params":{"path":"\#(f.repo)","backup":false}}"#, emit: s.sink)
+    let failed = await server.reply(to: #"{"id":3,"method":"clean","params":{"path":"\#(f.repo)"}}"#, emit: s.sink)
     replies.append(failed)
     #expect(s.error(Session.parse(failed)) != nil)
-    replies.append(Server.failure(.int(4), "could not reach https://sam:SECRETTOKEN123@example.com/x.git"))
+    replies.append(Server.failure(.int(4), "could not reach https://sam:SECRET@TOKEN123@example.com/x.git"))
     try await Fixture.git(["config", "remote.origin.url", url], in: f.repo)
     try await Fixture.git(["config", "url.\(f.bare).insteadOf", url], in: f.repo)
     let line = await server.reply(to: #"{"id":9,"method":"clean","params":{"path":"\#(f.repo)","push":true,"backup":true}}"#, emit: s.sink)
@@ -126,6 +134,7 @@ private final class Session: @unchecked Sendable {
     let r = Session.parse(line)
     #expect(s.error(r) == nil, "\(r)")
     let res = s.result(r)
+    #expect(line.contains(#""pushed":true"#), "a real JSON true, not 1")
     #expect(res["pushed"] as? Bool == true && (res["inspection"] as? [String: Any])?["isClean"] as? Bool == true)
     #expect(try await s.ws.engine(for: f.repo, log: { _ in }).0.inspect(f.repo).isClean)
     let events = s.emitted.filter { $0["event"] != nil }
@@ -134,17 +143,20 @@ private final class Session: @unchecked Sendable {
     #expect(events.contains { $0["event"] as? String == "progress" && $0["done"] as? Int == 0 })
     #expect((res["inspection"] as? [String: Any])?["latestBackup"] is String, "the backup was taken and listed")
     let all = (s.lines.withLock { $0 } + replies).joined()
-    #expect(!all.contains("SECRETTOKEN123"))
+    #expect(!all.contains("SECRET") && !all.contains("TOKEN123"))
 }
 
 @Test func cleanRefusesTrackedChangesLikeTheCLI() async throws {
     let f = try await Fixture.make()
-    let s = try Session(f, backups: false); defer { s.finish() }
+    let s = try Session(f); defer { s.finish() }
+    await s.add()
     let file = try await Fixture.git(["ls-files"], in: f.repo).split(separator: "\n").first.map(String.init)!
     try Tool.exclusive { try "changed".write(toFile: "\(f.repo)/\(file)", atomically: true, encoding: .utf8) }
     let before = try await Fixture.git(["for-each-ref", "refs/heads", "refs/tags"], in: f.repo)
-    let r = await s.ask(s.server, #"{"id":1,"method":"clean","params":{"path":"\#(f.repo)","push":true,"backup":false}}"#)
+    let r = await s.ask(s.server, #"{"id":1,"method":"clean","params":{"path":"\#(f.repo)","push":true}}"#)
     #expect(s.error(r)?.hasPrefix("Files changed after RepoZest checked this repository") == true, "\(r)")
+    #expect(!FileManager.default.fileExists(atPath: "\(f.tmp)/backups"), "refused before the backup")
+    #expect(await s.ws.engine(for: f.repo, log: { _ in }).0.undoPoint(f.repo) == nil, "and before the undo point")
     let after = try await Fixture.git(["for-each-ref", "refs/heads", "refs/tags"], in: f.repo)
     #expect(after == before)
     #expect(try await !s.ws.engine(for: f.repo, log: { _ in }).0.inspect(f.repo).isClean)
@@ -158,6 +170,7 @@ private final class Session: @unchecked Sendable {
     let reached = Mutex(false)
     s.ws.afterBackupForTests = { reached.withLock { $0 = true }; try? await Task.sleep(for: .seconds(120)) }
     let server = s.server, sink = s.sink
+    await s.add()
     let before = try await Fixture.git(["for-each-ref", "refs/heads", "refs/tags"], in: f.repo)
     let running = Task { await server.reply(to: #"{"id":1,"method":"clean","params":{"path":"\#(f.repo)","push":true}}"#, emit: sink) }
     for _ in 0..<600 where !reached.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(50)) }
@@ -172,14 +185,20 @@ private final class Session: @unchecked Sendable {
     #expect(s.result(await s.ask(server, #"{"id":3,"method":"cancel","params":{"target":1}}"#))["canceled"] as? Bool == false)
 }
 
-@Test func combineAndUndoAndProfilesAnswer() async throws {
-    let f = try await Fixture.make()
-    let s = try Session(f); defer { s.finish() }
+/// The remote and this copy each gain a commit on main.
+private func diverge(_ f: Fixture) async throws {
     let other = "\(f.tmp)/other"
     try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
     try await f.commit("Teammate", "mate@example.com", "remote work", in: other)
     try await Fixture.git(["push", "-q", "origin", "main"], in: other)
     try await f.commit("Sole Owner", "owner@example.com", "local work")
+}
+
+@Test func combineAndUndoAndProfilesAnswer() async throws {
+    let f = try await Fixture.make()
+    let s = try Session(f); defer { s.finish() }
+    try await diverge(f)
+    await s.add()
     let server = s.server
     let c = s.result(await s.ask(server, #"{"id":1,"method":"combine","params":{"path":"\#(f.repo)"}}"#))
     #expect(c["branches"] as? [String] == ["main"])
@@ -191,7 +210,221 @@ private final class Session: @unchecked Sendable {
     #expect(st["backupsEnabled"] as? Bool == true && st["backupMode"] as? String == "archive" && st["backupFolder"] as? String == "\(f.tmp)/backups")
 }
 
-/// The built command-line tool, found next to the package; the test is skipped when `swift build` has not produced it.
+/// A flag one task sets and another waits on (Mutex cannot be passed around by itself).
+private final class Gate: Sendable {
+    private let state = Mutex(false)
+    var isSet: Bool { state.withLock { $0 } }
+    func set() { state.withLock { $0 = true } }
+}
+
+/// Parks the clean or combine just after its point of no return until `release` is set.
+private func parkAfterPoint(_ s: Session) -> (reached: Gate, release: Gate) {
+    let reached = Gate(), release = Gate()
+    s.ws.afterPointForTests = { reached.set(); while !release.isSet { try? await Task.sleep(for: .milliseconds(50)) } }
+    return (reached, release)
+}
+
+private func waitFor(_ gate: Gate) async throws {
+    for _ in 0..<600 where !gate.isSet { try await Task.sleep(for: .milliseconds(50)) }
+    #expect(gate.isSet)
+}
+
+@Test func cancelAfterThePointOfNoReturnIsRefusedAndTheCleanFinishes() async throws {
+    let f = try await Fixture.make()
+    let s = try Session(f); defer { s.finish() }
+    let gate = parkAfterPoint(s)
+    let server = s.server, sink = s.sink
+    await s.add()
+    let running = Task { await server.reply(to: #"{"id":1,"method":"clean","params":{"path":"\#(f.repo)","push":true}}"#, emit: sink) }
+    try await waitFor(gate.reached)
+    let c = s.result(await s.ask(server, #"{"id":2,"method":"cancel","params":{"target":1}}"#))
+    #expect(c["canceled"] as? Bool == false && c["reason"] as? String == Server.tooLate)
+    gate.release.set()
+    let line = await running.value
+    #expect(s.error(Session.parse(line)) == nil && line.contains(#""pushed":true"#), "\(line)")
+    #expect(try await s.ws.engine(for: f.repo, log: { _ in }).0.inspect(f.repo).isClean)
+    _ = try await Fixture.git(["fsck", "--no-progress"], in: f.repo)
+    let origin = try await Fixture.git(["for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", "refs/tags"], in: f.bare)
+    let local = try await Fixture.git(["for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", "refs/tags"], in: f.repo)
+    #expect(origin == local, "both the branch push and the tag push landed")
+}
+
+@Test func cancelAfterThePointOfNoReturnIsRefusedAndCombineFinishes() async throws {
+    let f = try await Fixture.make()
+    let s = try Session(f); defer { s.finish() }
+    try await diverge(f)
+    let gate = parkAfterPoint(s)
+    let server = s.server, sink = s.sink
+    await s.add()
+    let running = Task { await server.reply(to: #"{"id":1,"method":"combine","params":{"path":"\#(f.repo)"}}"#, emit: sink) }
+    try await waitFor(gate.reached)
+    let c = s.result(await s.ask(server, #"{"id":2,"method":"cancel","params":{"target":1}}"#))
+    #expect(c["canceled"] as? Bool == false && c["reason"] as? String == Server.tooLate)
+    gate.release.set()
+    let r = Session.parse(await running.value)
+    #expect(s.error(r) == nil && s.result(r)["branches"] as? [String] == ["main"], "\(r)")
+    #expect(try await Fixture.git(["status", "--porcelain"], in: f.repo).isEmpty)
+    #expect(try await Fixture.git(["rev-parse", "--abbrev-ref", "HEAD"], in: f.repo).trimmingCharacters(in: .whitespacesAndNewlines) == "main")
+}
+
+@Test func cancelBeforeThePointStopsACombine() async throws {
+    let f = try await Fixture.make()
+    let s = try Session(f); defer { s.finish() }
+    try await diverge(f)
+    let reached = Gate()
+    s.ws.afterBackupForTests = { reached.set(); try? await Task.sleep(for: .seconds(120)) }
+    let server = s.server, sink = s.sink
+    await s.add()
+    let before = try await Fixture.git(["for-each-ref", "refs/heads", "refs/tags"], in: f.repo)
+    let running = Task { await server.reply(to: #"{"id":1,"method":"combine","params":{"path":"\#(f.repo)"}}"#, emit: sink) }
+    try await waitFor(reached)
+    #expect(s.result(await s.ask(server, #"{"id":2,"method":"cancel","params":{"target":1}}"#))["canceled"] as? Bool == true)
+    #expect(s.error(Session.parse(await running.value)) == "Stopped.")
+    #expect(try await Fixture.git(["for-each-ref", "refs/heads", "refs/tags"], in: f.repo) == before)
+    _ = try await Fixture.git(["fsck", "--no-progress"], in: f.repo)
+}
+
+@Test func aCancelAfterTheRequestFinishedAnswersFalse() async throws {
+    let s = try Session(try await Fixture.make()); defer { s.finish() }
+    let server = s.server
+    _ = await s.ask(server, #"{"id":1,"method":"hello"}"#)
+    let c = s.result(await s.ask(server, #"{"id":2,"method":"cancel","params":{"target":1}}"#))
+    #expect(c["canceled"] as? Bool == false && c["reason"] is NSNull)
+}
+
+@Test func cleanUndoAndCombineRefuseARepositoryThatWasNotAdded() async throws {
+    let f = try await Fixture.make()
+    let s = try Session(f); defer { s.finish() }
+    let server = s.server
+    let before = try await Fixture.git(["for-each-ref", "refs/heads", "refs/tags"], in: f.repo)
+    for m in ["clean", "undo", "combine", "repo.set"] {
+        let r = await s.ask(server, #"{"id":1,"method":"\#(m)","params":{"path":"\#(f.repo)"}}"#)
+        #expect(s.error(r) == "Add this repository first.", "\(m): \(r)")
+    }
+    #expect(try await Fixture.git(["for-each-ref", "refs/heads", "refs/tags"], in: f.repo) == before)
+    #expect(!FileManager.default.fileExists(atPath: "\(f.tmp)/backups"))
+}
+
+@Test func backupFalseIsRefusedWhileBackupsAreOn() async throws {
+    let f = try await Fixture.make()
+    let s = try Session(f); defer { s.finish() }
+    try await diverge(f)
+    await s.add()
+    let server = s.server
+    for m in ["clean", "combine"] {
+        let r = await s.ask(server, #"{"id":1,"method":"\#(m)","params":{"path":"\#(f.repo)","backup":false}}"#)
+        #expect(s.error(r) == "Backups are on in Settings. Turn them off there to clean without one.", "\(m): \(r)")
+    }
+    #expect(!s.emitted.contains { ($0["text"] as? String)?.contains("No backup folder") == true })
+    #expect(try await !s.ws.engine(for: f.repo, log: { _ in }).0.inspect(f.repo).isClean, "nothing ran")
+    // With backups off in Settings the same request goes ahead.
+    UserDefaults(suiteName: s.suite)!.set(false, forKey: "backupsEnabled")
+    let ok = await s.ask(server, #"{"id":2,"method":"combine","params":{"path":"\#(f.repo)","backup":false}}"#)
+    #expect(s.error(ok) == nil, "\(ok)")
+}
+
+@Test func leftoverSetAsideChangesComeBackOrRefuse() async throws {
+    let f = try await Fixture.make()
+    let s = try Session(f); defer { s.finish() }
+    await s.add()
+    let server = s.server, root = try await s.root()
+    let e = await s.ws.engine(for: root, log: { _ in }).0
+    let file = try await Fixture.git(["ls-files"], in: f.repo).split(separator: "\n").first.map(String.init)!
+    func edit(_ text: String) throws { try Tool.exclusive { try text.write(toFile: "\(f.repo)/\(file)", atomically: true, encoding: .utf8) } }
+    try edit("mine")
+    #expect(try await e.setAside(root) != nil)
+    // Recovery puts the work back; the clean then refuses it as it would any tracked change, and the ref is gone.
+    let r = await s.ask(server, #"{"id":1,"method":"clean","params":{"path":"\#(f.repo)"}}"#)
+    #expect(s.error(r)?.hasPrefix("Files changed after RepoZest checked this repository") == true, "\(r)")
+    #expect(try String(contentsOfFile: "\(f.repo)/\(file)", encoding: .utf8) == "mine")
+    #expect((try? await Fixture.git(["rev-parse", "--verify", "--quiet", Engine.asideRef], in: f.repo)) == nil)
+    // Newer edits with a leftover ref: refused, nothing overwritten.
+    #expect(try await e.setAside(root) != nil)
+    try edit("newer")
+    for m in ["undo", "combine", "clean"] {
+        let x = await s.ask(server, #"{"id":2,"method":"\#(m)","params":{"path":"\#(f.repo)"}}"#)
+        #expect(s.error(x)?.hasPrefix("Uncommitted changes from a clean that was cut short") == true, "\(m): \(x)")
+    }
+    #expect(try String(contentsOfFile: "\(f.repo)/\(file)", encoding: .utf8) == "newer")
+}
+
+@Test func settingsGetAlwaysHasEveryKeyAndSetPersistsToANewStore() async throws {
+    let f = try await Fixture.make()
+    let s = try Session(f); defer { s.finish() }
+    let defaults = UserDefaults(suiteName: s.suite)!
+    defaults.removeObject(forKey: "backupFolder")
+    let server = s.server
+    let unset = await server.reply(to: #"{"id":1,"method":"settings.get"}"#, emit: s.sink)
+    #expect(unset.contains(#""backupFolder":null"#), "\(unset)")
+    let folder = "\(f.tmp)/elsewhere"
+    let set = await server.reply(to: #"{"id":2,"method":"settings.set","params":{"backupFolder":"\#(folder)","backupsEnabled":false,"backupMode":"files","keepBackups":3}}"#, emit: s.sink)
+    #expect(set.contains(#""backupsEnabled":false"#) && set.contains(#""backupMode":"files""#) && set.contains(#""keepBackups":3"#) && set.contains(folder), "\(set)")
+    // A store created afresh over the same defaults reads the values back.
+    let again = Workspace(dataFolder: s.data, defaults: UserDefaults(suiteName: s.suite)!, filterRepo: Fixture.filterRepo, warn: { _ in })
+    #expect(again.settings.backupFolder == folder && !again.settings.backupsEnabled && again.settings.backupMode == "files" && again.settings.keepBackups == 3)
+    // A request that names one value leaves the rest; an empty folder clears it; bad values change nothing.
+    let part = s.result(await s.ask(server, #"{"id":3,"method":"settings.set","params":{"keepBackups":5,"backupFolder":""}}"#))
+    #expect(part["keepBackups"] as? Int == 5 && part["backupFolder"] is NSNull && part["backupMode"] as? String == "files")
+    for bad in [#"{"backupMode":"zip"}"#, #"{"keepBackups":-1}"#, #"{"backupFolder":"relative/dir"}"#] {
+        #expect(s.error(await s.ask(server, #"{"id":4,"method":"settings.set","params":\#(bad)}"#)) != nil, "\(bad)")
+    }
+    #expect(s.result(await s.ask(server, #"{"id":5,"method":"settings.get"}"#))["keepBackups"] as? Int == 5)
+}
+
+@Test func repoSetChangesChoicesAndKeepsEveryOtherField() async throws {
+    let f = try await Fixture.make()
+    let s = try Session(f); defer { s.finish() }
+    let server = s.server, root = try await s.root()
+    await s.add()
+    let file = s.data.appendingPathComponent("repos.json")
+    var raw = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [[String: Any]]
+    raw[0]["autoClean"] = true
+    try Tool.exclusive { try JSONSerialization.data(withJSONObject: raw).write(to: file) }
+    let sam = s.result(await s.ask(server, #"{"id":1,"method":"profiles.get"}"#))["defaultID"] as! String
+    let set = s.result(await s.ask(server, #"{"id":2,"method":"repo.set","params":{"path":"\#(f.repo)","profile":"\#(sam)","scope":{"branches":["main"],"tags":false},"method":"mailmap"}}"#))
+    let c = set["choices"] as! [String: Any], scope = c["scope"] as! [String: Any]
+    #expect(set["path"] as? String == root && c["profile"] as? String == sam && c["method"] as? String == "mailmap")
+    #expect(scope["branches"] as? [String] == ["main"] && scope["tags"] as? Bool == false)
+    raw = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [[String: Any]]
+    #expect(raw[0]["autoClean"] as? Bool == true && raw[0]["dirtyAction"] as? String == "skip" && raw[0]["method"] as? String == "mailmap")
+    // The saved choices come back from list and inspect, and the engine uses them.
+    let listed = (s.result(await s.ask(server, #"{"id":3,"method":"list"}"#))["repos"] as! [[String: Any]])[0]["choices"] as! [String: Any]
+    #expect(listed["method"] as? String == "mailmap" && listed["profile"] as? String == sam)
+    let insp = s.result(await s.ask(server, #"{"id":4,"method":"inspect","params":{"path":"\#(f.repo)"}}"#))["choices"] as! [String: Any]
+    #expect((insp["scope"] as! [String: Any])["tags"] as? Bool == false)
+    // Naming one choice leaves the others; resetting removes the keys the way the app does.
+    _ = await s.ask(server, #"{"id":5,"method":"repo.set","params":{"path":"\#(f.repo)","method":"rewrite"}}"#)
+    let reset = s.result(await s.ask(server, #"{"id":6,"method":"repo.set","params":{"path":"\#(f.repo)","profile":"","scope":{}}}"#))["choices"] as! [String: Any]
+    #expect(reset["profile"] is NSNull && reset["method"] as? String == "rewrite" && (reset["scope"] as! [String: Any])["branches"] is NSNull)
+    raw = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [[String: Any]]
+    #expect(Set(raw[0].keys) == ["path", "dirtyAction", "autoClean"])
+    for bad in [#""profile":"\#(UUID().uuidString)""#, #""method":"squash""#] {
+        #expect(s.error(await s.ask(server, #"{"id":7,"method":"repo.set","params":{"path":"\#(f.repo)",\#(bad)}}"#)) != nil, "\(bad)")
+    }
+    // The list is the user's: an uninspected repository shows the defaults.
+    let none = s.result(await s.ask(server, #"{"id":8,"method":"remove","params":{"paths":["\#(f.repo)"]}}"#))
+    #expect(none["paths"] as? [String] == [])
+    let again = s.result(await s.ask(server, #"{"id":9,"method":"inspect","params":{"path":"\#(f.repo)"}}"#))["choices"] as! [String: Any]
+    #expect(again["profile"] is NSNull && again["method"] as? String == "rewrite")
+    #if !os(Windows)
+    await s.add()
+    let mode = try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int
+    #expect(mode == 0o600)
+    #endif
+}
+
+@Test func theProgressPollEndsBeforeTheReply() async throws {
+    let f = try await Fixture.make()
+    let s = try Session(f); defer { s.finish() }
+    await s.add()
+    let line = await s.server.reply(to: #"{"id":1,"method":"clean","params":{"path":"\#(f.repo)"}}"#, emit: s.sink)
+    #expect(s.error(Session.parse(line)) == nil, "\(line)")
+    let seen = s.emitted.filter { $0["event"] as? String == "progress" }.count
+    try await Task.sleep(for: .milliseconds(1500))   // longer than one poll interval
+    #expect(seen >= 1 && s.emitted.filter { $0["event"] as? String == "progress" }.count == seen, "nothing after the reply")
+}
+
+/// The built command-line tool, found next to the package. When `swift build` has not produced it the test records a known issue, so the gap shows in the results.
 private let builtBinary: String? = {
     let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     #if os(Windows)
@@ -203,27 +436,104 @@ private let builtBinary: String? = {
         .first { FileManager.default.fileExists(atPath: $0) }
 }()
 
-@Test(.enabled(if: builtBinary != nil)) func theBuiltProcessSpeaksTheProtocol() async throws {
-    let f = try await Fixture.make(); defer { f.cleanup() }
-    let data = "\(f.tmp)/data"
+/// Reads a pipe to its end on a thread of its own.
+private final class Drain: Sendable {
+    let data = Mutex(Data()), done = Gate()
+    init(_ pipe: Pipe) {
+        Thread.detachNewThread { [self] in
+            while true {
+                let chunk = pipe.fileHandleForReading.availableData
+                if chunk.isEmpty { break }
+                data.withLock { $0.append(chunk) }
+            }
+            done.set()
+        }
+    }
+}
+
+/// Starts the built tool, sends the requests and then `shutdown` (stdin stays open: shutdown must end it), and returns what it said.
+/// Both output pipes are read on their own threads, so neither can fill and block the child; a stuck child is killed and fails the test.
+private func runServe(_ binary: String, _ requests: [String], data: String, suite: String) throws -> (replies: [[String: Any]], status: Int32, said: String, hung: Bool) {
     let p = Process(), input = Pipe(), output = Pipe(), errors = Pipe()
-    p.executableURL = URL(fileURLWithPath: builtBinary!)
+    p.executableURL = URL(fileURLWithPath: binary)
     p.arguments = ["serve", "--data-folder", data]
+    p.environment = ProcessInfo.processInfo.environment.merging(["REPOZEST_DEFAULTS_SUITE": suite]) { $1 }
     p.standardInput = input; p.standardOutput = output; p.standardError = errors
+    let out = Drain(output), err = Drain(errors)
     try Tool.exclusive { try p.run() }
-    // A stuck child fails the test instead of holding the run until the CI timeout.
-    let watchdog = DispatchWorkItem { if p.isRunning { p.terminate() } }
+    let hung = Mutex(false)
+    let watchdog = DispatchWorkItem { if p.isRunning { hung.withLock { $0 = true }; p.terminate() } }
     DispatchQueue.global().asyncAfter(deadline: .now() + 90, execute: watchdog)
     defer { watchdog.cancel() }
-    let requests = ["{\"id\":\"é\",\"method\":\"add\",\"params\":{\"paths\":[\"\(f.repo)\"]}}", "garbage", "{\"id\":2,\"method\":\"list\"}"]
-    try input.fileHandleForWriting.write(contentsOf: Data((requests.joined(separator: "\n") + "\n").utf8))
-    try input.fileHandleForWriting.close()
-    let out = output.fileHandleForReading.readDataToEndOfFile()
+    try input.fileHandleForWriting.write(contentsOf: Data((requests + [#"{"id":"bye","method":"shutdown"}"#]).joined(separator: "\n").utf8 + [0x0A]))
     p.waitUntilExit()
-    let said = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-    #expect(p.terminationStatus == 0, "stderr: \(said); stdout: \(String(decoding: out, as: UTF8.self))")
-    #expect(!out.contains(0x0D), "no newline translation")
-    let r = String(decoding: out, as: UTF8.self).split(separator: "\n").map { Session.parse(String($0)) }
-    #expect(r.count == 3 && r[0]["id"] as? String == "é" && r[1]["id"] is NSNull && r[2]["id"] as? Int == 2)
-    #expect(((r[2]["result"] as? [String: Any])?["repos"] as? [[String: Any]])?.first?["path"] as? String == (try await Fixture.git(["rev-parse", "--show-toplevel"], in: f.repo).trimmingCharacters(in: .whitespacesAndNewlines)))
+    for _ in 0..<100 where !(out.done.isSet && err.done.isSet) { Thread.sleep(forTimeInterval: 0.05) }
+    try? input.fileHandleForWriting.close()
+    let raw = out.data.withLock { $0 }
+    #expect(!raw.contains(0x0D), "no newline translation")
+    let replies = String(decoding: raw, as: UTF8.self).split(separator: "\n").map { Session.parse(String($0)) }
+    return (replies, p.terminationStatus, String(decoding: err.data.withLock { $0 }, as: UTF8.self), hung.withLock { $0 })
+}
+
+private func withBinary(_ body: (String) async throws -> Void) async throws {
+    guard let binary = builtBinary else {
+        withKnownIssue(isIntermittent: true) { Issue.record("RepoZestCLI is not built, so the process test did not run. Run swift build first.") }
+        return
+    }
+    try await body(binary)
+}
+
+@Test func theBuiltProcessSpeaksTheProtocol() async throws {
+    try await withBinary { binary in
+        let f = try await Fixture.make(); defer { f.cleanup() }
+        let suite = "rz-proc-\(UUID().uuidString)"; defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let requests = ["{\"id\":\"é\",\"method\":\"add\",\"params\":{\"paths\":[\"\(f.repo)\"]}}", "garbage", "{\"id\":2,\"method\":\"list\"}"]
+        let run = try runServe(binary, requests, data: "\(f.tmp)/data", suite: suite)
+        #expect(!run.hung && run.status == 0, "stderr: \(run.said); replies: \(run.replies)")
+        let r = run.replies
+        #expect(r.count == 4 && r[0]["id"] as? String == "é" && r[1]["id"] is NSNull && r[2]["id"] as? Int == 2)
+        #expect(r.last?["id"] as? String == "bye" && (r.last?["result"] as? [String: Any])?["ok"] as? Bool == true)
+        #expect(((r[2]["result"] as? [String: Any])?["repos"] as? [[String: Any]])?.first?["path"] as? String == (try await Fixture.git(["rev-parse", "--show-toplevel"], in: f.repo).trimmingCharacters(in: .whitespacesAndNewlines)))
+    }
+}
+
+@Test func settingsWrittenByOneProcessAreReadByTheNext() async throws {
+    try await withBinary { binary in
+        let f = try await Fixture.make(); defer { f.cleanup() }
+        let suite = "rz-proc-\(UUID().uuidString)"; defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let folder = "\(f.tmp)/kept"
+        let set = #"{"id":1,"method":"settings.set","params":{"backupFolder":"\#(folder)","backupMode":"files","keepBackups":4,"backupsEnabled":false}}"#
+        let first = try runServe(binary, [set], data: "\(f.tmp)/data", suite: suite)
+        #expect(!first.hung && first.status == 0 && first.replies.first?["error"] == nil, "stderr: \(first.said); \(first.replies)")
+        let second = try runServe(binary, [#"{"id":2,"method":"settings.get"}"#], data: "\(f.tmp)/data", suite: suite)
+        let got = second.replies.first?["result"] as? [String: Any]
+        #expect(got?["backupFolder"] as? String == folder && got?["backupMode"] as? String == "files" && got?["keepBackups"] as? Int == 4 && got?["backupsEnabled"] as? Bool == false, "\(second.replies); stderr: \(second.said)")
+    }
+}
+
+@Test func backupsOnWithNoFolderRefusesAndADivergedCleanSaysSoByCode() async throws {
+    let f = try await Fixture.make()
+    let s = try Session(f); defer { s.finish() }
+    try await diverge(f)
+    await s.add()
+    let server = s.server, d = UserDefaults(suiteName: s.suite)!
+    // Diverged: the failure carries a code, so a client need not match the wording.
+    let split = await s.ask(server, #"{"id":1,"method":"clean","params":{"path":"\#(f.repo)"}}"#)
+    #expect((split["error"] as? [String: Any])?["code"] as? String == "diverged", "\(split)")
+    // No undo point yet, and an ordinary failure has no code.
+    let before = await s.ask(server, #"{"id":2,"method":"inspect","params":{"path":"\#(f.repo)"}}"#)
+    #expect((before["result"] as? [String: Any])?["undoPoint"] is NSNull, "\(before)")
+    // Backups on, no folder: refused before anything runs, as the app does.
+    d.removeObject(forKey: "backupFolder")
+    for m in ["clean", "combine"] {
+        let r = await s.ask(server, #"{"id":3,"method":"\#(m)","params":{"path":"\#(f.repo)"}}"#)
+        #expect(s.error(r) == "Choose a backup folder in Settings.", "\(m): \(r)")
+        #expect((r["error"] as? [String: Any])?["code"] == nil)
+    }
+    #expect(!s.emitted.contains { ($0["text"] as? String)?.contains("No backup folder") == true })
+    // With a folder, combine runs and leaves an undo point that inspect reports.
+    d.set("\(f.tmp)/backups", forKey: "backupFolder")
+    #expect(s.error(await s.ask(server, #"{"id":4,"method":"combine","params":{"path":"\#(f.repo)"}}"#)) == nil)
+    let after = await s.ask(server, #"{"id":5,"method":"inspect","params":{"path":"\#(f.repo)"}}"#)
+    #expect((after["result"] as? [String: Any])?["undoPoint"] is String, "\(after)")
 }

@@ -951,7 +951,7 @@ struct SavedProfiles: Codable {
     func combineWithRemote(_ id: String) {
         if let problem = backupProblem { alert("Backups aren't available", problem); return }
         guard alert("Combine \((id as NSString).lastPathComponent) with the remote?",
-                    (backupsEnabled ? "This copy is backed up first. " : "Backups are off, so only an undo point is saved first (Undo Last Clean restores it). ") + "Then your commits that the remote lacks are replayed on top of the remote's, branch by branch, so neither side loses work. If the same lines changed in both places, that branch is put back as it was and you're told which files. Nothing is pushed.",
+                    (backupsEnabled ? "This copy is backed up first. " : "Backups are off, so only an undo point is saved first (Undo Last Clean restores it). ") + "Then your commits that the remote lacks are replayed on top of the remote's, branch by branch, so neither side loses work. If the same lines changed in both places, that branch is put back as it was and you're told which files. Uncommitted changes are set aside and put back. Nothing is pushed.",
                     confirm: "Combine") else { return }
         run(only: [id], job: .combine, confirm: false)
     }

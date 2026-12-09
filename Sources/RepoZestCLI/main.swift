@@ -37,7 +37,13 @@ let dataFolder = option("--data-folder").map { URL(fileURLWithPath: $0) }
     ?? Migration.appSupport.appendingPathComponent("RepoZest")
 let command = args.removeFirst()
 
-let defaults = UserDefaults(suiteName: "com.leftwardlabs.repozest") ?? .standard
+// The variable lets a test process keep its settings away from the real app's. Debug builds only: a shipped copy always uses its own store.
+#if DEBUG
+let suite = ProcessInfo.processInfo.environment["REPOZEST_DEFAULTS_SUITE"] ?? "com.leftwardlabs.repozest"
+#else
+let suite = "com.leftwardlabs.repozest"
+#endif
+let defaults = UserDefaults(suiteName: suite) ?? .standard
 let filterRepo: String = {
     // The executable's real path, never argv[0]: run from PATH that is a bare name, which would resolve against the
     // current folder and could pick up a Resources/git-filter-repo inside the repository being cleaned.
