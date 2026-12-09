@@ -221,7 +221,9 @@ public struct Workspace: @unchecked Sendable {
         events.status("Checking the remote")
         if await e.writeAccess(r) == .no { throw Failure(Self.notYours) }
         do { try await e.checkRemoteNotAhead(r) } catch let gap as RemoteAhead where gap.gap == .behind {
-            events.say("Catching up with the remote first."); try await e.takeRemote(r); try await e.checkRemoteNotAhead(r)
+            events.say("Catching up with the remote first.")
+            try await Task { try await e.takeRemote(r) }.value   // its own task: a stop must not kill git halfway through moving branches
+            try await e.checkRemoteNotAhead(r)
         }
         // The app's How to Clean choice: a .mailmap and a normal push, never a rewrite or force-push.
         if repos.first(where: { $0.path == r })?.method == "mailmap" {

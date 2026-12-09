@@ -510,3 +510,30 @@ private func withBinary(_ body: (String) async throws -> Void) async throws {
         #expect(got?["backupFolder"] as? String == folder && got?["backupMode"] as? String == "files" && got?["keepBackups"] as? Int == 4 && got?["backupsEnabled"] as? Bool == false, "\(second.replies); stderr: \(second.said)")
     }
 }
+
+@Test func backupsOnWithNoFolderRefusesAndADivergedCleanSaysSoByCode() async throws {
+    let f = try await Fixture.make()
+    let s = try Session(f); defer { s.finish() }
+    try await diverge(f)
+    await s.add()
+    let server = s.server, d = UserDefaults(suiteName: s.suite)!
+    // Diverged: the failure carries a code, so a client need not match the wording.
+    let split = await s.ask(server, #"{"id":1,"method":"clean","params":{"path":"\#(f.repo)"}}"#)
+    #expect((split["error"] as? [String: Any])?["code"] as? String == "diverged", "\(split)")
+    // No undo point yet, and an ordinary failure has no code.
+    let before = await s.ask(server, #"{"id":2,"method":"inspect","params":{"path":"\#(f.repo)"}}"#)
+    #expect((before["result"] as? [String: Any])?["undoPoint"] is NSNull, "\(before)")
+    // Backups on, no folder: refused before anything runs, as the app does.
+    d.removeObject(forKey: "backupFolder")
+    for m in ["clean", "combine"] {
+        let r = await s.ask(server, #"{"id":3,"method":"\#(m)","params":{"path":"\#(f.repo)"}}"#)
+        #expect(s.error(r) == "Choose a backup folder in Settings.", "\(m): \(r)")
+        #expect((r["error"] as? [String: Any])?["code"] == nil)
+    }
+    #expect(!s.emitted.contains { ($0["text"] as? String)?.contains("No backup folder") == true })
+    // With a folder, combine runs and leaves an undo point that inspect reports.
+    d.set("\(f.tmp)/backups", forKey: "backupFolder")
+    #expect(s.error(await s.ask(server, #"{"id":4,"method":"combine","params":{"path":"\#(f.repo)"}}"#)) == nil)
+    let after = await s.ask(server, #"{"id":5,"method":"inspect","params":{"path":"\#(f.repo)"}}"#)
+    #expect((after["result"] as? [String: Any])?["undoPoint"] is String, "\(after)")
+}

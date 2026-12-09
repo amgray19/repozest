@@ -23,6 +23,10 @@ Behavior that is stricter:
 - `clean`, `undo`, and `combine` fail with `Add this repository first.` for a repository that was not added through `add`.
 - `clean` and `combine` with `"backup": false` fail with `Backups are on in Settings. Turn them off there to clean without one.` while the saved setting has backups on. Before, `false` silently skipped the backup the user had turned on and logged "No backup folder".
 - `clean` on a repository with uncommitted changes to tracked files fails before the backup and the undo point, not after them.
+- A failure a client acts on by kind carries `error.code`. The one code today is `"diverged"` (a branch changed both here and on the remote): offer Combine with Remote. Do not match the message text.
+- `inspect` returns `undoPoint`: the date of the undo point Undo Last Clean would restore, or null (also null for a repository that was not added).
+- `clean` and `combine` refuse with `Choose a backup folder in Settings.` while backups are on and no folder is set. Call `settings.set` first.
+- `undo` cannot be stopped once it starts restoring: `cancel` answers `canceled: false` with the `reason`.
 - `cancel` is honored only until the history rewrite (clean) or the replay (combine) is about to start; later it answers `canceled: false` with a `reason`, and the request runs to its end. Before, a late cancel killed the engine's own cleanup.
 - A request line longer than 1 MB (1,048,576 bytes) is refused with an error reply whose `id` is `null`.
 - `clean`, `undo`, and `combine` first put back changes that an earlier clean set aside and never returned.
@@ -55,7 +59,7 @@ Request:
 
 Success reply: `{"id": 1, "result": {...}}`
 
-Failure reply: `{"id": 1, "error": {"message": "..."}}`. The message is user-facing text, the same the CLI prints after `repozest: `. Show it as is.
+Failure reply: `{"id": 1, "error": {"message": "..."}}`, plus `"code"` inside `error` for the few failures a client handles by kind (today only `"diverged"`); the key is absent otherwise. The message is user-facing text, the same the CLI prints after `repozest: `. Show it as is.
 
 Events, sent before the reply while a request runs:
 
@@ -93,7 +97,7 @@ Blank and whitespace-only lines are ignored. Credentials in URLs are removed fro
 
 Requests run one at a time, in the order they arrive. Send the next only after the reply (or send them all; they queue). `cancel` is the exception: it is answered at once, even while another request runs.
 
-`cancel` `{"target": <id>}` stops the request with that id if it is running and still can be stopped, and answers `{"canceled": true, "reason": null}`. The stopped request then answers `{"error":{"message":"Stopped."}}`. A stop is honored only until the point of no return: for `clean`, until the history rewrite is about to start (after the backup and undo point are saved); for `combine`, until the replay is about to start. A stop in that window leaves the repository as it was. From then on `cancel` answers `{"canceled": false, "reason": "Too late to stop: the history is being rewritten."}` (show `reason`), and the request runs to its normal end and answers its normal result or error, the push and the tag push included. If the target is not running (finished, queued behind another, or unknown) the answer is `{"canceled": false, "reason": null}` and nothing changes. A request that fails with its own error reports that error, never `Stopped.`
+`cancel` `{"target": <id>}` stops the request with that id if it is running and still can be stopped, and answers `{"canceled": true, "reason": null}`. The stopped request then answers `{"error":{"message":"Stopped."}}`. A stop is honored only until the point of no return: for `clean`, until the history rewrite is about to start (after the backup and undo point are saved); for `combine`, until the replay is about to start. A stop in that window leaves the history as it was; two short steps before it (catching up with the remote, and putting back changes a cut-short clean left set aside) always run to their end. `undo` passes the point as soon as it starts restoring. From then on `cancel` answers `{"canceled": false, "reason": "Too late to stop: the history is being rewritten."}` (show `reason`), and the request runs to its normal end and answers its normal result or error, the push and the tag push included. If the target is not running (finished, queued behind another, or unknown) the answer is `{"canceled": false, "reason": null}` and nothing changes. A request whose stop was honored always answers `Stopped.`, whatever error the stopped step produced.
 
 ```
 > {"id":21,"method":"cancel","params":{"target":20}}
@@ -255,7 +259,7 @@ Params `{"path": "...", "backup": true}`. Takes the same safety copy as a clean 
 
 ### `cancel`
 
-See Order and cancel above. Params `{"target": <id>}`; result `{"canceled": true|false}`.
+See Order and cancel above. Params `{"target": <id>}`; result `{"canceled": true|false, "reason": "..."|null}`.
 
 ### `profiles.get`
 

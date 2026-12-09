@@ -95,7 +95,8 @@ struct ChangeJSON: Encodable {
 struct ProfilesJSON: Encodable { let profiles: [Profile], defaultID: Null<UUID> }
 
 struct Success: Encodable { let id: RequestID, result: AnyResult }
-struct Failed: Encodable { struct Body: Encodable { let message: String }; let id: RequestID, error: Body }
+/// `code` is there only for failures a client acts on by kind ("diverged": offer Combine with Remote).
+struct Failed: Encodable { struct Body: Encodable { let message: String; var code: String? = nil }; let id: RequestID, error: Body }
 struct TextEvent: Encodable { let id: RequestID, event: String, text: String }
 struct ProgressEvent: Encodable { let id: RequestID, event: String, done: Int64, total: Null<Int64> }
 
@@ -132,7 +133,7 @@ public actor Server {
         }
     }
 
-    static func failure(_ id: RequestID, _ message: String) -> String { encode(Failed(id: id, error: .init(message: message))) }
+    static func failure(_ id: RequestID, _ message: String, code: String? = nil) -> String { encode(Failed(id: id, error: .init(message: message, code: code))) }
 
     /// Answers one request line: events go to `emit` while it runs, and the returned line is the reply.
     public func reply(to line: String, emit: @escaping LineSink) async -> String {
@@ -171,7 +172,11 @@ public actor Server {
         flags.withLock { $0.tasks[id] = task }
         defer { flags.withLock { f in f.tasks[id] = nil; f.stopped.remove(id); f.past.remove(id); f.finished.remove(id) } }
         do { return Self.encode(Success(id: id, result: try await task.value)) }
-        catch { return Self.failure(id, flags.withLock { $0.stopped.contains(id) } ? "Stopped." : Workspace.message(error)) }
+        catch {
+            // After an honored stop every git call is killed, so whatever error surfaces is the stop's doing.
+            if flags.withLock({ $0.stopped.contains(id) }) { return Self.failure(id, "Stopped.") }
+            return Self.failure(id, Workspace.message(error), code: (error as? RemoteAhead)?.gap == .diverged ? "diverged" : nil)
+        }
     }
 
     private func need(_ value: String?, _ what: String, _ method: String) throws -> String {
@@ -188,7 +193,15 @@ public actor Server {
 
     /// Changes a clean set aside and never put back come back first; one run at a time, so none is live.
     private func recoverAside(_ r: String, _ ws: Workspace, _ log: @escaping Log) async throws {
-        if try await ws.engine(for: r, log: log).0.recoverAside(r) { log("Your uncommitted changes from a clean that was cut short are back.\n") }
+        // Its own task: a stop must not kill git halfway through putting the changes back.
+        let back = Task { try await ws.engine(for: r, log: log).0.recoverAside(r) }
+        if try await back.value { log("Your uncommitted changes from a clean that was cut short are back.\n") }
+    }
+
+    /// Backups are on but no folder is chosen: the app refuses here too, never cleaning on the undo point alone.
+    private func needBackupFolder(_ p: Params, _ ws: Workspace) throws {
+        if p.backup == false, ws.settings.backupsEnabled { throw Failure(Self.backupsOn) }
+        if ws.settings.backupsEnabled, ws.settings.backupFolder == nil { throw Failure("Choose a backup folder in Settings.") }
     }
 
     private func dispatch(_ method: String, _ p: Params, _ log: @escaping Log, _ events: CleanEvents) async throws -> any Encodable {
@@ -236,8 +249,10 @@ public actor Server {
             let r = try await ws.root(try need(p.path, "a path", method), log: log)
             // Only a repository in the saved list is trusted with git status.
             let chosen = ws.repos.contains { $0.path == r }
-            let i = try await ws.engine(for: r, log: log).0.inspect(r, withStatus: chosen)
+            let e = await ws.engine(for: r, log: log).0
+            let i = try await e.inspect(r, withStatus: chosen)
             return ["path": AnyResult(value: r), "inspection": AnyResult(value: InspectionJSON(i)),
+                    "undoPoint": AnyResult(value: Null(chosen ? await e.undoPoint(r)?.date : nil)),
                     "choices": AnyResult(value: ChoicesJSON(ws.repos.first { $0.path == r }))]
         case "preview":
             let r = try await ws.root(try need(p.path, "a path", method), log: log)
@@ -245,18 +260,19 @@ public actor Server {
             return ["path": AnyResult(value: r), "changes": AnyResult(value: e.rules.plan(try await e.commits(r)).map(ChangeJSON.init))]
         case "clean":
             let r = try await chosen(try need(p.path, "a path", method), ws, log)
-            if p.backup == false, ws.settings.backupsEnabled { throw Failure(Self.backupsOn) }
+            try needBackupFolder(p, ws)
             try await recoverAside(r, ws, log)
             let o = try await ws.clean(r, push: p.push ?? false, backups: p.backup ?? true, log: log, events: events)
             return ["path": AnyResult(value: o.path), "inspection": AnyResult(value: InspectionJSON(o.inspection)), "pushed": AnyResult(value: o.pushed)]
         case "undo":
             let r = try await chosen(try need(p.path, "a path", method), ws, log)
             try await recoverAside(r, ws, log)
+            try events.pointOfNoReturn()   // a restore killed halfway leaves branches moved and the files stale
             try await ws.undo(r, log: log)
             return ["path": AnyResult(value: r), "inspection": AnyResult(value: InspectionJSON(try await ws.engine(for: r, log: log).0.inspect(r)))]
         case "combine":
             let r = try await chosen(try need(p.path, "a path", method), ws, log)
-            if p.backup == false, ws.settings.backupsEnabled { throw Failure(Self.backupsOn) }
+            try needBackupFolder(p, ws)
             try await recoverAside(r, ws, log)
             let branches = try await ws.combine(r, backups: p.backup ?? true, log: log, events: events)
             return ["path": AnyResult(value: r), "branches": AnyResult(value: branches),
