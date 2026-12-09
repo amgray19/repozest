@@ -160,7 +160,7 @@ final class Locked {
     let fm = FileManager.default
     let planted = URL(fileURLWithPath: fm.currentDirectoryPath).appendingPathComponent("git.exe").path
     try #require(!fm.fileExists(atPath: planted))
-    try fm.copyItem(atPath: try #require(ProcessInfo.processInfo.environment["ComSpec"]), toPath: planted)
+    try fm.copyItem(atPath: try #require(ProcessInfo.processInfo.environment.first { $0.key.uppercased() == "COMSPEC" }?.value), toPath: planted)
     defer { try? fm.removeItem(atPath: planted) }
     let real = (try Tool.path("git") as NSString).deletingLastPathComponent
     let dirs = Tool.searchDirs(".;;bin;.\\;\(real)")
@@ -219,7 +219,7 @@ final class Locked {
     let e = f.engine()
     let path = try await e.hookPath(f.repo)
     try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-    try FileManager.default.copyItem(atPath: try #require(ProcessInfo.processInfo.environment["ComSpec"]), toPath: path + ".exe")
+    try FileManager.default.copyItem(atPath: try #require(ProcessInfo.processInfo.environment.first { $0.key.uppercased() == "COMSPEC" }?.value), toPath: path + ".exe")
     #expect(await e.hookState(f.repo) == .blocked("This repository already has its own commit-msg hook."))
     await #expect(throws: Failure.self) { try await e.installHook(f.repo) }
     #expect(!FileManager.default.fileExists(atPath: path))
@@ -252,7 +252,7 @@ final class Locked {
 
 /// Makes a junction with cmd's mklink, the way a user would.
 func junction(_ link: String, to target: String) async throws {
-    let comspec = try #require(ProcessInfo.processInfo.environment["ComSpec"])
+    let comspec = try #require(ProcessInfo.processInfo.environment.first { $0.key.uppercased() == "COMSPEC" }?.value)
     let r = try await Tool.run(comspec, ["/c", "mklink", "/J", link.replacingOccurrences(of: "/", with: "\\"),
                                          target.replacingOccurrences(of: "/", with: "\\")])
     try #require(r.code == 0, "\(r.out)")

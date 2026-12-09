@@ -15,7 +15,7 @@ import Testing
 
 @Test func toolPathAcceptsAbsoluteExecutable() throws {
     #if os(Windows)
-    let exe = ProcessInfo.processInfo.environment["ComSpec"] ?? #"C:\Windows\System32\cmd.exe"#
+    let exe = ProcessInfo.processInfo.environment.first { $0.key.uppercased() == "COMSPEC" }?.value ?? #"C:\Windows\System32\cmd.exe"#
     #else
     let exe = "/usr/bin/codesign"
     #endif

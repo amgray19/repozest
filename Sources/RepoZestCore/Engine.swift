@@ -458,7 +458,7 @@ public struct Engine: Sendable {
         let name = (repo as NSString).lastPathComponent
         let parent = backupFolder(repo)!
         // A backup folder inside the repository would put every backup, and the one being written, into the next one.
-        let inside = URL(fileURLWithPath: parent).resolvingSymlinksInPath().path, root = URL(fileURLWithPath: repo).resolvingSymlinksInPath().path
+        let inside = Tool.canonicalPath(parent), root = Tool.canonicalPath(repo)
         guard inside != root, !inside.hasPrefix(root + "/") else {
             throw Failure("The backup folder is inside this repository. Choose a backup folder outside it in Settings > Backups.")
         }
