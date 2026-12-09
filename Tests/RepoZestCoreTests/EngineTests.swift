@@ -483,3 +483,20 @@ func setOwner(_ repo: String) async throws {
     #expect(e["GIT_CONFIG_COUNT"] == "3" && e["GIT_CONFIG_KEY_2"] == "core.fsmonitor" && e["GIT_CONFIG_VALUE_2"] == "false")
     #expect(e["GIT_CONFIG_KEY_0"] == "a.b" && e["RC_RULES"] == "x")
 }
+
+@Test func combineSetsUncommittedWorkAsideAndPutsItBack() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let other = "\(f.tmp)/other"
+    try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
+    try await f.commit("Teammate", "mate@example.com", "remote work", in: other)
+    try await Fixture.git(["push", "-q", "origin", "main"], in: other)
+    try await f.commit("Sole Owner", "owner@example.com", "local work")
+    let tracked = try #require(try await Fixture.git(["ls-files"], in: f.repo).split(separator: "\n").first.map(String.init))
+    try Tool.exclusive { try "edited, not committed".write(toFile: "\(f.repo)/\(tracked)", atomically: true, encoding: .utf8) }
+    try Tool.exclusive { try "new".write(toFile: "\(f.repo)/untracked.txt", atomically: true, encoding: .utf8) }
+    #expect(try await f.engine().combineWithRemote(f.repo) == ["main"])
+    #expect(try String(contentsOfFile: "\(f.repo)/\(tracked)", encoding: .utf8) == "edited, not committed")
+    #expect(try String(contentsOfFile: "\(f.repo)/untracked.txt", encoding: .utf8) == "new")
+    #expect(try await Fixture.git(["log", "--format=%s", "-2"], in: f.repo).split(separator: "\n").map(String.init) == ["local work", "remote work"])
+    #expect(try await Tool.run("git", ["rev-parse", "--verify", "--quiet", "refs/repocleaner/aside"], in: f.repo).code != 0, "nothing left set aside")
+}
