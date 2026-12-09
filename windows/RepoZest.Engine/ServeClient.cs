@@ -85,6 +85,10 @@ public sealed class ServeClient : IAsyncDisposable
     public Task<BackupSettings> SettingsGetAsync(CancellationToken ct = default) =>
         CallAsync<BackupSettings>("settings.get", null, ct);
 
+    /// Saves the backup settings given (the others stay as they are) and returns the stored ones. `backupFolder` must be a full path.
+    public Task<BackupSettings> SettingsSetAsync(string? backupFolder = null, bool? backupsEnabled = null, string? backupMode = null, int? keepBackups = null, CancellationToken ct = default) =>
+        CallAsync<BackupSettings>("settings.set", new { backupFolder, backupsEnabled, backupMode, keepBackups }, ct);
+
     /// Stops request `target` if it is running. Cancelling the token passed to a method does this for you.
     public async Task<bool> CancelAsync(int target)
     {

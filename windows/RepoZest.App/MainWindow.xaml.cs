@@ -31,6 +31,12 @@ public sealed partial class MainWindow : Window
         if (folder is not null) await Vm.AddAsync([folder]);
     }
 
+    async void OnChooseBackupFolder(object sender, RoutedEventArgs e)
+    {
+        var folder = await PickFolderAsync();
+        if (folder is not null) await Vm.SetBackupFolderAsync(folder);
+    }
+
     async void OnScan(object sender, RoutedEventArgs e)
     {
         var folder = await PickFolderAsync();

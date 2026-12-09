@@ -44,6 +44,36 @@ public class MainViewModelTests
     }
 
     [Fact]
+    public async Task ChoosingABackupFolderSavesItAndClearsTheSetupBar()
+    {
+        var (vm, fake) = Make(h => h["settings.set"] = _ => ["""{"result":{"backupFolder":"D:/Backups","backupMode":"archive","backupsEnabled":true,"keepBackups":0}}"""]);
+        await vm.InitializeAsync();
+        Assert.True(vm.NeedsBackupFolder);
+
+        var ok = await vm.SetBackupFolderAsync("D:/Backups");
+
+        Assert.True(ok);
+        Assert.False(vm.NeedsBackupFolder);
+        Assert.False(vm.HasSetupNotice);
+        Assert.Contains("\"backupFolder\":\"D:/Backups\"", fake.Written.Last(l => l.Contains("settings.set")));
+        await vm.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task ARefusedBackupFolderShowsTheEnginesMessageAndKeepsTheBar()
+    {
+        var (vm, _) = Make(h => h["settings.set"] = _ => ["""{"error":{"message":"backupFolder must be a full path."}}"""]);
+        await vm.InitializeAsync();
+
+        var ok = await vm.SetBackupFolderAsync("backups");
+
+        Assert.False(ok);
+        Assert.True(vm.NeedsBackupFolder);
+        Assert.Contains("must be a full path", vm.ErrorMessage);
+        await vm.DisposeAsync();
+    }
+
+    [Fact]
     public async Task AnEmptyListShowsTheWelcome()
     {
         var (vm, _) = Make(h => h["list"] = _ => ["""{"result":{"repos":[]}}"""]);

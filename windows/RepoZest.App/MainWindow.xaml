@@ -95,7 +95,11 @@
         <!-- Messages -->
         <StackPanel Grid.Row="2" Spacing="4" Padding="12,0,12,0">
             <InfoBar Severity="Error" IsOpen="{x:Bind Vm.HasError, Mode=OneWay}" Message="{x:Bind Vm.ErrorMessage, Mode=OneWay}" IsClosable="True" Closed="OnErrorClosed" AutomationProperties.Name="Error" />
-            <InfoBar Severity="Warning" Title="Setup needs attention" IsOpen="{x:Bind Vm.HasSetupNotice, Mode=OneWay}" Message="{x:Bind Vm.SetupNotice, Mode=OneWay}" IsClosable="False" AutomationProperties.Name="Setup warning" />
+            <InfoBar Severity="Warning" Title="Setup needs attention" IsOpen="{x:Bind Vm.HasSetupNotice, Mode=OneWay}" Message="{x:Bind Vm.SetupNotice, Mode=OneWay}" IsClosable="False" AutomationProperties.Name="Setup warning">
+                <InfoBar.ActionButton>
+                    <Button Content="Choose backup folder" Click="OnChooseBackupFolder" Visibility="{x:Bind Vm.NeedsBackupFolder, Mode=OneWay}" AutomationProperties.Name="Choose backup folder" />
+                </InfoBar.ActionButton>
+            </InfoBar>
         </StackPanel>
 
         <Grid Grid.Row="3">

@@ -45,6 +45,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     [ObservableProperty] string _activity = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasError))] string? _errorMessage;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSetupNotice))] string? _setupNotice;
+    [ObservableProperty] bool _needsBackupFolder;
     [ObservableProperty] string _logText = "";
     [ObservableProperty] bool _logExpanded;
     [ObservableProperty] bool _progressVisible;
@@ -199,14 +200,31 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             _client.EventReceived += OnEngineEvent;
             var hello = await _client.HelloAsync(ct);
             EngineVersion = hello.Version;
-            var problems = hello.Setup.Where(s => !s.Ok).Select(s => $"{s.Title}: {s.Detail}").ToList();
-            SetupNotice = problems.Count == 0 ? null : string.Join("\n", problems);
+            ShowSetup(hello.Setup);
             await LoadProfileAsync(ct);
             ApplyList((await _client.ListAsync(ct)).Repos);
         });
         Loaded = true;
         RefreshVisible();
     }
+
+    IReadOnlyList<SetupItem> _setup = [];
+
+    void ShowSetup(IReadOnlyList<SetupItem> setup)
+    {
+        _setup = setup;
+        var problems = setup.Where(s => !s.Ok).Select(s => $"{s.Title}: {s.Detail}").ToList();
+        SetupNotice = problems.Count == 0 ? null : string.Join("\n", problems);
+        NeedsBackupFolder = setup.Any(s => !s.Ok && s.Kind == "backups");
+    }
+
+    /// Saves `folder` as the backup folder. The engine refuses a path that is not a full path; its message is shown.
+    public Task<bool> SetBackupFolderAsync(string folder) =>
+        Run("Saving the backup folder", async ct =>
+        {
+            var saved = await Client.SettingsSetAsync(backupFolder: folder, ct: ct);
+            ShowSetup(_setup.Select(s => s.Kind == "backups" ? s with { Ok = true, Detail = saved.BackupFolder ?? folder } : s).ToList());
+        });
 
     async Task LoadProfileAsync(CancellationToken ct)
     {
