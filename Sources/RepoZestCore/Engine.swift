@@ -690,10 +690,12 @@ public struct Engine: Sendable {
     /// .DS_Store changes don't count either: every clean removes those files from history.
     static let trackedChanges = ["--no-optional-locks", "status", "--porcelain", "--untracked-files=no", "--", ".", ":(glob,exclude)**/.DS_Store"]
 
+    static let filesChanged = "Files changed after RepoZest checked this repository, so history was not rewritten. Choose what to do with them under Uncommitted changes, then run again."
+
     func runFilterRepo(_ repo: String, _ args: [String], env: [String: String] = [:], shown: String) async throws {
         // filter-repo --force hard-resets the working tree, so uncommitted work would be destroyed.
         guard try await git(repo, Self.trackedChanges).isEmpty else {
-            throw Failure("Files changed after RepoZest checked this repository, so history was not rewritten. Choose what to do with them under Uncommitted changes, then run again.")
+            throw Failure(Self.filesChanged)
         }
         // Every clean is its own run. With this marker from an earlier clean, filter-repo treats the run as a
         // continuation, and once the marker is a day old it stops to ask Y/N on a terminal the app doesn't have.

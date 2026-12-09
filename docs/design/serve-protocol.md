@@ -2,6 +2,34 @@
 
 Status: version 1, implemented in `Sources/RepoZestCore/Serve.swift` and `Workspace.swift`, tested in `Tests/RepoZestCoreTests/ServeTests.swift`. Every sample below was captured from the implementation on a fixture repository (Sam Owner, sam@example.com). Paths are shortened to `/work/...`, and commit ids and times change on every run.
 
+## Changes since the first draft
+
+`protocol` stays 1: everything below adds a method or a key, or makes a request fail that used to be accepted. Nothing is renamed or removed.
+
+New methods:
+
+- `shutdown`: answers `{"ok": true}`, finishes the request that is running and the ones queued before it, and exits 0 without waiting for stdin to close.
+- `settings.set`: writes the backup settings the Mac app and CLI read.
+- `repo.set`: changes a listed repository's saved profile, scope, and How to Clean choice.
+
+New keys:
+
+- `list` entries and the `inspect` result carry `choices` (see Shared objects).
+- The `cancel` result carries `reason`: `null`, or the text to show when the stop came too late.
+- `settings.get` always has `backupFolder`; it was missing when no folder was set. It is now `null` then.
+
+Behavior that is stricter:
+
+- `clean`, `undo`, and `combine` fail with `Add this repository first.` for a repository that was not added through `add`.
+- `clean` and `combine` with `"backup": false` fail with `Backups are on in Settings. Turn them off there to clean without one.` while the saved setting has backups on. Before, `false` silently skipped the backup the user had turned on and logged "No backup folder".
+- `clean` on a repository with uncommitted changes to tracked files fails before the backup and the undo point, not after them.
+- `cancel` is honored only until the history rewrite (clean) or the replay (combine) is about to start; later it answers `canceled: false` with a `reason`, and the request runs to its end. Before, a late cancel killed the engine's own cleanup.
+- A request line longer than 1 MB (1,048,576 bytes) is refused with an error reply whose `id` is `null`.
+- `clean`, `undo`, and `combine` first put back changes that an earlier clean set aside and never returned.
+- Redaction covers every string in every line, including commit subjects and author lines (see Errors outside a method).
+
+Smaller fixes: a line with a readable `id` and a `method` that is not a string answers with that `id`; whitespace-only lines are ignored like blank ones; no `progress` event follows the reply to its request; `undo` is documented as sending `log` events (it always did); the list of repositories is written with mode 0600 on the Mac.
+
 The bridge makes no Git decisions. Everything a clean refuses on the command line (tracked changes, a remote that has commits you lack, a remote that refuses your pushes, a missing identity, a failed backup or verification) it refuses here with the same text.
 
 ## Transport
@@ -10,8 +38,10 @@ The bridge makes no Git decisions. Everything a clean refuses on the command lin
 - `--data-folder` is where `profiles.json` and `repos.json` live. Default: the app's folder (`~/Library/Application Support/RepoZest`, `%APPDATA%\RepoZest` on Windows).
 - stdin: one JSON object per line, UTF-8, ended by LF. CR LF is accepted. No byte order mark: with .NET use `new UTF8Encoding(false)`.
 - stdout: one JSON object per line, UTF-8, LF only, written and flushed per line. Nothing but protocol lines is ever written to stdout.
-- stderr: human warnings (for example an unreadable `profiles.json`). Read it or discard it; it is not part of the protocol.
-- Exit: when stdin closes the process finishes the request it is running, answers it, and exits 0. Close stdin to stop it.
+- stderr: human warnings (for example an unreadable `profiles.json`), each said once per process. Read it or discard it; it is not part of the protocol.
+- Exit: send `shutdown`, or close stdin. Either way the process finishes the request it is running, answers it, and exits 0. `shutdown` does not wait for stdin to close, so use it when a child process could be holding the pipe open.
+- A request line may be at most 1 MB (1,048,576 bytes). A longer line is discarded to its newline and answered with `{"id":null,"error":{"message":"A request line may be at most 1 MB."}}`.
+- On macOS a client that closes its read end does not kill the process: the running request finishes, writes are dropped, and the process exits when stdin closes or `shutdown` arrives.
 
 ## Shapes
 
@@ -38,13 +68,13 @@ Events, sent before the reply while a request runs:
 - `log` is the console text. A chunk can hold several lines or end mid-line; append it as is.
 - `status` is a short label for the step now running. Display it; never parse it.
 - `progress` is the backup, in bytes. `total` is an estimate (the size of the repository folder) and `null` when unknown. The first event has `done` 0; after that one arrives about every second while an archive backup is written, and `done` may repeat while the backup is checked. File-by-file backups report only the first event.
-- Events come only for `clean` and `combine`. A line with an `event` key is never a reply; the reply is the line with `result` or `error`.
+- `clean` and `combine` send all three events. `undo` sends `log` events only. Other methods send none. A line with an `event` key is never a reply; the reply is the line with `result` or `error`.
 
 Keys are lowerCamelCase and are never renamed once documented. Every key shown is always present; `null` means "none". Dates are UTC, ISO 8601 (`2026-12-08T22:11:15Z`). Ids of profiles are UUID strings.
 
 ## Errors outside a method
 
-A line that is not valid JSON, has no readable `id`, or is not an object gets an error reply and the session continues. The id is echoed when it could be read, else `null`:
+A line that is not valid JSON, has no readable `id`, has a `method` that is not a string, or is not an object gets an error reply and the session continues. The id is echoed when it could be read, else `null`:
 
 ```
 > not json
@@ -53,21 +83,29 @@ A line that is not valid JSON, has no readable `id`, or is not an object gets an
 < {"error":{"message":"Unknown method \"nope\"."},"id":"x1"}
 > {"id":14,"method":"clean","params":{}}
 < {"error":{"message":"clean needs a path."},"id":14}
+> {"id":"x1","method":5}
+< {"error":{"message":"Not a valid request. Send one JSON object per line with id, method, and params."},"id":"x1"}
 ```
 
-Blank lines are ignored. Every text that could carry a secret (log lines, error messages, `origin`) has credentials in URLs removed (`https://user:token@host` becomes `https://host`).
+Blank and whitespace-only lines are ignored. Credentials in URLs are removed from EVERY string in EVERY line, not only the ones that look risky: log lines, error messages, `origin`, commit subjects, and author lines alike (`https://user:token@host` becomes `https://host`, also when the password holds an `@`). So a displayed string can differ from the repository's; a client must never send displayed text back as input (a path, a branch name, a subject). Use the `path` and ids that replies give.
 
 ## Order and cancel
 
 Requests run one at a time, in the order they arrive. Send the next only after the reply (or send them all; they queue). `cancel` is the exception: it is answered at once, even while another request runs.
 
-`cancel` `{"target": <id>}` stops the request with that id if it is running, and answers `{"canceled": true}`. The stopped request then answers `{"error":{"message":"Stopped."}}`. If the target is not running (finished, queued behind another, or unknown) the answer is `{"canceled": false}` and nothing changes. A stop during the backup ends the clean before the undo point is saved and before history is rewritten. A stop during the rewrite or the push kills that Git process; the engine's own recovery applies, and Undo restores the branches. A request that finishes before the stop lands answers with its result.
+`cancel` `{"target": <id>}` stops the request with that id if it is running and still can be stopped, and answers `{"canceled": true, "reason": null}`. The stopped request then answers `{"error":{"message":"Stopped."}}`. A stop is honored only until the point of no return: for `clean`, until the history rewrite is about to start (after the backup and undo point are saved); for `combine`, until the replay is about to start. A stop in that window leaves the repository as it was. From then on `cancel` answers `{"canceled": false, "reason": "Too late to stop: the history is being rewritten."}` (show `reason`), and the request runs to its normal end and answers its normal result or error, the push and the tag push included. If the target is not running (finished, queued behind another, or unknown) the answer is `{"canceled": false, "reason": null}` and nothing changes. A request that fails with its own error reports that error, never `Stopped.`
 
 ```
 > {"id":21,"method":"cancel","params":{"target":20}}
-< {"id":21,"result":{"canceled":true}}
+< {"id":21,"result":{"canceled":true,"reason":null}}
 < {"error":{"message":"Stopped."},"id":20}
+> {"id":22,"method":"cancel","params":{"target":23}}
+< {"id":22,"result":{"canceled":false,"reason":"Too late to stop: the history is being rewritten."}}
+> {"id":9,"method":"cancel","params":{"target":8}}
+< {"id":9,"result":{"canceled":false,"reason":null}}
 ```
+
+(The last pair was captured; the "too late" reply is the same shape with the text from the test that parks a clean past the point.)
 
 ## Shared objects
 
@@ -89,6 +127,19 @@ Inspection (`inspect`, `list`, `clean`, `undo`, `combine`):
 | `analysis.hasYours` | At least one commit is by one of your addresses |
 | `analysis.authors[]` | `line`, `email`, `commits`, `likelyYou`, and `role`: `you`, `alias`, `ai`, or `kept` (another person, keeps credit) |
 
+`choices` (`list` entries and the `inspect` result): the choices the user saved for the repository, as the Mac app stores them in `repos.json`. Always present; the defaults when nothing is saved or the repository was never added.
+
+```json
+{"method":"mailmap","profile":"3F2A9C54-6B1D-4E8A-9C3B-5D7E1A2B4C60","scope":{"branches":["main"],"tags":false}}
+```
+
+| Key | Meaning |
+|---|---|
+| `profile` | Id of the profile chosen for this repository, or `null` for automatic (the profile whose folders match, else the default) |
+| `scope.branches` | Branch names to clean, or `null` for every branch |
+| `scope.tags` | `true` when tags are cleaned too |
+| `method` | `rewrite` (history is rewritten) or `mailmap` (a `.mailmap` and a normal push, never a force-push) |
+
 ## Methods
 
 ### `hello`
@@ -104,11 +155,11 @@ No params. Call it first.
 
 ### `list`
 
-No params. The repositories in `repos.json`, each with its inspection (including `dirty`, since the user chose them).
+No params. The repositories in `repos.json`, each with its inspection (including `dirty`, since the user chose them) and its saved `choices`.
 
 ```
-> {"id":3,"method":"list"}
-< {"id":3,"result":{"repos":[{"error":null,"inspection":{...},"path":"/work/project"}]}}
+> {"id":7,"method":"list"}
+< {"id":7,"result":{"repos":[{"choices":{"method":"mailmap","profile":"3F2A9C54-6B1D-4E8A-9C3B-5D7E1A2B4C60","scope":{"branches":["main"],"tags":false}},"error":null,"inspection":{...},"path":"/work/project"}]}}
 ```
 
 A saved repository that is gone or not a repository has `"inspection": null` and `"error": "not available"`; one that fails to inspect has the failure text in `error`. `path` is the saved path.
@@ -121,6 +172,8 @@ Params `{"paths": ["..."]}`. Both return `{"paths": [...]}`, the whole list afte
 > {"id":2,"method":"add","params":{"paths":["/work/project"]}}
 < {"id":2,"result":{"paths":["/work/project"]}}
 ```
+
+"Chosen" means added through `add`: `clean`, `undo`, `combine`, and `repo.set` work only on repositories in this list. The Windows app is responsible for adding only what the user picked; `serve` cannot tell a picked folder from any other. The file is shared with the Mac app: the app and `serve` must not both be writing it at the same time (the last writer wins, and an entry written by the other in between is lost). `serve` writes it with mode 0600 on the Mac.
 
 `add` saves each path as its repository root (a subfolder is accepted), skips ones already saved, and writes new entries as `{"path": ..., "dirtyAction": "skip"}`, the form the Mac app reads. If any path is not a Git repository the request fails with `<path> is not a Git repository` and nothing is saved. `remove` takes the path as it was saved, or any path inside the same repository. Entries the Mac app wrote keep every field they had, and entries this version cannot read are kept. If `repos.json` itself is unreadable, both fail with `<file> is unreadable, so the list was not changed.` and write nothing.
 
@@ -135,11 +188,11 @@ Params `{"folder": "..."}`. Repositories found under the folder (four levels dee
 
 ### `inspect`
 
-Params `{"path": "..."}` (any path inside the repository). Returns the repository root and its inspection.
+Params `{"path": "..."}` (any path inside the repository). Returns the repository root, its inspection, and its saved `choices`.
 
 ```
-> {"id":5,"method":"inspect","params":{"path":"/work/project"}}
-< {"id":5,"result":{"inspection":{...},"path":"/work/project"}}
+> {"id":6,"method":"inspect","params":{"path":"/work/project"}}
+< {"id":6,"result":{"choices":{"method":"mailmap","profile":"3F2A9C54-6B1D-4E8A-9C3B-5D7E1A2B4C60","scope":{"branches":["main"],"tags":false}},"inspection":{...},"path":"/work/project"}}
 ```
 
 A repository that is not in the saved list is not yet chosen by the user, so `git status` is not run on it and `dirty` is `false`. `add` it first to learn `dirty`.
@@ -157,7 +210,7 @@ Params `{"path": "..."}`. Every commit a clean would change, newest first.
 
 ### `clean`
 
-Params `{"path": "...", "push": false, "backup": true}`. `push` defaults to `false`, `backup` to `true`. This is `repozest clean`: check the remote, back up, save an undo point, rewrite, verify, and with `push` force-push every branch and tag. `push: true` is the confirmation; there is no second question. `backup: false` is `--no-backup`; `backup: true` still follows the user's saved "backups on" setting and backup folder (an undo point is always saved). The profile for the repository, and the repository's saved scope and How to Clean choice (`.mailmap` without a rewrite or force-push), come from the same files the app uses.
+Params `{"path": "...", "push": false, "backup": true}`. `push` defaults to `false`, `backup` to `true`. This is `repozest clean`: check the remote, back up, save an undo point, rewrite, verify, and with `push` force-push every branch and tag. `push: true` is the confirmation; there is no second question. `backup: false` is `--no-backup`, and it is allowed only when the saved setting has backups off; otherwise the request fails with `Backups are on in Settings. Turn them off there to clean without one.` and changes nothing. `backup: true` follows the user's saved "backups on" setting and backup folder (an undo point is always saved). The profile for the repository, and the repository's saved scope and How to Clean choice (`.mailmap` without a rewrite or force-push), come from the same files the app uses.
 
 ```
 > {"id":9,"method":"clean","params":{"path":"/work/project","push":true,"backup":true}}
@@ -174,7 +227,16 @@ Params `{"path": "...", "push": false, "backup": true}`. `push` defaults to `fal
 < {"id":9,"result":{"inspection":{"analysis":{"authors":[{"commits":2,"email":"sam@example.com","likelyYou":false,"line":"Sam Owner <sam@example.com>","role":"you"},{"commits":1,"email":"pat@example.com","likelyYou":false,"line":"Pat Human <pat@example.com>","role":"kept"}],"commits":3,"footers":0,"hasYours":true,"toClaim":0,"trailers":0},"dirty":false,"finderFiles":0,"isClean":true,"lastCommit":"2026-12-08T22:11:15Z","latestBackup":"backup-20261208221117Z.tar","origin":"/work/remote.git"},"path":"/work/project","pushed":true}}
 ```
 
-(Excerpt: the real stream has many more `log` lines, from `git`, `tar`, and `git-filter-repo`, and a `Pushing` status before the push.) The result is the final inspection and `pushed`: `true` only when a push ran and succeeded. With `push: false`, or a repository with no `origin`, `pushed` is `false` and the text "Not pushed." is logged. Refusals reply with an error and change nothing in history. Samples:
+(Excerpt: the real stream has many more `log` lines, from `git`, `tar`, and `git-filter-repo`, and a `Pushing` status before the push.) The result is the final inspection and `pushed`: `true` only when a push ran and succeeded. With `push: false`, or a repository with no `origin`, `pushed` is `false` and the text "Not pushed." is logged. Refusals reply with an error and change nothing in history. Before anything else, the repository must be one the user added (`Add this repository first.`), and leftover set-aside changes are handled (see below). Samples:
+
+```
+> {"id":3,"method":"clean","params":{"path":"/work/project"}}
+< {"error":{"message":"Add this repository first."},"id":3}
+> {"id":8,"method":"clean","params":{"path":"/work/project","backup":false}}
+< {"error":{"message":"Backups are on in Settings. Turn them off there to clean without one."},"id":8}
+```
+
+A repository with uncommitted changes to tracked files is refused first, before the backup and the undo point (a clean never sets changes aside), with the sample below. Leftover set-aside changes: if an earlier clean or combine was cut short while it held the user's uncommitted changes aside (the ref `refs/repocleaner/aside`), `clean`, `undo`, and `combine` put them back first and send a `log` event saying so. When newer uncommitted edits exist, they fail with `Uncommitted changes from a clean that was cut short are saved under refs/repocleaner/aside. Commit or discard your newer edits and check again to get them back, or run git stash apply refs/repocleaner/aside in the repository.` and change nothing. (`combine` itself also refuses a leftover ref when it must set changes aside.)
 
 ```
 > {"id":15,"method":"clean","params":{"path":"/work/project","backup":false}}
@@ -185,11 +247,11 @@ Others come from the engine unchanged, for example the remote having commits you
 
 ### `undo`
 
-Params `{"path": "..."}`. Puts branches and tags back as they were before the last clean (local only; a pushed clean stays on the remote). Returns `{"inspection": {...}, "path": "..."}`. Fails with `No undo point from the last 7 days.` or, when work was done after the clean, the engine's `Undo would lose work done since the clean, so nothing was undone: ...`. Sends `log` events.
+Params `{"path": "..."}`. Puts branches and tags back as they were before the last clean (local only; a pushed clean stays on the remote). Returns `{"inspection": {...}, "path": "..."}`. Fails with `No undo point from the last 7 days.` or, when work was done after the clean, the engine's `Undo would lose work done since the clean, so nothing was undone: ...`. Sends `log` events. Needs a repository added through `add`.
 
 ### `combine`
 
-Params `{"path": "...", "backup": true}`. Takes the same safety copy as a clean (backup when backups are on, then an undo point), then combines branches that changed both here and on the remote. Returns `{"branches": [...], "inspection": {...}, "path": "..."}`; `branches` is empty when nothing needed combining. Refuses a repository whose remote refuses your pushes. Sends `log`, `status`, and `progress` events.
+Params `{"path": "...", "backup": true}`. Takes the same safety copy as a clean (backup when backups are on, then an undo point), then combines branches that changed both here and on the remote. Returns `{"branches": [...], "inspection": {...}, "path": "..."}`; `branches` is empty when nothing needed combining. Refuses a repository whose remote refuses your pushes. Needs a repository added through `add`, and `backup: false` is refused while backups are on, as in `clean`. Uncommitted changes are set aside for the replay and put back (the engine does that; there is no pre-check). Sends `log`, `status`, and `progress` events. A stop is honored until the replay is about to start (see Order and cancel).
 
 ### `cancel`
 
@@ -208,18 +270,49 @@ A profile may also carry `"sign": true|false` (sign credited commits); it is abs
 
 ### `settings.get`
 
-No params. The backup settings the app saved.
+No params. The backup settings the app saved. All four keys are always present.
 
 ```
-> {"id":8,"method":"settings.get"}
-< {"id":8,"result":{"backupFolder":"/work/backups","backupMode":"archive","backupsEnabled":true,"keepBackups":0}}
+> {"id":1,"method":"settings.get"}
+< {"id":1,"result":{"backupFolder":null,"backupMode":"archive","backupsEnabled":true,"keepBackups":0}}
 ```
 
 `backupFolder` is `null` when none is chosen. `backupMode` is `archive` or `files`. `keepBackups` 0 keeps every backup.
 
+### `settings.set`
+
+Params, each optional: `{"backupFolder": "...", "backupsEnabled": true, "backupMode": "archive", "keepBackups": 3}`. Writes the same store the Mac app and CLI read (their defaults suite), changes only the keys it is given, and returns the new settings as `settings.get` does. `backupFolder` must be a full path; the empty string `""` clears it. `backupMode` must be `archive` or `files`; `keepBackups` must be 0 or more. A bad value fails with `backupMode must be archive or files.`, `keepBackups must be 0 or more.`, or `backupFolder must be a full path.` and changes nothing.
+
+```
+> {"id":2,"method":"settings.set","params":{"backupFolder":"/work/backups","keepBackups":3}}
+< {"id":2,"result":{"backupFolder":"/work/backups","backupMode":"archive","backupsEnabled":true,"keepBackups":3}}
+> {"id":11,"method":"settings.set","params":{"backupMode":"zip"}}
+< {"error":{"message":"backupMode must be archive or files."},"id":11}
+```
+
+### `repo.set`
+
+Params `{"path": "...", "profile": "<profile id>", "scope": {"branches": ["main"], "tags": false}, "method": "mailmap"}`; every key but `path` is optional, and only the keys given change. The repository must be one added through `add`. `profile` is an id from `profiles.get`; `""` goes back to automatic. `scope` replaces the whole scope: `branches` left out means every branch, `tags` left out means `true`, so `{}` means everything. `method` is `rewrite` or `mailmap`. Every other field of the repository's entry in `repos.json` is kept as the Mac app wrote it. Returns `{"path": ..., "choices": {...}}`. Fails with `That profile doesn't exist.`, `method must be rewrite or mailmap.`, or `Add this repository first.`.
+
+```
+> {"id":5,"method":"repo.set","params":{"path":"/work/project","profile":"3F2A9C54-6B1D-4E8A-9C3B-5D7E1A2B4C60","scope":{"branches":["main"],"tags":false},"method":"mailmap"}}
+< {"id":5,"result":{"choices":{"method":"mailmap","profile":"3F2A9C54-6B1D-4E8A-9C3B-5D7E1A2B4C60","scope":{"branches":["main"],"tags":false}},"path":"/work/project"}}
+> {"id":10,"method":"repo.set","params":{"path":"/work/project","profile":"","scope":{},"method":"rewrite"}}
+< {"id":10,"result":{"choices":{"method":"rewrite","profile":null,"scope":{"branches":null,"tags":true}},"path":"/work/project"}}
+```
+
+### `shutdown`
+
+No params. Answers `{"ok": true}` once every request queued before it has finished, then the process exits 0. Requests sent after it are dropped.
+
+```
+> {"id":12,"method":"shutdown"}
+< {"id":12,"result":{"ok":true}}
+```
+
 ## Left out of version 1
 
-- Setters: `profiles.set`, `settings.set`, and per-repository choices (profile, scope, How to Clean, uncommitted-changes action). The Windows app cannot yet change them, and it cannot yet read per-repository choices.
+- Setters: `profiles.set` (profiles stay read-only through `profiles.get`) and the uncommitted-changes action per repository. `settings.set` and `repo.set` (profile, scope, How to Clean) exist.
 - Secrets scan, large files, the AI share chart, hooks, GitHub sign-in, Not Yours status, and automatic cleaning.
 
 ## For the Windows app
@@ -228,5 +321,5 @@ No params. The backup settings the app saved.
 2. Send `hello` first; show `setup` items that are not `ok`, and refuse to continue when `protocol` is not 1.
 3. Read stdout line by line. Match lines to requests by `id`. Lines with `event` are progress for the request with that id; the line with `result` or `error` ends it. Use a new id for every request.
 4. Send one request, wait for its reply, then send the next. Send `cancel` while a long request runs; it is the only request answered out of order.
-5. Close stdin to end the session. The process finishes the running request first, so do not kill it while a clean is running.
+5. Send `shutdown` to end the session (closing stdin also works). The process finishes the running request first, so do not kill it while a clean is running. Do not let a child process you start inherit serve's stdin pipe, or closing it will not deliver end of file.
 6. Put the same `--data-folder` in every launch so the list and profiles stay one set.

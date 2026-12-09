@@ -20,8 +20,11 @@ public struct CleanEvents: Sendable {
     public var status: Log = { _ in }
     /// Bytes of the backup written so far, and the folder size as an estimate of the total. Nil: no progress is measured.
     public var bytes: (@Sendable (Int64, Int64?) -> Void)?
-    public init(say: @escaping Log = { _ in }, status: @escaping Log = { _ in }, bytes: (@Sendable (Int64, Int64?) -> Void)? = nil) {
-        self.say = say; self.status = status; self.bytes = bytes
+    /// Called once the undo point is saved, just before history changes; a stop is honored only until then. Throwing refuses to go on.
+    public var pointOfNoReturn: @Sendable () throws -> Void = {}
+    public init(say: @escaping Log = { _ in }, status: @escaping Log = { _ in }, bytes: (@Sendable (Int64, Int64?) -> Void)? = nil,
+                pointOfNoReturn: @escaping @Sendable () throws -> Void = {}) {
+        self.say = say; self.status = status; self.bytes = bytes; self.pointOfNoReturn = pointOfNoReturn
     }
 }
 
@@ -39,6 +42,9 @@ public struct Workspace: @unchecked Sendable {
     public var progressInterval = Duration.seconds(1)
     /// Test seam: runs after the backup and before the undo point, where a cancel can be made to land deterministically.
     var afterBackupForTests: (@Sendable () async -> Void)?
+    /// Test seam: runs just after the point of no return, where a late cancel can be made to land deterministically.
+    var afterPointForTests: (@Sendable () async -> Void)?
+    private var warned = Set<String>()
 
     static let notYours = "The remote doesn't accept pushes from you. RepoZest leaves someone else's project alone."
 
@@ -57,26 +63,41 @@ public struct Workspace: @unchecked Sendable {
         profiles = nil; repos = []
         if let data = try? Data(contentsOf: profilesURL) {
             do { profiles = try JSONDecoder().decode(StoredProfiles.self, from: data) } catch {
-                warn("Warning: \(profilesURL.path) is unreadable, so the global Git identity is used instead of your profiles.\n")
+                warnOnce("Warning: \(profilesURL.path) is unreadable, so the global Git identity is used instead of your profiles.\n")
             }
         }
         guard let data = try? Data(contentsOf: reposURL) else { return }
         guard let entries = try? JSONDecoder().decode([Lossy<StoredRepo>].self, from: data) else {
-            warn("Warning: \(reposURL.path) is unreadable, so the app's list, profile choices, and scopes are not used.\n")
+            warnOnce("Warning: \(reposURL.path) is unreadable, so the app's list, profile choices, and scopes are not used.\n")
             return
         }
         repos = entries.compactMap(\.value)
         if repos.count < entries.count {
             let n = entries.count - repos.count
-            warn("Warning: \(plural(n, "entry", "entries")) in \(reposURL.path) couldn't be read and \(n == 1 ? "is" : "are") skipped.\n")
+            warnOnce("Warning: \(plural(n, "entry", "entries")) in \(reposURL.path) couldn't be read and \(n == 1 ? "is" : "are") skipped.\n")
         }
     }
+
+    /// A long-running `serve` reloads on every request; each warning is said once.
+    private mutating func warnOnce(_ text: String) { if warned.insert(text).inserted { warn(text) } }
 
     public var settings: StoredSettings {
         StoredSettings(backupFolder: defaults.string(forKey: "backupFolder").flatMap { $0.isEmpty ? nil : $0 },
                        backupsEnabled: defaults.object(forKey: "backupsEnabled") as? Bool ?? true,
                        backupMode: (BackupMode(rawValue: defaults.string(forKey: "backupMode") ?? "") ?? .archive).rawValue,
                        keepBackups: defaults.integer(forKey: "keepBackups"))
+    }
+
+    /// Writes the backup settings the app and CLI read. Nil leaves a value alone; an empty `backupFolder` clears it.
+    public func setSettings(backupFolder: String?, backupsEnabled: Bool?, backupMode: String?, keepBackups: Int?) throws {
+        if let m = backupMode, BackupMode(rawValue: m) == nil { throw Failure("backupMode must be archive or files.") }
+        if let k = keepBackups, k < 0 { throw Failure("keepBackups must be 0 or more.") }
+        if let f = backupFolder, !f.isEmpty, !Tool.isAbsolute(f) { throw Failure("backupFolder must be a full path.") }
+        if let f = backupFolder { if f.isEmpty { defaults.removeObject(forKey: "backupFolder") } else { defaults.set(f, forKey: "backupFolder") } }
+        if let b = backupsEnabled { defaults.set(b, forKey: "backupsEnabled") }
+        if let m = backupMode { defaults.set(m, forKey: "backupMode") }
+        if let k = keepBackups { defaults.set(k, forKey: "keepBackups") }
+        defaults.synchronize()
     }
 
     func profile(for path: String) async -> Profile {
@@ -131,7 +152,28 @@ public struct Workspace: @unchecked Sendable {
         let data = try JSONSerialization.data(withJSONObject: entries)
         try FileManager.default.createDirectory(at: dataFolder, withIntermediateDirectories: true)
         try Tool.exclusive { try data.write(to: reposURL, options: .atomic) }
+        #if !os(Windows)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: reposURL.path)   // as the app writes it
+        #endif
         reload()
+    }
+
+    /// Changes the saved choices of one listed repository, leaving every other field of its entry as the app wrote it.
+    /// Nil leaves a choice alone; an empty `profile` goes back to automatic.
+    public mutating func setRepo(_ root: String, profile: String?, scope: Scope?, method: String?) throws {
+        let chosen = profile.flatMap { id in profiles?.profiles.first { $0.id.uuidString.caseInsensitiveCompare(id) == .orderedSame } }
+        if let profile, !profile.isEmpty, chosen == nil { throw Failure("That profile doesn't exist.") }
+        if let method, !["rewrite", "mailmap"].contains(method) { throw Failure("method must be rewrite or mailmap.") }
+        var entries = try rawEntries()
+        guard let i = entries.firstIndex(where: { ($0 as? [String: Any])?["path"] as? String == root }), var entry = entries[i] as? [String: Any] else {
+            throw Failure("Add this repository first.")
+        }
+        // Absent keys are the app's own way to say automatic, all branches, and rewrite.
+        if profile != nil { entry["profile"] = chosen?.id.uuidString }
+        if let scope { entry["scope"] = scope.isAll ? nil : try JSONSerialization.jsonObject(with: JSONEncoder().encode(scope)) }
+        if let method { entry["method"] = method == "rewrite" ? nil : method }
+        entries[i] = entry
+        try save(entries)
     }
 
     // MARK: Flows
@@ -150,8 +192,9 @@ public struct Workspace: @unchecked Sendable {
                     }
                 }
             }
-            defer { poll?.cancel() }
-            try await e.backup(r)
+            // Awaited, so no progress line can follow the reply to its request.
+            do { try await e.backup(r) } catch { poll?.cancel(); await poll?.value; throw error }
+            poll?.cancel(); await poll?.value
         } else {
             events.say("No backup folder: relying on the 7-day undo point.")
         }
@@ -159,6 +202,12 @@ public struct Workspace: @unchecked Sendable {
         try Task.checkCancellation()   // a stop during the backup must not go on to change history
         events.status("Saving an undo point")
         try await e.saveUndo(r)
+    }
+
+    /// After this a stop is refused: a killed git here would skip the engine's own cleanup (origin back, rebase abort, checkout).
+    func passPointOfNoReturn(_ events: CleanEvents) async throws {
+        try events.pointOfNoReturn()
+        await afterPointForTests?()
     }
 
     /// Back up, save an undo point, clean, verify, and with `push` force-push: what `repozest clean` does.
@@ -176,20 +225,23 @@ public struct Workspace: @unchecked Sendable {
         }
         // The app's How to Clean choice: a .mailmap and a normal push, never a rewrite or force-push.
         if repos.first(where: { $0.path == r })?.method == "mailmap" {
+            try await passPointOfNoReturn(events)   // no undo point here: the commit and push are not stopped halfway
             events.status("Writing .mailmap")
             let n = try await e.writeMailmap(r)
             events.say(n == 0 ? ".mailmap already credits every address." : "Added \(plural(n, "line", "lines")) to .mailmap and committed it.")
             if p.setRepoEmail { try await e.setLocalIdentity(r) }
-            let i = try await e.inspect(r)
+            let i = try await e.inspect(r, withStatus: false)
             guard push, !i.origin.isEmpty else { events.say("Not pushed."); return CleanOutcome(path: r, inspection: i, pushed: false) }
-            try Task.checkCancellation()
             events.status("Pushing")
             let result = try await e.push(r, force: false)
             guard result == .ok else { throw Failure("Push failed: \(result)") }
             events.say("Pushed.")
             return CleanOutcome(path: r, inspection: i, pushed: true)
         }
+        // Refused before the backup and undo point, not after them.
+        guard try await e.git(r, Engine.trackedChanges).isEmpty else { throw Failure(Engine.filesChanged) }
         try await safetyCopy(r, e, events)
+        try await passPointOfNoReturn(events)
         events.status("Cleaning history")
         try await e.rewrite(r)
         if p.signCommits, await e.canSign(r) { events.status("Signing commits"); try await e.resign(r) }
@@ -202,7 +254,6 @@ public struct Workspace: @unchecked Sendable {
         let big = try await e.largeFiles(r)
         if !big.isEmpty { throw Failure("Not pushed: \(big.map(\.path).joined(separator: ", ")) exceed GitHub's 100 MB limit.") }
         if let confirmPush, !(await confirmPush((r as NSString).lastPathComponent)) { events.say("Not pushed."); return CleanOutcome(path: r, inspection: i, pushed: false) }
-        try Task.checkCancellation()
         events.status("Pushing")
         let result = try await e.push(r)
         guard result == .ok else { throw Failure("Push failed: \(result)") }
@@ -227,6 +278,7 @@ public struct Workspace: @unchecked Sendable {
         let (e, _) = await engine(for: r, backups: backups, log: log)
         if await e.writeAccess(r) == .no { throw Failure(Self.notYours) }
         try await safetyCopy(r, e, events)
+        try await passPointOfNoReturn(events)
         events.status("Combining with the remote")
         return try await e.combineWithRemote(r)
     }

@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 #if os(Windows)
 import ucrt
 #endif
@@ -24,11 +25,24 @@ struct Params: Decodable {
     var paths: [String]?, folder: String?, path: String?
     var push: Bool?, backup: Bool?
     var target: RequestID?
+    var backupFolder: String?, backupsEnabled: Bool?, backupMode: String?, keepBackups: Int?
+    var profile: String?, scope: ScopeParams?, method: String?
 }
+
+struct ScopeParams: Decodable { var branches: [String]?, tags: Bool? }
 
 struct Request: Decodable { var id: RequestID; var method: String; var params: Params? }
 /// Just enough of a line to answer it when the rest is wrong.
-struct Probe: Decodable { var id: RequestID?; var method: String? }
+struct Probe: Decodable {
+    var id: RequestID?, method: String?
+    private enum Keys: String, CodingKey { case id, method }
+    /// Each key on its own, so a wrong-typed `method` still leaves the id readable.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        id = try? c.decodeIfPresent(RequestID.self, forKey: .id)
+        method = try? c.decodeIfPresent(String.self, forKey: .method)
+    }
+}
 
 /// A value that encodes as null when absent, so a key never disappears from a documented shape.
 struct Null<T: Encodable>: Encodable {
@@ -54,7 +68,22 @@ struct InspectionJSON: Encodable {
         lastCommit = Null(i.lastCommit); finderFiles = i.finderFiles; isClean = i.isClean
     }
 }
-struct RepoJSON: Encodable { let path: String, inspection: Null<InspectionJSON>, error: Null<String> }
+struct ScopeJSON: Encodable { let branches: Null<[String]>, tags: Bool }
+/// The app's saved choices for one repository; the defaults when it has none.
+struct ChoicesJSON: Encodable {
+    let profile: Null<String>, scope: ScopeJSON, method: String
+    init(_ r: StoredRepo?) {
+        profile = Null(r?.profile?.uuidString); scope = ScopeJSON(branches: Null(r?.scope?.branches), tags: r?.scope?.tags ?? true)
+        method = r?.method == "mailmap" ? "mailmap" : "rewrite"
+    }
+}
+struct RepoJSON: Encodable { let path: String, inspection: Null<InspectionJSON>, error: Null<String>, choices: ChoicesJSON }
+/// Every documented key is always present: `backupFolder` is null when unset.
+struct SettingsJSON: Encodable {
+    let backupFolder: Null<String>, backupsEnabled: Bool, backupMode: String, keepBackups: Int
+    init(_ s: StoredSettings) { backupFolder = Null(s.backupFolder); backupsEnabled = s.backupsEnabled; backupMode = s.backupMode; keepBackups = s.keepBackups }
+}
+struct CancelJSON: Encodable { let canceled: Bool, reason: Null<String> }
 struct ChangeJSON: Encodable {
     let sha: String, subject: String, date: Date, author: String, newAuthor: Null<String>, newCommitter: Bool
     let removedTrailers: [String], removedFooters: [String]
@@ -74,8 +103,13 @@ struct ProgressEvent: Encodable { let id: RequestID, event: String, done: Int64,
 public actor Server {
     var workspace: Workspace
     let version: String
-    private var running: [RequestID: Task<AnyResult, Error>] = [:]
-    private var stopped: Set<RequestID> = []
+    /// One lock for everything a cancel and a running request must agree on, so a stop and the point of no return never interleave.
+    private struct Flags { var tasks: [RequestID: Task<AnyResult, Error>] = [:], stopped = Set<RequestID>(), past = Set<RequestID>(), finished = Set<RequestID>() }
+    private let flags = Mutex(Flags())
+    static let backupsOn = "Backups are on in Settings. Turn them off there to clean without one."
+    static let tooLate = "Too late to stop: the history is being rewritten."
+    /// The longest request line accepted, in bytes.
+    static let maxLine = 1_048_576
 
     public init(workspace: Workspace, version: String) { self.workspace = workspace; self.version = version }
 
@@ -102,6 +136,7 @@ public actor Server {
 
     /// Answers one request line: events go to `emit` while it runs, and the returned line is the reply.
     public func reply(to line: String, emit: @escaping LineSink) async -> String {
+        guard line.utf8.count <= Self.maxLine else { return Self.failure(.null, "A request line may be at most 1 MB.") }
         let data = Data(line.utf8)
         guard let req = try? JSONDecoder().decode(Request.self, from: data), req.id != .null else {
             let id = (try? JSONDecoder().decode(Probe.self, from: data))?.id ?? .null
@@ -110,24 +145,50 @@ public actor Server {
         let id = req.id, p = req.params ?? Params()
         if req.method == "cancel" {
             guard let target = p.target else { return Self.failure(id, "cancel needs a target.") }
-            let live = running[target] != nil
-            if live { stopped.insert(target); running[target]?.cancel() }
-            return Self.encode(Success(id: id, result: AnyResult(value: ["canceled": live])))
+            let (live, late) = flags.withLock { f -> (Bool, Bool) in
+                guard let task = f.tasks[target], !f.finished.contains(target) else { return (false, false) }
+                if f.past.contains(target) { return (false, true) }
+                f.stopped.insert(target); task.cancel()
+                return (true, false)
+            }
+            return Self.encode(Success(id: id, result: AnyResult(value: CancelJSON(canceled: live, reason: Null(late ? Self.tooLate : nil)))))
         }
         let log: Log = { emit(Self.encode(TextEvent(id: id, event: "log", text: $0))) }
         let events = CleanEvents(say: { log($0 + "\n") },
                                  status: { emit(Self.encode(TextEvent(id: id, event: "status", text: $0))) },
-                                 bytes: { emit(Self.encode(ProgressEvent(id: id, event: "progress", done: $0, total: Null($1)))) })
-        let task = Task { AnyResult(value: try await self.dispatch(req.method, p, log, events)) }
-        running[id] = task
-        defer { running[id] = nil; stopped.remove(id) }
+                                 bytes: { emit(Self.encode(ProgressEvent(id: id, event: "progress", done: $0, total: Null($1)))) },
+                                 pointOfNoReturn: {
+                                     try self.flags.withLock { f in
+                                         if f.stopped.contains(id) { throw CancellationError() }
+                                         f.past.insert(id)
+                                     }
+                                 })
+        let task = Task {
+            // Finished is set before the result travels, so a cancel that arrives later is refused, not reported as honored.
+            defer { self.flags.withLock { _ = $0.finished.insert(id) } }
+            return AnyResult(value: try await self.dispatch(req.method, p, log, events))
+        }
+        flags.withLock { $0.tasks[id] = task }
+        defer { flags.withLock { f in f.tasks[id] = nil; f.stopped.remove(id); f.past.remove(id); f.finished.remove(id) } }
         do { return Self.encode(Success(id: id, result: try await task.value)) }
-        catch { return Self.failure(id, stopped.contains(id) ? "Stopped." : Workspace.message(error)) }
+        catch { return Self.failure(id, flags.withLock { $0.stopped.contains(id) } ? "Stopped." : Workspace.message(error)) }
     }
 
     private func need(_ value: String?, _ what: String, _ method: String) throws -> String {
         guard let value, !value.isEmpty else { throw Failure("\(method) needs \(what).") }
         return value
+    }
+
+    /// The repository root, if the user added it; only those are cleaned, undone, or combined.
+    private func chosen(_ path: String, _ ws: Workspace, _ log: @escaping Log) async throws -> String {
+        let r = try await ws.root(path, log: log)
+        guard ws.repos.contains(where: { $0.path == r }) else { throw Failure("Add this repository first.") }
+        return r
+    }
+
+    /// Changes a clean set aside and never put back come back first; one run at a time, so none is live.
+    private func recoverAside(_ r: String, _ ws: Workspace, _ log: @escaping Log) async throws {
+        if try await ws.engine(for: r, log: log).0.recoverAside(r) { log("Your uncommitted changes from a clean that was cut short are back.\n") }
     }
 
     private func dispatch(_ method: String, _ p: Params, _ log: @escaping Log, _ events: CleanEvents) async throws -> any Encodable {
@@ -148,10 +209,10 @@ public actor Server {
             for saved in ws.repos {
                 let full = URL(fileURLWithPath: saved.path).standardizedFileURL.path
                 guard let r = await ws.engine(for: full, log: { _ in }).0.root(of: full) else {
-                    out.append(RepoJSON(path: saved.path, inspection: Null(nil), error: Null("not available"))); continue
+                    out.append(RepoJSON(path: saved.path, inspection: Null(nil), error: Null("not available"), choices: ChoicesJSON(saved))); continue
                 }
-                do { out.append(RepoJSON(path: saved.path, inspection: Null(InspectionJSON(try await ws.engine(for: r, log: { _ in }).0.inspect(r))), error: Null(nil))) }
-                catch { out.append(RepoJSON(path: saved.path, inspection: Null(nil), error: Null(Workspace.message(error)))) }
+                do { out.append(RepoJSON(path: saved.path, inspection: Null(InspectionJSON(try await ws.engine(for: r, log: { _ in }).0.inspect(r))), error: Null(nil), choices: ChoicesJSON(saved))) }
+                catch { out.append(RepoJSON(path: saved.path, inspection: Null(nil), error: Null(Workspace.message(error)), choices: ChoicesJSON(saved))) }
             }
             return ["repos": out]
         case "add", "remove":
@@ -176,41 +237,57 @@ public actor Server {
             // Only a repository in the saved list is trusted with git status.
             let chosen = ws.repos.contains { $0.path == r }
             let i = try await ws.engine(for: r, log: log).0.inspect(r, withStatus: chosen)
-            return ["path": AnyResult(value: r), "inspection": AnyResult(value: InspectionJSON(i))]
+            return ["path": AnyResult(value: r), "inspection": AnyResult(value: InspectionJSON(i)),
+                    "choices": AnyResult(value: ChoicesJSON(ws.repos.first { $0.path == r }))]
         case "preview":
             let r = try await ws.root(try need(p.path, "a path", method), log: log)
             let e = await ws.engine(for: r, log: log).0
             return ["path": AnyResult(value: r), "changes": AnyResult(value: e.rules.plan(try await e.commits(r)).map(ChangeJSON.init))]
         case "clean":
-            let o = try await ws.clean(try need(p.path, "a path", method), push: p.push ?? false, backups: p.backup ?? true, log: log, events: events)
+            let r = try await chosen(try need(p.path, "a path", method), ws, log)
+            if p.backup == false, ws.settings.backupsEnabled { throw Failure(Self.backupsOn) }
+            try await recoverAside(r, ws, log)
+            let o = try await ws.clean(r, push: p.push ?? false, backups: p.backup ?? true, log: log, events: events)
             return ["path": AnyResult(value: o.path), "inspection": AnyResult(value: InspectionJSON(o.inspection)), "pushed": AnyResult(value: o.pushed)]
         case "undo":
-            let path = try need(p.path, "a path", method)
-            try await ws.undo(path, log: log)
-            let r = try await ws.root(path, log: log)
+            let r = try await chosen(try need(p.path, "a path", method), ws, log)
+            try await recoverAside(r, ws, log)
+            try await ws.undo(r, log: log)
             return ["path": AnyResult(value: r), "inspection": AnyResult(value: InspectionJSON(try await ws.engine(for: r, log: log).0.inspect(r)))]
         case "combine":
-            let path = try need(p.path, "a path", method)
-            let branches = try await ws.combine(path, backups: p.backup ?? true, log: log, events: events)
-            let r = try await ws.root(path, log: log)
+            let r = try await chosen(try need(p.path, "a path", method), ws, log)
+            if p.backup == false, ws.settings.backupsEnabled { throw Failure(Self.backupsOn) }
+            try await recoverAside(r, ws, log)
+            let branches = try await ws.combine(r, backups: p.backup ?? true, log: log, events: events)
             return ["path": AnyResult(value: r), "branches": AnyResult(value: branches),
                     "inspection": AnyResult(value: InspectionJSON(try await ws.engine(for: r, log: log).0.inspect(r)))]
         case "profiles.get":
             return ProfilesJSON(profiles: ws.profiles?.profiles ?? [], defaultID: Null(ws.profiles?.defaultID))
+        case "repo.set":
+            let r = try await chosen(try need(p.path, "a path", method), ws, log)
+            try workspace.setRepo(r, profile: p.profile, scope: p.scope.map { Scope(branches: $0.branches, tags: $0.tags ?? true) }, method: p.method)
+            return ["path": AnyResult(value: r), "choices": AnyResult(value: ChoicesJSON(workspace.repos.first { $0.path == r }))]
         case "settings.get":
-            return ws.settings
+            return SettingsJSON(ws.settings)
+        case "settings.set":
+            try ws.setSettings(backupFolder: p.backupFolder, backupsEnabled: p.backupsEnabled, backupMode: p.backupMode, keepBackups: p.keepBackups)
+            return SettingsJSON(ws.settings)
+        case "shutdown":
+            return ["ok": true]
         default:
             throw Failure("Unknown method \"\(method)\".")
         }
     }
 
-    /// Reads lines until they end: requests run one at a time in arrival order, and cancel runs at once.
+    /// Reads lines until they end or `shutdown`: requests run one at a time in arrival order, and cancel runs at once.
     public func run(lines: AsyncStream<String>, write: @escaping LineSink) async {
         let (work, queue) = AsyncStream.makeStream(of: String.self)
         let worker = Task { for await line in work { write(await self.reply(to: line, emit: write)) } }
-        for await line in lines where !line.isEmpty {
-            if (try? JSONDecoder().decode(Probe.self, from: Data(line.utf8)))?.method == "cancel" { write(await reply(to: line, emit: write)) }
+        for await line in lines where !line.allSatisfy(\.isWhitespace) {
+            let method = (try? JSONDecoder().decode(Probe.self, from: Data(line.utf8)))?.method
+            if method == "cancel" { write(await reply(to: line, emit: write)) }
             else { queue.yield(line) }
+            if method == "shutdown" { break }   // anything queued before it still runs; anything after is dropped
         }
         queue.finish()
         await worker.value   // a clean in progress finishes rather than being cut off mid-rewrite
@@ -220,10 +297,12 @@ public actor Server {
     public func runStandardIO() async {
         #if os(Windows)
         _ = _setmode(0, _O_BINARY); _ = _setmode(1, _O_BINARY)
+        #else
+        signal(SIGPIPE, SIG_IGN)   // a client that closes its read end must not kill serve mid-rewrite; the writes just fail
         #endif
         let (lines, input) = AsyncStream.makeStream(of: String.self)
         DispatchQueue.global().async {
-            var pending = Data()
+            var pending = Data(), skipping = false   // skipping: the rest of a line already answered as too long
             func emit(_ bytes: Data) {
                 var b = bytes
                 if b.last == 0x0D { b.removeLast() }   // a Windows client's WriteLine ends in CR LF
@@ -234,8 +313,12 @@ public actor Server {
                 if chunk.isEmpty { break }
                 pending.append(chunk)
                 while let end = pending.firstIndex(of: 0x0A) {
-                    emit(pending[..<end])
+                    if skipping { skipping = false } else { emit(pending[..<end]) }
                     pending = Data(pending[pending.index(after: end)...])
+                }
+                if skipping || pending.count > Server.maxLine {
+                    if !skipping { emit(pending.prefix(Server.maxLine + 1)); skipping = true }   // reply reads the length and refuses
+                    pending = Data()
                 }
             }
             if !pending.isEmpty { emit(pending) }
