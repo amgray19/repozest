@@ -12,10 +12,11 @@ public typealias Log = @Sendable (String) -> Void
 
 /// Hides credentials embedded in remote URLs before they reach the UI or the log.
 public func redact(_ s: String) -> String {
-    // Up to the LAST "@" before the path: a password may itself contain "@". Any letter case of the scheme.
-    s.replacingOccurrences(of: #"(?i)((?:https?|ftps?)://)[^/\s]*@"#, with: "$1", options: .regularExpression)
+    // Up to the LAST "@" in the host part: a password may itself contain "@". The host part ends at the first "/",
+    // "?", or "#", as git and curl read it, so masking can never change which host an address appears to name.
+    s.replacingOccurrences(of: #"(?i)((?:https?|ftps?)://)[^/?#\s]*@"#, with: "$1", options: .regularExpression)
         // ssh:// and git:// keep the user name (git@ is not a secret) and lose only a password.
-        .replacingOccurrences(of: #"(?i)((?:ssh|git)://[^/\s:@]*):[^/\s]*@"#, with: "$1@", options: .regularExpression)
+        .replacingOccurrences(of: #"(?i)((?:ssh|git)://[^/?#\s:@]*):[^/?#\s]*@"#, with: "$1@", options: .regularExpression)
 }
 
 /// The browser address for a remote, from either its SSH or HTTPS form.

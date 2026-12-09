@@ -339,6 +339,11 @@ func writeProbeIsClassified(code: Int32, output: String, expected: WriteAccess) 
     #expect(redact("HTTPS://user:token@github.com/o/r") == "HTTPS://github.com/o/r")
     #expect(redact("fetch ssh://sam:secret@host.example/o/r failed") == "fetch ssh://sam@host.example/o/r failed")
     #expect(redact("ssh://git@github.com/o/r") == "ssh://git@github.com/o/r", "a user name alone is not a secret")
+    // Git contacts the host before "?" or "#": masking must not make these look like github.com, or the reverse.
+    for trick in ["https://evil.example?@github.com/o/r", "https://evil.example#@github.com/o/r", "https://github.com?x=@evil.example/o/r"] {
+        #expect(redact(trick) == trick)
+        #expect(GitHub.slug(trick) == nil)
+    }
     #expect(redact("mail sam@example.com about https://github.com/o/r") == "mail sam@example.com about https://github.com/o/r")
 }
 
