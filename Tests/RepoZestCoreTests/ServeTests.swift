@@ -206,17 +206,22 @@ private let builtBinary: String? = {
 @Test(.enabled(if: builtBinary != nil)) func theBuiltProcessSpeaksTheProtocol() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
     let data = "\(f.tmp)/data"
-    let p = Process(), input = Pipe(), output = Pipe()
+    let p = Process(), input = Pipe(), output = Pipe(), errors = Pipe()
     p.executableURL = URL(fileURLWithPath: builtBinary!)
     p.arguments = ["serve", "--data-folder", data]
-    p.standardInput = input; p.standardOutput = output; p.standardError = FileHandle.nullDevice
+    p.standardInput = input; p.standardOutput = output; p.standardError = errors
     try Tool.exclusive { try p.run() }
+    // A stuck child fails the test instead of holding the run until the CI timeout.
+    let watchdog = DispatchWorkItem { if p.isRunning { p.terminate() } }
+    DispatchQueue.global().asyncAfter(deadline: .now() + 90, execute: watchdog)
+    defer { watchdog.cancel() }
     let requests = ["{\"id\":\"é\",\"method\":\"add\",\"params\":{\"paths\":[\"\(f.repo)\"]}}", "garbage", "{\"id\":2,\"method\":\"list\"}"]
     try input.fileHandleForWriting.write(contentsOf: Data((requests.joined(separator: "\n") + "\n").utf8))
     try input.fileHandleForWriting.close()
     let out = output.fileHandleForReading.readDataToEndOfFile()
     p.waitUntilExit()
-    #expect(p.terminationStatus == 0)
+    let said = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    #expect(p.terminationStatus == 0, "stderr: \(said); stdout: \(String(decoding: out, as: UTF8.self))")
     #expect(!out.contains(0x0D), "no newline translation")
     let r = String(decoding: out, as: UTF8.self).split(separator: "\n").map { Session.parse(String($0)) }
     #expect(r.count == 3 && r[0]["id"] as? String == "é" && r[1]["id"] is NSNull && r[2]["id"] as? Int == 2)
