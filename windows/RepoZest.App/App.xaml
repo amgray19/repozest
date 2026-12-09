@@ -1,0 +1,23 @@
+<Application
+    x:Class="RepoZest.App.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+            </ResourceDictionary.MergedDictionaries>
+            <!-- Brand teal. Light theme: #0F766E. Dark theme (and high contrast, which falls back to Default): #5EEAD4. -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <Color x:Key="SystemAccentColor">#0F766E</Color>
+                    <SolidColorBrush x:Key="BrandAccentBrush" Color="#0F766E" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Default">
+                    <Color x:Key="SystemAccentColor">#5EEAD4</Color>
+                    <SolidColorBrush x:Key="BrandAccentBrush" Color="#5EEAD4" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>
