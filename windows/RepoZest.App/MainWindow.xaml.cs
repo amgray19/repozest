@@ -4,7 +4,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using RepoZest.Engine;
 using RepoZest.Engine.ViewModels;
-using Windows.Storage.Pickers;
 using WinRT.Interop;
 
 namespace RepoZest.App;
@@ -27,19 +26,19 @@ public sealed partial class MainWindow : Window
 
     async void OnAdd(object sender, RoutedEventArgs e)
     {
-        var folder = await PickFolderAsync();
+        var folder = await PickFolderAsync("Add a Repository");
         if (folder is not null) await Vm.AddAsync([folder]);
     }
 
     async void OnChooseBackupFolder(object sender, RoutedEventArgs e)
     {
-        var folder = await PickFolderAsync();
+        var folder = await PickFolderAsync("Choose a Backup Folder");
         if (folder is not null) await Vm.SetBackupFolderAsync(folder);
     }
 
     async void OnScan(object sender, RoutedEventArgs e)
     {
-        var folder = await PickFolderAsync();
+        var folder = await PickFolderAsync("Find Repositories In");
         if (folder is null) return;
         var found = await Vm.ScanAsync(folder);
         if (found is null) return;
@@ -129,6 +128,63 @@ public sealed partial class MainWindow : Window
 
     void OnToggleLog(object sender, RoutedEventArgs e) => Vm.LogExpanded = !Vm.LogExpanded;
 
+    async void OnSettings(object sender, RoutedEventArgs e)
+    {
+        var current = await Vm.LoadSettingsAsync();
+        if (current is null) return;
+        var enabled = new ToggleSwitch { Header = "Back up before every clean", IsOn = current.BackupsEnabled, OnContent = "On", OffContent = "Off" };
+        var folder = new TextBox { Text = current.BackupFolder ?? "", PlaceholderText = "Choose a folder outside your repositories", IsReadOnly = true, MinWidth = 300 };
+        var browse = new Button { Content = "Browse..." };
+        browse.Click += (_, _) => { if (Win32FolderPicker.Pick(WindowNative.GetWindowHandle(this), "Choose a Backup Folder") is { } f) folder.Text = f; };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { folder, browse } };
+        var mode = new ComboBox { Header = "Backup format", ItemsSource = new[] { "archive", "files" }, SelectedItem = current.BackupMode, MinWidth = 160 };
+        var keep = new NumberBox { Header = "Backups to keep per repository (0 keeps all)", Minimum = 0, Value = current.KeepBackups, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact, MinWidth = 160 };
+        var panel = new StackPanel
+        {
+            Spacing = 14,
+            Children =
+            {
+                enabled,
+                new StackPanel { Spacing = 4, Children = { new TextBlock { Text = "Backup folder" }, row } },
+                mode,
+                keep,
+                new TextBlock { Text = "An archive is one .tar file per backup. Files copies the whole repository folder.", TextWrapping = TextWrapping.WrapWholeWords, Opacity = 0.7 },
+            },
+        };
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot, Title = "Settings", Content = panel,
+            PrimaryButtonText = "Save", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary,
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        await Vm.SaveSettingsAsync(new BackupSettings(folder.Text.Length == 0 ? null : folder.Text, (string)mode.SelectedItem, enabled.IsOn, (int)(double.IsNaN(keep.Value) ? 0 : keep.Value)));
+    }
+
+    async void OnHelp(object sender, RoutedEventArgs e)
+    {
+        var steps = new (string Head, string Body)[]
+        {
+            ("What it does", "RepoZest rewrites a repository's Git history so your commits, and the commits of AI agents working for you, are credited to you. AI co-author lines are removed. Other people keep their credit."),
+            ("1. Add repositories", "File > Add Repository picks one repository. File > Scan Folder finds every repository under a folder."),
+            ("2. Set a backup folder", "File > Settings. Choose a folder outside your repositories. Each clean saves a backup there first."),
+            ("3. Preview, then clean", "Pick a repository and use Preview Changes to see what would change. Clean Now rewrites it locally. Clean and Push also pushes the result."),
+            ("4. Undo", "Every clean saves an undo point. Repository > Undo Last Clean puts the old history back."),
+            ("Safe by design", "RepoZest refuses to rewrite a repository with uncommitted changes, never force-pushes over commits you don't have, and never touches a repository whose remote isn't yours."),
+        };
+        var panel = new StackPanel { Spacing = 10 };
+        foreach (var (head, body) in steps)
+        {
+            panel.Children.Add(new TextBlock { Text = head, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            panel.Children.Add(new TextBlock { Text = body, TextWrapping = TextWrapping.WrapWholeWords, Opacity = 0.85 });
+        }
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot, Title = "How RepoZest works", CloseButtonText = "Close",
+            Content = new ScrollViewer { Content = panel, MaxHeight = 460, Width = 460 },
+        };
+        await dialog.ShowAsync();
+    }
+
     async void OnAbout(object sender, RoutedEventArgs e) =>
         await ShowMessageAsync("About RepoZest",
             $"RepoZest for Windows. Free and open source (MIT), from Leftward Labs.\nEngine version: {(Vm.EngineVersion.Length == 0 ? "unknown" : Vm.EngineVersion)}");
@@ -137,14 +193,8 @@ public sealed partial class MainWindow : Window
 
     // MARK: dialogs and pickers
 
-    async Task<string?> PickFolderAsync()
-    {
-        var picker = new FolderPicker();
-        picker.FileTypeFilter.Add("*");
-        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
-        var folder = await picker.PickSingleFolderAsync();
-        return folder?.Path;
-    }
+    Task<string?> PickFolderAsync(string title = "Choose a folder") =>
+        Task.FromResult(Win32FolderPicker.Pick(WindowNative.GetWindowHandle(this), title));
 
     async Task<bool> ConfirmAsync(string title, string body, string primary)
     {

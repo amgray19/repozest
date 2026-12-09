@@ -218,6 +218,22 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         NeedsBackupFolder = setup.Any(s => !s.Ok && s.Kind == "backups");
     }
 
+    /// The saved backup settings, or null when they could not be read (the error is shown).
+    public async Task<BackupSettings?> LoadSettingsAsync()
+    {
+        BackupSettings? settings = null;
+        return await Run("Reading settings", async ct => settings = await Client.SettingsGetAsync(ct)) ? settings : null;
+    }
+
+    /// Saves every backup setting at once and updates the Setup bar to match.
+    public Task<bool> SaveSettingsAsync(BackupSettings s) =>
+        Run("Saving settings", async ct =>
+        {
+            var saved = await Client.SettingsSetAsync(s.BackupFolder ?? "", s.BackupsEnabled, s.BackupMode, s.KeepBackups, ct);
+            var has = !string.IsNullOrEmpty(saved.BackupFolder);
+            ShowSetup(_setup.Select(i => i.Kind == "backups" ? i with { Ok = has || !saved.BackupsEnabled, Detail = has ? saved.BackupFolder! : "No backup folder chosen" } : i).ToList());
+        });
+
     /// Saves `folder` as the backup folder. The engine refuses a path that is not a full path; its message is shown.
     public Task<bool> SetBackupFolderAsync(string folder) =>
         Run("Saving the backup folder", async ct =>

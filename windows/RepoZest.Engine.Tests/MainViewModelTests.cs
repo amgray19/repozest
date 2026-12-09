@@ -74,6 +74,28 @@ public class MainViewModelTests
     }
 
     [Fact]
+    public async Task SavingSettingsSendsEveryKeyAndClearsTheSetupBar()
+    {
+        var (vm, fake) = Make(h =>
+        {
+            h["settings.get"] = _ => ["""{"result":{"backupFolder":null,"backupMode":"archive","backupsEnabled":true,"keepBackups":0}}"""];
+            h["settings.set"] = _ => ["""{"result":{"backupFolder":"D:/B","backupMode":"files","backupsEnabled":true,"keepBackups":3}}"""];
+        });
+        await vm.InitializeAsync();
+
+        var loaded = await vm.LoadSettingsAsync();
+        var ok = await vm.SaveSettingsAsync(new BackupSettings("D:/B", "files", true, 3));
+
+        Assert.Equal("archive", loaded!.BackupMode);
+        Assert.True(ok);
+        Assert.False(vm.NeedsBackupFolder);
+        var sent = fake.Written.Last(l => l.Contains("settings.set"));
+        Assert.Contains("\"backupMode\":\"files\"", sent);
+        Assert.Contains("\"keepBackups\":3", sent);
+        await vm.DisposeAsync();
+    }
+
+    [Fact]
     public async Task AnEmptyListShowsTheWelcome()
     {
         var (vm, _) = Make(h => h["list"] = _ => ["""{"result":{"repos":[]}}"""]);

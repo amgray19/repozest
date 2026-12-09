@@ -44,6 +44,7 @@
                     </MenuFlyoutItem.KeyboardAccelerators>
                 </MenuFlyoutItem>
                 <MenuFlyoutSeparator />
+                <MenuFlyoutItem Text="Settings..." Click="OnSettings" AutomationProperties.Name="Settings" />
                 <MenuFlyoutItem Text="Exit" Click="OnExit" AutomationProperties.Name="Exit" />
             </MenuBarItem>
             <MenuBarItem Title="Repository">
@@ -78,6 +79,12 @@
                 </MenuFlyoutItem>
             </MenuBarItem>
             <MenuBarItem Title="Help">
+                <MenuFlyoutItem Text="How RepoZest Works" Click="OnHelp" AutomationProperties.Name="How RepoZest Works">
+                    <MenuFlyoutItem.KeyboardAccelerators>
+                        <KeyboardAccelerator Key="F1" />
+                    </MenuFlyoutItem.KeyboardAccelerators>
+                </MenuFlyoutItem>
+                <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="About RepoZest" Click="OnAbout" AutomationProperties.Name="About RepoZest" />
             </MenuBarItem>
         </MenuBar>
