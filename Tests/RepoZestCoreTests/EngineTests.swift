@@ -335,6 +335,11 @@ func writeProbeIsClassified(code: Int32, output: String, expected: WriteAccess) 
     #expect(webURL("git@github.com:o/r.git")?.absoluteString == "https://github.com/o/r")
     #expect(webURL("https://github.com/o/r.git")?.absoluteString == "https://github.com/o/r")
     #expect(redact("https://user:token@github.com/o/r") == "https://github.com/o/r")
+    #expect(redact("https://sam:p@ssw0rd@github.com/o/r.git") == "https://github.com/o/r.git", "a password containing @ is hidden whole")
+    #expect(redact("HTTPS://user:token@github.com/o/r") == "HTTPS://github.com/o/r")
+    #expect(redact("fetch ssh://sam:secret@host.example/o/r failed") == "fetch ssh://sam@host.example/o/r failed")
+    #expect(redact("ssh://git@github.com/o/r") == "ssh://git@github.com/o/r", "a user name alone is not a secret")
+    #expect(redact("mail sam@example.com about https://github.com/o/r") == "mail sam@example.com about https://github.com/o/r")
 }
 
 @Test func brandColorsPassContrast() {
