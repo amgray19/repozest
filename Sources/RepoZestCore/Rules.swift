@@ -24,6 +24,7 @@ public struct PlannedChange: Sendable, Equatable, Identifiable {
     public let newCommitter: Bool
     public let removedTrailers: [String]
     public let removedFooters: [String]
+    public var removesFinderFiles = false
     public var id: String { sha }
 }
 
@@ -208,16 +209,17 @@ public struct Rules: Sendable {
     func claimed(_ name: String, _ email: String) -> Bool { [.alias, .ai].contains(role(name, email)) }
 
     /// Every commit the clean would change, newest first, and how.
-    public func plan(_ commits: [Commit]) -> [PlannedChange] {
+    public func plan(_ commits: [Commit], finderCommits: Set<String> = []) -> [PlannedChange] {
         commits.compactMap { c in
             let author = "\(c.authorName) <\(c.authorEmail)>"
             let newAuthor = claimed(c.authorName, c.authorEmail) ? identity.line : nil
             let newCommitter = claimed(c.committerName, c.committerEmail)
             let trailers = coAuthors(in: c.message).filter(strips).map { "Co-authored-by: " + $0.trimmingCharacters(in: .whitespaces) }
             let foot = footers(in: c.message)
-            guard newAuthor != nil || newCommitter || !trailers.isEmpty || !foot.isEmpty else { return nil }
+            let finder = finderCommits.contains(c.sha)
+            guard newAuthor != nil || newCommitter || !trailers.isEmpty || !foot.isEmpty || finder else { return nil }
             return PlannedChange(sha: c.sha, subject: c.subject, date: c.date, author: author, newAuthor: newAuthor,
-                                 newCommitter: newCommitter, removedTrailers: trailers, removedFooters: foot)
+                                 newCommitter: newCommitter, removedTrailers: trailers, removedFooters: foot, removesFinderFiles: finder)
         }
         .sorted { $0.date > $1.date }
     }

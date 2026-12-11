@@ -146,6 +146,14 @@ public struct GitHub: Sendable {
         return (String(parts[0]), String(parts[1]))
     }
 
+    /// Every GitHub, update, and AI-list request. No disk cache: URLSession.shared writes each request, the token header
+    /// included, to Cache.db.
+    public static let session: URLSession = {
+        let c = URLSessionConfiguration.ephemeral
+        c.urlCache = nil
+        return URLSession(configuration: c)
+    }()
+
     static let decoder: JSONDecoder = {
         let d = JSONDecoder()
         d.keyDecodingStrategy = .convertFromSnakeCase
@@ -167,7 +175,7 @@ public struct GitHub: Sendable {
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
-        let (data, response) = try await URLSession.shared.data(for: req)
+        let (data, response) = try await Self.session.data(for: req)
         return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
 

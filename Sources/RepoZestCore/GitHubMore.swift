@@ -154,7 +154,7 @@ extension GitHub {
         req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         var c = URLComponents(); c.queryItems = fields.map { URLQueryItem(name: $0.key, value: $0.value) }
         req.httpBody = Data((c.percentEncodedQuery ?? "").utf8)
-        let (data, response) = try await URLSession.shared.data(for: req)
+        let (data, response) = try await session.data(for: req)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure(String(localized: "GitHub sign-in isn't available right now.")) }
         return try decoder.decode(T.self, from: data)
     }

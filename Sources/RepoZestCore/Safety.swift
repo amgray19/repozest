@@ -188,7 +188,12 @@ extension Engine {
 
     public func verifyBackup(_ dest: String, of repo: String) async throws {
         let expected = try await git(repo, ["rev-list", "--all", "--count"])
+        let refList = ["for-each-ref", "--format=%(objectname) %(refname)"]
+        let refs = try await git(repo, refList)
         func check(_ copy: String) async throws -> Bool {
+            guard !Self.isLink("\(copy)/.git") else {
+                throw Failure(String(localized: "\(".git") is a link to another place, so a backup would not hold your history. Move the real data there, or clean a separate clone."))
+            }
             // Errors and findings together: fsck reports some damage only on stderr.
             let said = Mutex("")
             let code = try await Tool.run("git", ["fsck", "--no-dangling", "--no-progress"], in: copy, env: Self.englishEnv,
@@ -208,13 +213,16 @@ extension Engine {
                 throw Failure(n.map { String(localized: "The backup at \(dest) has \($0) commits and the repository has \(String(describing: expected)), so history was not rewritten.") }
                           ?? String(localized: "The backup at \(dest) has no readable commits and the repository has \(String(describing: expected)), so history was not rewritten."))
             }
+            guard try await git(copy, refList) == refs else {
+                throw Failure(String(localized: "The backup at \(dest) doesn't have the same branches and tags as the repository, so history was not rewritten."))
+            }
             return excused
         }
         var emptyTreeOnly = false
         if dest.hasSuffix(".tar") {
             let name = (repo as NSString).lastPathComponent
             try await scratch { dir in
-                try await must("tar", ["-xf", dest, "-C", dir, "./\(name)/.git"], shown: "tar -x (checking the backup)")
+                try await must("tar", ["-xf", dest, "-C", dir, "./\(Self.tarLiteral(name))/.git"], shown: "tar -x (checking the backup)")
                 emptyTreeOnly = try await check("\(dir)/\(name)")
             }
         } else {
@@ -287,7 +295,7 @@ extension Engine {
         #endif
         do {
             if backup.isArchive {
-                try await must("tar", ["-xf", backup.path, "-C", original.deletingLastPathComponent().path, "./\(original.lastPathComponent)"],
+                try await must("tar", ["-xf", backup.path, "-C", original.deletingLastPathComponent().path, "./\(Self.tarLiteral(original.lastPathComponent))"],
                                shown: "tar -x \(backup.name)")
             } else {
                 try fm.createDirectory(at: original, withIntermediateDirectories: false)

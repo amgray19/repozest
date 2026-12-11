@@ -113,9 +113,11 @@ extension Repo {
             StatusStyle(symbol: "arrow.triangle.2.circlepath", color: .brandText, title: step, detail: String(localized: "Keep RepoZest open until this finishes."))
         case .done(let s):
             StatusStyle(symbol: "checkmark.circle.fill", color: .green, title: s,
-                        detail: info.origin.isEmpty ? String(localized: "There's no origin remote, so nothing was pushed.") : String(localized: "The clean history is on the remote."))
+                        detail: info.origin.isEmpty ? String(localized: "There's no origin remote, so nothing was pushed.")
+                            : s == RepoStatus.pushedAsIs ? String(localized: "Pushed from this Mac. This was not a verified clean.")
+                            : String(localized: "The clean history is on the remote."))
         case .skipped(let s):
-            StatusStyle(symbol: "forward.end.circle", color: .secondary, title: s, detail: String(localized: "The clean history is only on this Mac. Push it when you're ready."))
+            StatusStyle(symbol: "forward.end.circle", color: .secondary, title: s, detail: s == RepoStatus.leftUnpushed ? String(localized: "Nothing was cleaned or pushed.") : String(localized: "The clean history is only on this Mac. Push it when you're ready."))
         case .tooLarge:
             StatusStyle(symbol: "externaldrive.badge.xmark", color: .red, title: String(localized: "A file is too large for GitHub"),
                         detail: String(localized: "GitHub rejects files over 100 MB. Strip files over 95 MB from the history, then push again."))

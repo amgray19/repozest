@@ -100,12 +100,13 @@ do {
     case "preview":
         let r = try await target()
         let (e, _) = await engine(for: r)
-        let plan = e.rules.plan(try await e.commits(r))
+        let plan = e.rules.plan(try await e.commits(r), finderCommits: try await e.finderCommits(r))
         say("\(plural(plan.count, "commit changes", "commits change")):")
         for c in plan {
             say("\(c.sha.prefix(8))  \(c.subject)")
             if let to = c.newAuthor { say("          author \(c.author) -> \(to)") }
             for l in c.removedTrailers + c.removedFooters { say("          - \(l)") }
+            if c.removesFinderFiles { say("          - .DS_Store files") }
         }
 
     case "share":
@@ -129,7 +130,7 @@ do {
         let r = try await target()
         let (e, _) = await engine(for: r)
         let found = try await e.scanSecrets(r)
-        say(found.isEmpty ? "No keys, tokens, or credential files found." : "\(plural(found.count, "possible secret", "possible secrets")):")
+        say(found.isEmpty ? "No keys, tokens, or credential files found. Files over 1 MB and binary files aren't searched for keys." : "\(plural(found.count, "possible secret", "possible secrets")):")
         for s in found { say("  \(s.label): \(s.kind == .file ? s.path : "\(s.preview) in \(s.path)")") }
         if !found.isEmpty { say("Remove them from the RepoZest app (Safety > Secrets), then revoke or rotate each key.") }
 

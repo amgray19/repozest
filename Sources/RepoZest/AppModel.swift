@@ -25,6 +25,8 @@ enum DirtyAction: String, CaseIterable, Identifiable, Codable {
 enum RepoStatus: Equatable {
     /// Compared by value (the Trash step, the collaborator note), so every site uses this one string.
     static let pushed = String(localized: "Pushed")
+    static let pushedAsIs = String(localized: "Pushed as is")
+    static let leftUnpushed = String(localized: "Left as is, not pushed")
     case inspecting, ready, working(String), done(String), skipped(String)
     case tooLarge, protected, auth, failed(String)   // push failures: retryable
     case remoteAhead(RemoteGap, [String])            // origin has commits this copy lacks; never pushed over
@@ -72,6 +74,9 @@ struct Repo: Identifiable {
     var hookOverride: Bool?
     var name: String { (id as NSString).lastPathComponent }
     var notYours: Bool { access == .no }
+    /// Whether this session has asked the remote if this Mac may push.
+    var probed = false
+    var cleanVerified: Bool { verification?.ok == true && info.isClean }
     var needsYou: Bool {
         switch status { case .error, .remoteAhead: true; default: status.pushFailed }
     }
@@ -163,6 +168,7 @@ struct SavedProfiles: Codable {
     private(set) var hasLog = false
     var showConsole = false
     var scanning: String?
+    var scanFailed = 0
     var secretsScanning: Set<String> = []
     var candidates: [Candidate] = []
     var showScan = false
@@ -613,10 +619,9 @@ struct SavedProfiles: Codable {
         }
     }
 
-    /// Reads each repo, then asks each remote whether this Mac may push, then sorts out duplicate copies.
+    /// Reads each repo and asks its remote whether this Mac may push, then sorts out duplicate copies.
     func inspectAll(_ ids: [String]) async {
         await forEach(ids) { await self.inspect($0) }
-        await forEach(ids) { await self.probe($0) }
         await markDuplicates()
         await forEach(ids) { await self.loadGitHubInfo([$0]) }
     }
@@ -634,7 +639,7 @@ struct SavedProfiles: Codable {
         guard let r = repo(id), !r.info.origin.isEmpty else { return }
         let access = await engine(for: id).writeAccess(id)
         // A probe that can't decide (timeout, network) never clears a known Not Yours.
-        update(id) { if access != .unknown || $0.access != .no { $0.access = access } }
+        update(id) { $0.probed = true; if access != .unknown || $0.access != .no { $0.access = access } }
         if access == .no { append("\(r.name): \(redact(r.info.origin)) does not accept pushes from you, so it is marked Not Yours.\n") }
     }
 
@@ -740,6 +745,10 @@ struct SavedProfiles: Codable {
                 $0.info = info; $0.undoDate = undo; $0.hook = hook
                 // A hook put in by hand, before or outside the every-repository setting, is this repository's own choice.
                 if hook == .installed, $0.hookOverride == nil, !hookAll { $0.hookOverride = true }
+            }
+            // Asked before the repository leaves .inspecting, so nothing runs on or hooks someone else's project.
+            if repo(id)?.probed == false { await probe(id) }
+            update(id) {
                 if let held { $0.status = .error(held) } else if $0.status == .inspecting { $0.status = .ready }
             }
             await applyHook(id)
@@ -763,7 +772,7 @@ struct SavedProfiles: Codable {
     func refreshAll() {
         guard !running else { return }
         Task {
-            for r in repos { update(r.id) { $0.status = .inspecting; $0.verification = nil } }
+            for r in repos { update(r.id) { $0.status = .inspecting; $0.verification = nil; $0.probed = false } }
             await inspectAll(repos.map(\.id))
         }
     }
@@ -776,10 +785,10 @@ struct SavedProfiles: Codable {
         updateProfile(p)
     }
 
-    /// Clones made only to be cleaned go to the Trash once their clean history is on GitHub. The backup stays.
+    /// Clones made only to be cleaned go to the Trash once their verified clean history is on GitHub. Any backup stays.
     func trashPushedClones(_ ids: [String]) {
         for id in ids {
-            guard let r = repo(id), r.trashAfterPush, r.status == .done(RepoStatus.pushed) else { continue }
+            guard let r = repo(id), r.trashAfterPush, r.status == .done(RepoStatus.pushed), r.cleanVerified, !r.info.dirty else { continue }
             do {
                 try FileManager.default.trashItem(at: URL(fileURLWithPath: id), resultingItemURL: nil)
                 repos.removeAll { $0.id == id }
@@ -841,6 +850,7 @@ struct SavedProfiles: Codable {
             }
             var found = tally.found.sorted { $0.key < $1.key }.map(\.value)
             let notMine = tally.notMine
+            scanFailed = tally.failed
             let older = await olderCopies(found)
             for i in found.indices { if let live = older[found[i].id] { found[i].olderThan = live; found[i].pick = false } }
             append("Scanned \(base.path): \(paths.count) found, \(found.count) need cleaning, \(notMine) with none of your commits left out"
@@ -879,7 +889,7 @@ struct SavedProfiles: Codable {
 
     func run(only ids: [String]? = nil, job forcedJob: Job? = nil, confirm: Bool? = nil) {
         guard !running else { return }
-        let targets = ids.map { ids in repos.filter { ids.contains($0.id) } } ?? repos
+        let targets = (ids.map { ids in repos.filter { ids.contains($0.id) } } ?? repos).filter { $0.status != .inspecting }
         let jobs = targets.compactMap { r in (forcedJob ?? job(for: r, forced: ids != nil)).map { (r.id, $0) } }
         guard !jobs.isEmpty else { return }
         let run = PendingRun(jobs: jobs.map { (repo: $0.0, job: $0.1) })
@@ -891,13 +901,24 @@ struct SavedProfiles: Codable {
             }
             if let problem = backupProblem { alert(String(localized: "Backups aren't available"), problem); return }
         }
-        if confirm.map({ !$0 }) ?? autoPush { start(run, push: true) } else { pendingRun = run }
+        let shared = jobs.contains { id, job in
+            switch job {
+            case .takeRemote, .combine: false
+            default: repo(id).map { $0.method == .rewrite && othersHaveCopies($0) } ?? false
+            }
+        }
+        if confirm.map({ !$0 }) ?? (autoPush && !shared) { start(run, push: true) } else { pendingRun = run }
     }
 
     /// Runs every job without stopping to ask: the confirmation sheet already showed what will happen.
     func start(_ run: PendingRun, push: Bool) {
         // Something else (a scheduled clean) may have started while the sheet was open: say so and keep the sheet.
         guard !running else { alert(String(localized: "RepoZest is busy"), String(localized: "Another task is running. Try again when it finishes.")); return }
+        // A scan finishing mid-run would tick findings nobody has seen, and the clean would remove them.
+        if run.cleans, run.jobs.contains(where: { secretsScanning.contains($0.repo) }) {
+            alert(String(localized: "Still scanning for secrets"), String(localized: "Wait for the scan to finish and review what it found, then run again."))
+            return
+        }
         pendingRun = nil
         running = true; stopRequested = false; done = 0; total = run.jobs.count
         Task {
@@ -948,7 +969,9 @@ struct SavedProfiles: Codable {
         if case .remoteAhead(.alreadyRewritten, _) = repo(id)?.status {
             if let problem = backupProblem { alert(String(localized: "Backups aren't available"), problem); return }
             guard alert(String(localized: "Use the remote's version of \((id as NSString).lastPathComponent)?"),
-                        String(localized: "This copy is backed up first, then its branches are moved to the remote's cleaned history. The files stay the same."),
+                        backupsEnabled
+                            ? String(localized: "This copy is backed up first, then its branches are moved to the remote's cleaned history. The files stay the same.")
+                            : String(localized: "Backups are off, so only an undo point is saved first (Undo Last Clean restores it). Then its branches are moved to the remote's cleaned history. The files stay the same."),
                         confirm: String(localized: "Use Remote Version")) else { return }
         }
         run(only: [id], job: .takeRemote, confirm: false)
@@ -1004,7 +1027,7 @@ struct SavedProfiles: Codable {
         NSWorkspace.shared.open([URL(fileURLWithPath: id)], withApplicationAt: URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app"),
                                 configuration: NSWorkspace.OpenConfiguration())
     }
-    func retryFailed() { run(only: failed.map(\.id), job: .push, confirm: false) }
+    func retryFailed() { run(only: failed.map(\.id), job: .push) }
 
     /// Details for the run report, filled in as each repo runs.
     @ObservationIgnored private var report: [String: RunResult] = [:]
@@ -1014,7 +1037,7 @@ struct SavedProfiles: Codable {
     var backupFraction: [String: Double] = [:]
 
     /// A safety copy before history changes: the backup folder when backups are on, and always a local undo point.
-    private func safetyCopy(_ id: String, _ engine: Engine, backups: Bool) async throws {
+    func safetyCopy(_ id: String, _ engine: Engine, backups: Bool) async throws {
         if backups {
             setStatus(id, String(localized: "Backing up"))
             let total = await Engine.backupSize(id)
@@ -1052,9 +1075,10 @@ struct SavedProfiles: Codable {
     private func process(_ id: String, _ job: Job, push: Bool, engine: Engine, profile: Profile, backups: Bool) async {
         let name = (id as NSString).lastPathComponent
         append("\n===== \(name) (\(profile.label): \(profile.identity.line)) =====\n")
-        update(id) { $0.verification = nil; $0.largeFiles = [] }
+        // A push alone changes no history, so it keeps what the last clean verified.
+        update(id) { if case .push = job {} else { $0.verification = nil }; $0.largeFiles = [] }
         report[id] = RunResult(id: id, status: .ready, before: repo(id)?.info.analysis ?? Analysis())
-        var force = true
+        let force = repo(id)?.method != .mailmap
         do {
             if repo(id)?.notYours == true { throw Failure(String(localized: "The remote doesn't accept pushes from you, so RepoZest leaves this repository alone.")) }
             switch job {
@@ -1091,7 +1115,6 @@ struct SavedProfiles: Codable {
                     setStatus(id, String(localized: "Writing .mailmap"))
                     let n = try await engine.writeMailmap(id)
                     append(n == 0 ? ".mailmap already credits every address.\n" : "Added \(plural(n, "line", "lines", english: true)) to .mailmap and committed it.\n")
-                    force = false
                 } else {
                     try await safetyCopy(id, engine, backups: backups)
                     setStatus(id, String(localized: "Rewriting history")); try await engine.rewrite(id)
@@ -1134,7 +1157,7 @@ struct SavedProfiles: Codable {
                 force ? (String(localized: "Cleaned on this Mac"), String(localized: "Cleaned, not pushed"))
                       : (String(localized: "Credited with .mailmap on this Mac"), String(localized: "Credited with .mailmap, not pushed"))
             } else {
-                (String(localized: "Left as is on this Mac"), String(localized: "Left as is, not pushed"))
+                (String(localized: "Left as is on this Mac"), RepoStatus.leftUnpushed)
             }
             guard !info.origin.isEmpty else { update(id) { $0.status = .done(local) }; return }
             guard push else { update(id) { $0.status = .skipped(unpushed) }; return }
@@ -1145,7 +1168,12 @@ struct SavedProfiles: Codable {
                 update(id) { $0.largeFiles = big; $0.status = .tooLarge }
                 return
             }
-            try await self.push(id, engine, force: force)
+            let done = if case .clean = job {
+                force ? RepoStatus.pushed : String(localized: "Credited with .mailmap and pushed")
+            } else {
+                force && repo(id)?.cleanVerified == true ? RepoStatus.pushed : RepoStatus.pushedAsIs
+            }
+            try await self.push(id, engine, force: force, done: done)
         } catch let gap as RemoteAhead {
             append("STOPPED: \(message(gap))\n")
             update(id) { $0.status = .remoteAhead(gap.gap, gap.branches) }
@@ -1169,12 +1197,12 @@ struct SavedProfiles: Codable {
         }
     }
 
-    private func push(_ id: String, _ engine: Engine, force: Bool = true) async throws {
+    private func push(_ id: String, _ engine: Engine, force: Bool = true, done: String) async throws {
         setStatus(id, String(localized: "Pushing"))
         let result = try await engine.push(id, force: force)
         update(id) {
             $0.status = switch result {
-            case .ok: .done(force ? RepoStatus.pushed : String(localized: "Credited with .mailmap and pushed"))
+            case .ok: .done(done)
             case .tooLarge: .tooLarge
             case .protected: .protected
             case .auth: .auth
@@ -1188,7 +1216,9 @@ struct SavedProfiles: Codable {
         guard !running, let r = repo(id), !r.notYours, r.status == .tooLarge else { return }
         if let problem = backupProblem { alert(String(localized: "Backups aren't available"), problem); return }
         guard alert(String(localized: "Strip large files from \(r.name)?"),
-                    String(localized: "RepoZest backs it up first, then removes every file over 95 MB from its entire history and pushes again. Only the backup can bring those files back."),
+                    backupsEnabled
+                        ? String(localized: "RepoZest backs it up first, then removes every file over 95 MB from its entire history and pushes again. Only the backup can bring those files back.")
+                        : String(localized: "Backups are off, so only an undo point is saved first. RepoZest then removes every file over 95 MB from its entire history and pushes again. Undo Last Clean can bring those files back for 7 days. After that they are gone."),
                     confirm: String(localized: "Strip and Push"), destructive: true) else { return }
         // The alert spins the run loop, so a scheduled clean may have started while it was open.
         guard !running else { alert(String(localized: "RepoZest is busy"), String(localized: "Another task is running. Try again when it finishes.")); return }
@@ -1200,7 +1230,8 @@ struct SavedProfiles: Codable {
                 setStatus(id, String(localized: "Stripping files over 95 MB")); try await engine.stripBigFiles(id)
                 let info = try await engine.inspect(id)
                 update(id) { $0.info = info }
-                try await push(id, engine)
+                try await push(id, engine, done: repo(id)?.cleanVerified == true ? RepoStatus.pushed : RepoStatus.pushedAsIs)
+                trashPushedClones([id])
             } catch {
                 append("ERROR: \(message(error))\n")
                 update(id) { $0.status = .error(message(error)) }

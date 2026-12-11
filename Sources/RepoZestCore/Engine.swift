@@ -28,6 +28,14 @@ public enum RemoteGap: Int, Sendable, Comparable {
     public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
 }
 
+/// Tags on the remote that differ from the local ones and were never seen by a passing check: someone else may have moved them.
+public struct RemoteTagMoved: LocalizedError, Equatable {
+    public let tags: [String]
+    public var errorDescription: String? {
+        String(localized: "These tags differ on the remote, and RepoZest hasn't seen the remote's version, so it won't overwrite them: \(tags.joined(separator: ", ")). To take the remote's tags, run \("git fetch --tags --force origin"). To keep yours, push those tags yourself, then try again.")
+    }
+}
+
 public struct RemoteAhead: LocalizedError, Equatable {
     public let gap: RemoteGap, branches: [String]
     public var errorDescription: String? {
@@ -110,6 +118,8 @@ public struct Engine: Sendable {
     var scanBatchBlobs = 500, scanBatchBytes = 67_108_864
     /// Test seam: runs after filter-repo succeeds inside removeSecrets, to exercise the restore-on-failure path.
     var afterFilterForTests: (@Sendable () throws -> Void)?
+    /// Test seam: runs between the remote check and a force-push, where someone else's push can land.
+    var beforePushForTests: (@Sendable () async throws -> Void)?
 
     public init(backupBase: String?, filterRepo: String, rules: Rules, retryDelay: Duration = .seconds(3),
                 backupMode: BackupMode = .archive, log: @escaping Log) {
@@ -246,6 +256,12 @@ public struct Engine: Sendable {
             return Commit(authorName: f[2], authorEmail: f[3], committerName: f[4], committerEmail: f[5], message: f[6],
                           sha: f[0], date: Date(timeIntervalSince1970: TimeInterval(f[1]) ?? 0))
         }
+    }
+
+    /// Commits in scope that add or change a .DS_Store file, for the preview.
+    public func finderCommits(_ repo: String) async throws -> Set<String> {
+        Set(try await git(repo, ["log"] + scope.revisions + ["--full-history", "--no-merges", "--format=%H", "--", Self.finderGlob])
+            .split(separator: "\n").map(String.init))
     }
 
     /// `withStatus: false` is for repos the user has not chosen yet: `git status` can run the repo's own
@@ -434,6 +450,14 @@ public struct Engine: Sendable {
     @discardableResult
     public func backup(_ repo: String) async throws -> String {
         if let problem = backupProblem { throw Failure(problem) }
+        // A copy of a link holds no history, and the check would follow it back to the original and pass.
+        for part in ["", "/objects", "/objects/pack", "/refs", "/refs/heads", "/refs/tags", "/packed-refs"] where Self.isLink("\(repo)/.git\(part)") {
+            throw Failure(String(localized: "\(".git" + part) is a link to another place, so a backup would not hold your history. Move the real data there, or clean a separate clone."))
+        }
+        if let borrowed = try? String(contentsOfFile: "\(repo)/.git/objects/info/alternates", encoding: .utf8),
+           !borrowed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            throw Failure(String(localized: "This repository borrows history from another folder (\(".git/objects/info/alternates")), so a backup would be incomplete. Run \("git repack -a -d"), delete that file, then try again."))
+        }
         // A linked worktree or submodule keeps its history elsewhere, so copying the folder would back up nothing.
         let common = try await git(repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
         // Finder leaves .DS_Store files in any folder it shows, .git included. One under refs fails git fsck ("badRefName"),
@@ -470,7 +494,7 @@ public struct Engine: Sendable {
         while FileManager.default.fileExists(atPath: dest + ext) { dest += "-1" }
         dest += ext
         let partial = dest + ".partial"   // renamed only after the copy succeeds
-        let skip = ["node_modules", ".venv", "venv"]
+        let skip = try await skippedFolders(repo)
         do {
             switch backupMode {
             case .archive:
@@ -479,7 +503,7 @@ public struct Engine: Sendable {
                 // Best effort: a junction made after this look and before tar reads the folder is still followed.
                 var linked: String? = Self.reparseTag(repo).flatMap { $0 != 0xA000_000C ? repo : nil }
                 Self.walk(URL(fileURLWithPath: repo)) { url, _, isFolder in
-                    if linked != nil || skip.contains(url.lastPathComponent) { return false }
+                    if linked != nil || skip.contains(where: { url.path.replacingOccurrences(of: "\\", with: "/").hasSuffix("/" + $0) }) { return false }
                     if let tag = Self.reparseTag(url.path), tag != 0xA000_000C { linked = url.path; return false }   // 0xA000000C: symbolic link
                     return isFolder
                 }
@@ -490,15 +514,18 @@ public struct Engine: Sendable {
                 try FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true)
                 // Uncompressed: Git objects are already compressed, and one sequential file is what makes it fast.
                 // The undo bundles are a second copy of the history: leave them out.
-                try await archive(repo, skip.flatMap { ["--exclude", $0] } + ["--exclude", "./\(name)/.git/repocleaner"]
+                let member = Self.tarLiteral(name)
+                try await archive(repo, skip.flatMap { ["--exclude", "./\(member)/\(Self.tarLiteral($0))"] } + ["--exclude", "./\(member)/.git/repocleaner"]
                                   + ["-C", (repo as NSString).deletingLastPathComponent, "./" + name], to: partial)   // "./": a folder named -x or @x is never an option
             case .files:
                 try FileManager.default.createDirectory(atPath: partial, withIntermediateDirectories: true)
                 #if os(Windows)
                 log("$ copy \(repo) to \(partial)\n")
-                try Self.copyFolder(repo, to: partial, skipping: Set(skip), skippingFromRoot: [".git/repocleaner"])   // no rsync on Windows
+                try Self.copyFolder(repo, to: partial, skippingFromRoot: Set(skip + [".git/repocleaner"]))   // no rsync on Windows
                 #else
-                try await must("rsync", ["-a"] + skip.map { "--exclude=\($0)" } + ["--exclude=/.git/repocleaner", repo + "/", partial + "/"])
+                // rsync reads a backslash as an escape only in a pattern that has a wildcard.
+                let literal = skip.map { $0.contains(where: { "*?[".contains($0) }) ? Self.tarLiteral($0) : $0 }
+                try await must("rsync", ["-a"] + literal.map { "--exclude=/\($0)" } + ["--exclude=/.git/repocleaner", repo + "/", partial + "/"])
                 #endif
             }
             try FileManager.default.moveItem(atPath: partial, toPath: dest)
@@ -515,6 +542,49 @@ public struct Engine: Sendable {
         catch { try? FileManager.default.removeItem(atPath: dest); throw error }
         pruneBackups(repo, keep: keepBackups)
         return dest
+    }
+
+    static func isLink(_ path: String) -> Bool {
+        #if os(Windows)
+        return FileManager.default.fileExists(atPath: path) && reparseTag(path) != nil
+        #else
+        return (try? FileManager.default.attributesOfItem(atPath: path))?[.type] as? FileAttributeType == .typeSymbolicLink
+        #endif
+    }
+
+    /// `s` as a tar member or exclude pattern that matches only itself.
+    static func tarLiteral(_ s: String) -> String {
+        s.replacingOccurrences(of: #"([\\\[\]*?])"#, with: #"\\$1"#, options: .regularExpression)
+    }
+
+    /// Work-tree folders a backup leaves out, relative to the repository: dependency folders with nothing tracked in
+    /// them. Nothing under a .git is ever left out (a branch may be named venv).
+    func skippedFolders(_ repo: String) async throws -> [String] {
+        let names: Set<String> = ["node_modules", ".venv", "venv"]
+        var tracked = Set<String>()   // every tracked path and each folder above it
+        for path in try await git(repo, ["ls-files", "-z"]).split(separator: "\0") {
+            var p = String(path)
+            while !p.isEmpty, tracked.insert(p).inserted { p = (p as NSString).deletingLastPathComponent }
+        }
+        var found: [String] = []
+        /// Whether to look inside the folder at `rel`.
+        func look(_ rel: String) -> Bool {
+            let name = (rel as NSString).lastPathComponent
+            if name == ".git" || FileManager.default.fileExists(atPath: "\(repo)/\(rel)/.git") { return false }   // a nested repository stays whole
+            if names.contains(name), !tracked.contains(rel) { found.append(rel); return false }
+            return true
+        }
+        #if os(Windows)
+        let root = URL(fileURLWithPath: repo)
+        let depth = root.pathComponents.count
+        Self.walk(root) { url, _, isFolder in isFolder && look(url.pathComponents.dropFirst(depth).joined(separator: "/")) }
+        #else
+        let items = FileManager.default.enumerator(atPath: repo)
+        while let rel = items?.nextObject() as? String {
+            if items?.fileAttributes?[.type] as? FileAttributeType == .typeDirectory, !look(rel) { items?.skipDescendants() }
+        }
+        #endif
+        return found
     }
 
     // MARK: Changing history
@@ -535,7 +605,9 @@ public struct Engine: Sendable {
         try await must("git", ["fetch", "--prune", "--no-tags", "origin"], in: repo)
         let gaps = try await remoteGaps(repo)
         if let worst = gaps.values.max() { throw RemoteAhead(gap: worst, branches: gaps.filter { $0.value == worst }.keys.sorted()) }
-        try await recordRemoteTips(repo)
+        let tags = scope.tags ? try await remoteTags(repo) : []
+        try checkSeen(tags, try await seenTips(repo))
+        try await recordRemoteTips(repo, tags: tags)
     }
 
     /// Origin's branch tips as of the last check that passed, kept in .git (filter-repo rewrites refs, not files there).
@@ -545,26 +617,69 @@ public struct Engine: Sendable {
         return Tool.isAbsolute(path) ? path : "\(repo)/\(path)"
     }
 
-    func recordRemoteTips(_ repo: String) async throws {
-        let tips = try await git(repo, ["for-each-ref", "--format=%(refname:lstrip=3) %(objectname)", "refs/remotes/origin"])
+    func recordRemoteTips(_ repo: String, tags: [RemoteTag]) async throws {
+        let branches = try await git(repo, ["for-each-ref", "--format=%(refname:lstrip=3) %(objectname)", "refs/remotes/origin"])
+        let tips = ([branches] + tags.map { "\($0.ref) \($0.remote)" }).joined(separator: "\n")
         let file = try await remoteTipsFile(repo)
         try Tool.exclusive { try tips.write(toFile: file, atomically: true, encoding: .utf8) }
     }
 
-    /// Before a force-push: refuses when origin has commits the local branch lacks, unless that branch is still exactly
-    /// where the last passing check saw it (the gap is then this app's own rewrite, not someone else's work).
-    func checkForcePushSafe(_ repo: String) async throws {
-        try await must("git", ["fetch", "--prune", "--no-tags", "origin"], in: repo)
-        let gaps = try await remoteGaps(repo)
-        guard !gaps.isEmpty else { return }
+    /// The last passing check's record: branch name or full tag ref, to the remote's tip then.
+    func seenTips(_ repo: String) async throws -> [String: String] {
         var seen: [String: String] = [:]
         for line in ((try? String(contentsOfFile: try await remoteTipsFile(repo), encoding: .utf8)) ?? "").split(separator: "\n") {
             let f = line.split(separator: " ", maxSplits: 1)
             if f.count == 2 { seen[String(f[0])] = String(f[1]) }
         }
+        return seen
+    }
+
+    /// A tag that exists both here and on origin.
+    struct RemoteTag { let ref: String, local: String, remote: String }
+
+    func remoteTags(_ repo: String) async throws -> [RemoteTag] {
+        func refs(_ text: String, _ separator: Character) -> [(sha: String, ref: String)] {
+            text.split(separator: "\n").compactMap { line in
+                let f = line.split(separator: separator, maxSplits: 1)
+                return f.count == 2 ? (String(f[0]), String(f[1])) : nil
+            }
+        }
+        let here = try await git(repo, ["for-each-ref", "--format=%(objectname) %(refname)", "refs/tags"])
+        guard !here.isEmpty else { return [] }
+        let local = Dictionary(refs(here, " ").map { ($0.ref, $0.sha) }, uniquingKeysWith: { a, _ in a })
+        return refs(try await git(repo, ["ls-remote", "--tags", "--refs", "origin"]), "\t")
+            .compactMap { t in local[t.ref].map { RemoteTag(ref: t.ref, local: $0, remote: t.sha) } }
+    }
+
+    private func checkSeen(_ tags: [RemoteTag], _ seen: [String: String]) throws {
+        let moved = tags.filter { $0.remote != $0.local && $0.remote != seen[$0.ref] }
+        guard moved.isEmpty else { throw RemoteTagMoved(tags: moved.map { String($0.ref.dropFirst("refs/tags/".count)) }.sorted()) }
+    }
+
+    /// Before a force-push: refuses when origin has commits the local branch lacks, unless that branch is still exactly
+    /// where the last passing check saw it (the gap is then this app's own rewrite, not someone else's work), and the same
+    /// for tags. Returns a lease for each remote ref the push must overwrite, so git refuses if it moves after this check.
+    func checkForcePushSafe(_ repo: String) async throws -> [String] {
+        try await must("git", ["fetch", "--prune", "--no-tags", "origin"], in: repo)
+        let gaps = try await remoteGaps(repo)
+        let seen = try await seenTips(repo)
         var moved: [String: RemoteGap] = [:]
         for (b, gap) in gaps where try await git(repo, ["rev-parse", "refs/remotes/origin/\(b)"]) != seen[b] { moved[b] = gap }
         if let worst = moved.values.max() { throw RemoteAhead(gap: worst, branches: moved.filter { $0.value == worst }.keys.sorted()) }
+        var leases: [String] = []
+        let remote = try await git(repo, ["for-each-ref", "--format=%(refname:lstrip=3) %(objectname)", "refs/remotes/origin"])
+        for line in remote.split(separator: "\n") {
+            let f = line.split(separator: " ").map(String.init)
+            guard f.count == 2, f[0] != "HEAD",
+                  let local = try? await git(repo, ["rev-parse", "--verify", "--quiet", "refs/heads/\(f[0])"]), local != f[1] else { continue }
+            leases.append("--force-with-lease=refs/heads/\(f[0]):\(f[1])")
+        }
+        if scope.tags {
+            let tags = try await remoteTags(repo)
+            try checkSeen(tags, seen)
+            leases += tags.filter { $0.remote != $0.local }.map { "--force-with-lease=\($0.ref):\($0.remote)" }
+        }
+        return leases
     }
 
     /// Branches where origin has commits the local branch lacks, and how they differ. Call after a fetch.
@@ -746,39 +861,61 @@ public struct Engine: Sendable {
         return env.merging(["GIT_CONFIG_COUNT": "\(n + 1)", "GIT_CONFIG_KEY_\(n)": "core.fsmonitor", "GIT_CONFIG_VALUE_\(n)": "false"]) { $1 }
     }
 
-    /// Python's arguments for running filter-repo, before filter-repo's own.
+    /// Python's arguments for running filter-repo, before filter-repo's own. -I keeps Python from importing modules from
+    /// the current folder, which is the untrusted repository.
     static func filterRepoCommand(_ filterRepo: String) throws -> [String] {
-        #if os(Windows)
-        // filter-repo starts git by bare name, and Windows looks in the current folder (the untrusted repository) before
-        // PATH, so a git.exe committed there would run. The launcher pins every program filter-repo starts to the git
-        // RepoZest resolved and refuses anything else; -I keeps Python from importing modules from that folder.
-        return ["-I", "-c", filterRepoLauncher, try Tool.path("git"), filterRepo]
-        #else
-        return [filterRepo]
-        #endif
+        ["-I", "-c", filterRepoLauncher, try Tool.path("git"), filterRepo]
     }
 
-    #if os(Windows)
+    /// Runs the bundled filter-repo unmodified, changing two things from outside:
+    /// - Its last step is `git reset --hard`, which would destroy edits saved while the rewrite ran. A two-way merge from
+    ///   the old HEAD updates the same files but keeps those edits; if one is in a file the rewrite changed, only the index
+    ///   is reset and every file on disk is left as it is.
+    /// - On Windows, filter-repo starts git by bare name, and Windows looks in the current folder (the untrusted
+    ///   repository) before PATH, so a git.exe committed there would run. Every program is pinned to the git RepoZest
+    ///   resolved, and anything else is refused.
     static let filterRepoLauncher = """
     import platform, runpy, subprocess, sys
-    platform.system = lambda: "Windows"   # the real query may start a program ("ver" through cmd), which isn't git
     git, script = sys.argv[1], sys.argv[2]
+    windows = sys.platform == "win32"
+    if windows:
+        platform.system = lambda: "Windows"   # the real query may start a program ("ver" through cmd), which isn't git
     start = subprocess.Popen.__init__
+    old = ""
+    def keeping_edits(cwd):
+        def run(*a, **kw):
+            return subprocess.run(["git"] + list(a), cwd=cwd, **kw)
+        # Finder's .DS_Store changes are not work: restore them, as reset --hard would.
+        run("checkout", "-q", "--", ":(glob)**/.DS_Store", stderr=subprocess.DEVNULL)
+        run("update-index", "-q", "--refresh", stdout=subprocess.DEVNULL)
+        if run("read-tree", "-m", "-u", old, "HEAD", stderr=subprocess.DEVNULL).returncode == 0:
+            if run("status", "--porcelain", "--untracked-files=no", stdout=subprocess.PIPE).stdout:
+                print("RepoZest: tracked files changed while history was rewritten. Your edits are kept as uncommitted changes.", flush=True)
+            return ["git", "update-index", "-q", "--refresh"]
+        print("RepoZest: a file you edited during the rewrite was also changed by it. No file on disk was touched: "
+              "review git status before you commit.", flush=True)
+        return ["git", "reset", "--quiet"]
     def pinned(self, args, *rest, **kw):
-        if kw.get("shell") or "executable" in kw or isinstance(args, (str, bytes)) or not args or list(args)[0] not in ("git", b"git"):
-            raise SystemExit("RepoZest refused a program git-filter-repo tried to start: %r" % (args,))
-        start(self, [git] + list(args)[1:], *rest, **kw)
+        listed = not isinstance(args, (str, bytes)) and args
+        if old and listed and list(args)[:2] == ["git", "reset"] and "--hard" in args:
+            args = keeping_edits(kw.get("cwd"))
+        if windows:
+            if kw.get("shell") or "executable" in kw or not listed or list(args)[0] not in ("git", b"git"):
+                raise SystemExit("RepoZest refused a program git-filter-repo tried to start: %r" % (args,))
+            args = [git] + list(args)[1:]
+        start(self, args, *rest, **kw)
     subprocess.Popen.__init__ = pinned
+    old = subprocess.run(["git", "rev-parse", "--verify", "--quiet", "HEAD"], stdout=subprocess.PIPE,
+                         stderr=subprocess.DEVNULL).stdout.decode().strip()
     sys.argv = [script] + sys.argv[3:]
     runpy.run_path(script, run_name="__main__")
     """
-    #endif
 
     public func rewrite(_ repo: String) async throws {
         guard rules.identity.isSet else { throw Failure(String(localized: "Set your Git name and email first.")) }
         let f = rules.filterRepoArgs
         let refs = try await scopedRefs(repo)
-        try await runFilterRepo(repo, (refs.map { ["--refs"] + $0 } ?? []) + f.args + ["--path-glob", "*.DS_Store", "--invert-paths"], env: f.env,
+        try await runFilterRepo(repo, (refs.map { ["--refs"] + $0 } ?? []) + f.args + ["--path-glob", "*.DS_Store", "--invert-paths", "--prune-empty", "never"], env: f.env,
                                 shown: "git filter-repo (credit commits to \(rules.identity.line), remove AI co-author trailers and footers, remove .DS_Store files)"
                                     + (refs == nil ? "" : " on \(plural(refs!.count, "ref", "refs", english: true))"))
     }
@@ -800,13 +937,21 @@ public struct Engine: Sendable {
     /// Force-pushes every branch and tag in scope; `force: false` pushes only the current branch, as a normal push.
     public func push(_ repo: String, force: Bool = true) async throws -> PushResult {
         guard await !origin(repo).isEmpty else { return .failed(String(localized: "No origin remote.")) }
-        // Every force-push, whichever button started it, refuses to discard remote commits it hasn't seen.
-        if force { try await checkForcePushSafe(repo) }
         // Large rewritten repos otherwise time out mid-push.
         let cfg = ["-c", "http.postBuffer=524288000", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=60"]
         for attempt in 1...3 {
             log("Push attempt \(attempt) of 3: \((repo as NSString).lastPathComponent)\n")
             var out = "", ok = true
+            // Every attempt, whichever button started it, refuses to discard remote work it hasn't seen. Never --force:
+            // the leases name the only remote values that may be overwritten.
+            var leases: [String] = []
+            if force {
+                do { leases = try await checkForcePushSafe(repo); try await beforePushForTests?() }
+                catch let error where attempt > 1 && !(error is RemoteAhead || error is RemoteTagMoved) {   // the connection is still down
+                    if attempt < 3 { try await Task.sleep(for: retryDelay) }
+                    continue
+                }
+            }
             let sets: [[String]] = if !force {
                 [["origin", "HEAD"]]
             } else if let refs = try await scopedRefs(repo) {
@@ -816,7 +961,7 @@ public struct Engine: Sendable {
             }
             for refs in sets where ok {
                 // LC_ALL=C: a localized git would print sign-in errors that PushResult.classify can't match.
-                let r = try await Tool.run("git", cfg + ["push", "--progress"] + (force ? ["--force"] : []) + refs, in: repo,
+                let r = try await Tool.run("git", cfg + ["push", "--progress"] + leases + refs, in: repo,
                                            env: Self.englishEnv, log: log)
                 out += r.out
                 ok = r.code == 0

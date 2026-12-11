@@ -41,7 +41,8 @@ extension AppModel {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(Double(hours) * 3600))
                 guard let self, !Task.isCancelled else { return }
-                await self.watchOnce()
+                // Its own task: a new interval cancels the sleep, never a git or filter-repo already running.
+                await Task { await self.watchOnce() }.value
             }
         }
     }
@@ -80,7 +81,8 @@ extension AppModel {
     /// For repositories set to clean unpushed commits on a schedule: cleans commits that aren't pushed yet, on this Mac only.
     /// A dirty tree is left for next time; nothing is pushed, and nothing already pushed changes.
     func autoCleanNew() async {
-        let targets = repos.filter { autoCleans($0) && !$0.notYours && $0.olderThan == nil }
+        // A .mailmap repository is never rewritten; one still being checked may turn out to be Not Yours.
+        let targets = repos.filter { autoCleans($0) && !$0.notYours && $0.olderThan == nil && $0.method != .mailmap && $0.status != .inspecting }
         guard !targets.isEmpty, !running else { return }
         running = true
         defer { running = false }
@@ -90,8 +92,9 @@ extension AppModel {
             do {
                 guard try await !e.inspect(r.id).dirty, try await e.cleanUnpushed(r.id, dryRun: true) > 0 else { continue }
                 append("\n===== \(r.name): cleaning new commits =====\n")
-                try await e.saveUndo(r.id)
-                update(r.id) { $0.undoDate = Date() }
+                let status = repo(r.id)?.status
+                defer { update(r.id) { if let status { $0.status = status } } }
+                try await safetyCopy(r.id, e, backups: backupsEnabled)
                 let n = try await e.cleanUnpushed(r.id)
                 cleaned.append("\(r.name) (\(n))")
             } catch {
@@ -125,7 +128,7 @@ extension AppModel {
             requests.append(r)
         }
         for req in requests {
-            guard let (data, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode == 200 else { continue }
+            guard let (data, resp) = try? await GitHub.session.data(for: req), (resp as? HTTPURLResponse)?.statusCode == 200 else { continue }
             guard let list = Rules.remoteAI(data) else { continue }   // undecodable: keep the last good list, retry next launch
             d.set(Date(), forKey: "remoteAIChecked")
             if list != remoteAI { remoteAI = list; if useRemoteAI { refresh() } }
@@ -229,13 +232,13 @@ enum Updater {
         var req = URLRequest(url: URL(string: "https://api.github.com/repos/\(repo)/releases/latest")!)
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
-        let (data, response) = try await URLSession.shared.data(for: req)
+        let (data, response) = try await GitHub.session.data(for: req)
         let status = (response as? HTTPURLResponse)?.statusCode
         if status == 404 {
             // GitHub answers 404 for "no release yet" and for a project it can't see (private without a sign-in, or a
             // wrong name). Only the first means up to date, so ask whether the project itself is visible.
             req.url = URL(string: "https://api.github.com/repos/\(repo)")!
-            guard ((try await URLSession.shared.data(for: req)).1 as? HTTPURLResponse)?.statusCode == 200 else {
+            guard ((try await GitHub.session.data(for: req)).1 as? HTTPURLResponse)?.statusCode == 200 else {
                 throw Failure(String(localized: "GitHub couldn't find RepoZest's releases. If you're signed out of GitHub, sign in under Settings > GitHub and check again."))
             }
             return nil
@@ -257,7 +260,7 @@ enum Updater {
         guard let url = release.asset else { throw Failure(String(localized: "The release has no app download.")) }
         var req = URLRequest(url: url)
         if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization"); req.setValue("application/octet-stream", forHTTPHeaderField: "Accept") }
-        let (file, _) = try await URLSession.shared.download(for: req)
+        let (file, _) = try await GitHub.session.download(for: req)
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("rc-update-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         guard try await Tool.run("/usr/bin/ditto", ["-x", "-k", file.path, dir.path]).code == 0,

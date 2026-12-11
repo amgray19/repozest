@@ -11,9 +11,13 @@ struct ScanSheet: View {
                 Text(model.candidates.isEmpty ? "Nothing to Clean" : "\(plural(model.candidates.count, "Repository Needs Cleaning", "Repositories Need Cleaning"))")
                     .font(.title2.weight(.bold))
                 Text(model.candidates.isEmpty
-                     ? "Every repository in that folder is already clean, already in your list, or has none of your commits."
+                     ? "No repository to add. Ones already in your list or with none of your commits are left out. The scan skips Downloads, folders more than four levels down, and tool and cache folders."
                      : "Choose which to add. Shared repositories and older copies start unticked, and ones with none of your commits were left out.")
                     .foregroundStyle(.secondary)
+                if model.scanFailed > 0 {
+                    Text("\(plural(model.scanFailed, "repository couldn't be checked", "repositories couldn't be checked")). See the console.")
+                        .foregroundStyle(Color.warnText)
+                }
             }
             if model.candidates.isEmpty {
                 Spacer()

@@ -42,6 +42,8 @@ extension AppModel {
             githubToken = token; githubLogin = login; githubSource = source
             append("Signed in to GitHub as \(login) (token from \(source)).\n")
             await loadGitHubInfo(repos.map(\.id))
+            // A fresh sign-in puts back protection an interrupted push left lifted, once nothing is running.
+            if save { Task { while running { try? await Task.sleep(for: .seconds(1)) }; await restoreLiftedProtection() } }
             return nil
         } catch { return message(error) }
     }
@@ -67,6 +69,11 @@ extension AppModel {
                 else if info.permissions?.push == true, $0.access == .unknown { $0.access = .yes }
             }
         }
+    }
+
+    /// Forks or other people's commits: a force-push of this repository is asked about even with Auto-Push on.
+    func othersHaveCopies(_ r: Repo) -> Bool {
+        r.info.analysis.kept > 0 || (r.github.map { $0.forksCount > 0 || $0.parent != nil } ?? false)
     }
 
     /// Who else might hold a copy: shown before a force-push.
@@ -167,7 +174,11 @@ extension AppModel {
         guard alert(String(localized: "Allow force pushes for \(r.name) just for this push?"),
                     String(localized: "RepoZest turns on \"Allow force pushes\" for its protected branches and lifts only the force-push rule from repository rulesets, pushes, then puts every setting back the way it was."),
                     confirm: String(localized: "Push")) else { return }
-        solo(id, "Pushing through branch protection") { engine in
+        let force = r.method != .mailmap
+        solo(id, "Pushing through branch protection", then: { [self] in
+            update(id) { $0.status = .done($0.cleanVerified ? RepoStatus.pushed : RepoStatus.pushedAsIs) }
+            trashPushedClones([id])
+        }) { engine in
             let branches = try await Tool.run("git", ["for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"], in: id).out
                 .split(separator: "\n").map(String.init)
             // Start from an unrestored record for this repository, so its originals are kept.
@@ -191,7 +202,7 @@ extension AppModel {
                         try await gh.setRulesetRules(slug.owner, slug.name, id: rule.id, GitHub.withoutForcePushBlock(rule.rules))
                     }
                 }
-                outcome = .success(try await engine.push(id))
+                outcome = .success(try await engine.push(id, force: force))
             } catch { outcome = .failure(error) }
             let left = await self.putBack(lifted, gh)
             if !left.isEmpty {

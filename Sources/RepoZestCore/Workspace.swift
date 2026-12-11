@@ -178,6 +178,12 @@ public struct Workspace: @unchecked Sendable {
 
     // MARK: Flows
 
+    /// Backups wanted and on with nowhere to put them: refuse, never go on with the undo point alone.
+    private func needBackupFolder(_ backups: Bool) throws {
+        let s = settings
+        if backups, s.backupsEnabled, s.backupFolder == nil { throw Failure("Choose a backup folder in Settings.") }
+    }
+
     /// A backup when backups are on, and always a local undo point, before history changes.
     func safetyCopy(_ r: String, _ e: Engine, _ events: CleanEvents) async throws {
         if e.backupBase != nil {
@@ -214,6 +220,7 @@ public struct Workspace: @unchecked Sendable {
     /// `confirmPush` is asked for the repository's name before the force-push; nil goes ahead.
     public func clean(_ path: String, push: Bool, backups: Bool, confirmPush: (@Sendable (String) async -> Bool)? = nil,
                       log: @escaping Log, events: CleanEvents = CleanEvents()) async throws -> CleanOutcome {
+        try needBackupFolder(backups)
         let r = try await root(path, log: log)
         let (e, p) = await engine(for: r, backups: backups, log: log)
         guard p.identity.isSet else { throw Failure("The \(p.label) profile has no name and email. Set them in the RepoZest app.") }
@@ -276,6 +283,7 @@ public struct Workspace: @unchecked Sendable {
 
     /// The branches combined, behind the same safety copy a clean takes.
     public func combine(_ path: String, backups: Bool, log: @escaping Log, events: CleanEvents = CleanEvents()) async throws -> [String] {
+        try needBackupFolder(backups)
         let r = try await root(path, log: log)
         let (e, _) = await engine(for: r, backups: backups, log: log)
         if await e.writeAccess(r) == .no { throw Failure(Self.notYours) }

@@ -60,7 +60,8 @@ struct MethodCard: View {
     }
 
     private func toggle(_ b: String) {
-        var set = repo.scope.branches ?? branches
+        // From All Branches, choosing one cleans only that one.
+        guard var set = repo.scope.branches else { setBranches(branches == [b] ? nil : [b]); return }
         if set.contains(b) { set.removeAll { $0 == b } } else { set.append(b) }
         guard !set.isEmpty else { return }   // at least one branch
         setBranches(Set(set) == Set(branches) ? nil : branches.filter(set.contains))
@@ -98,23 +99,26 @@ struct SafetyCard: View {
             Divider()
             hook
             Divider()
-            Toggle(isOn: Binding(get: { model.autoCleans(repo) }, set: { on in model.update(repo.id) { $0.autoCleanOverride = on } })) {
+            Toggle(isOn: Binding(get: { model.autoCleans(repo) && repo.method != .mailmap }, set: { on in model.update(repo.id) { $0.autoCleanOverride = on } })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Clean unpushed commits on a schedule")
                     Text(model.watchHours == 0
                          ? "When RepoZest rechecks your list, it cleans the commits you haven't pushed yet, here on this Mac. Your next push is a normal push. Nothing already on GitHub changes, and nothing is pushed for you. Needs Check the list again turned on in Settings > General."
                          : "When RepoZest rechecks your list, it cleans the commits you haven't pushed yet, here on this Mac. Your next push is a normal push. Nothing already on GitHub changes, and nothing is pushed for you.")
                         .font(.callout).foregroundStyle(.secondary)
+                    if repo.method == .mailmap {
+                        Text("Off for this repository: it uses .mailmap, which never rewrites history.").font(.callout).foregroundStyle(.secondary)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .toggleStyle(.switch).disabled(model.running || repo.notYours || (model.watchHours == 0 && !model.autoCleans(repo)))
+            .toggleStyle(.switch).disabled(model.running || repo.notYours || repo.method == .mailmap || (model.watchHours == 0 && !model.autoCleans(repo)))
             Divider()
             if repo.trashAfterPush {
                 Toggle(isOn: Binding(get: { repo.trashAfterPush }, set: { on in model.update(repo.id) { $0.trashAfterPush = on } })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Move to the Trash after pushing")
-                        Text("Cloned from GitHub to be cleaned. Once its clean history is pushed, this copy goes to the Trash and leaves the list. The backup stays.")
+                        Text("Cloned from GitHub to be cleaned. Once its clean history is pushed, this copy goes to the Trash and leaves the list. Any backup stays.")
                             .font(.callout).foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -144,7 +148,7 @@ struct SafetyCard: View {
             Toggle(isOn: Binding(get: { repo.hook == .installed }, set: { model.setHook(repo.id, on: $0) })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Keep it clean as you commit")
-                    Text("A commit hook removes AI co-author lines and \"Generated with\" footers from each new commit message, whichever AI tool wrote it.")
+                    Text("A commit hook removes co-author lines and \"Generated with\" footers of the AI tools RepoZest recognizes from each new commit message.")
                         .font(.callout).foregroundStyle(.secondary)
                 }
             }
@@ -165,6 +169,7 @@ struct SafetyCard: View {
         if let found = repo.secrets {
             if found.isEmpty {
                 Label("No keys, tokens, or credential files found.", systemImage: "checkmark.shield").foregroundStyle(.green)
+                Text("Files over 1 MB and binary files aren't searched for keys.").font(.callout).foregroundStyle(.secondary)
             } else {
                 LazyVStack(alignment: .leading) { ForEach(found) { s in
                     Toggle(isOn: Binding(get: { repo.removeSecrets.contains(s.id) },

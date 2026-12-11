@@ -22,7 +22,7 @@ extension Engine {
     /// The repository itself isn't touched.
     public func trialRun(_ repo: String) async throws -> TrialResult {
         let before = try await commits(repo)
-        let plan = rules.plan(before)
+        let plan = rules.plan(before, finderCommits: try await finderCommits(repo))
         return try await scratch { dir in
             let copy = dir + "/copy"
             // A mirror carries every ref; hooks and config are not copied.
@@ -60,7 +60,8 @@ extension Engine {
     public func cleanUnpushed(_ repo: String, dryRun: Bool = false) async throws -> Int {
         let remotes = try await git(repo, ["for-each-ref", "--format=%(refname)", "refs/remotes/origin"])
             .split(separator: "\n").map(String.init).filter { !$0.hasSuffix("/HEAD") }
-        let heads = try await git(repo, ["for-each-ref", "--format=%(refname)", "refs/heads"]).split(separator: "\n").map(String.init)
+        var heads = try await git(repo, ["for-each-ref", "--format=%(refname)", "refs/heads"]).split(separator: "\n").map(String.init)
+        if let chosen = scope.branches { heads = heads.filter { chosen.contains(String($0.dropFirst("refs/heads/".count))) } }
         let exclude = remotes.map { "^" + $0 }
         var refs: [String] = [], count = 0
         for h in heads {

@@ -87,10 +87,11 @@ struct SettingsJSON: Encodable {
 struct CancelJSON: Encodable { let canceled: Bool, reason: Null<String> }
 struct ChangeJSON: Encodable {
     let sha: String, subject: String, date: Date, author: String, newAuthor: Null<String>, newCommitter: Bool
-    let removedTrailers: [String], removedFooters: [String]
+    let removedTrailers: [String], removedFooters: [String], removesFinderFiles: Bool
     init(_ c: PlannedChange) {
         sha = c.sha; subject = c.subject; date = c.date; author = c.author; newAuthor = Null(c.newAuthor)
         newCommitter = c.newCommitter; removedTrailers = c.removedTrailers; removedFooters = c.removedFooters
+        removesFinderFiles = c.removesFinderFiles
     }
 }
 struct ProfilesJSON: Encodable { let profiles: [Profile], defaultID: Null<UUID> }
@@ -259,7 +260,7 @@ public actor Server {
         case "preview":
             let r = try await ws.root(try need(p.path, "a path", method), log: log)
             let e = await ws.engine(for: r, log: log).0
-            return ["path": AnyResult(value: r), "changes": AnyResult(value: e.rules.plan(try await e.commits(r)).map(ChangeJSON.init))]
+            return ["path": AnyResult(value: r), "changes": AnyResult(value: e.rules.plan(try await e.commits(r), finderCommits: try await e.finderCommits(r)).map(ChangeJSON.init))]
         case "clean":
             let r = try await chosen(try need(p.path, "a path", method), ws, log)
             try needBackupFolder(p, ws)

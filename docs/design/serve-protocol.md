@@ -207,10 +207,10 @@ Params `{"path": "..."}`. Every commit a clean would change, newest first.
 
 ```
 > {"id":6,"method":"preview","params":{"path":"/work/project"}}
-< {"id":6,"result":{"changes":[{"author":"Sam Owner <sam@example.com>","date":"2026-12-08T22:11:15Z","newAuthor":null,"newCommitter":false,"removedFooters":["🤖 Generated with [Claude Code](https://claude.com/claude-code)"],"removedTrailers":[],"sha":"69b16a36bb3275a9b9cf186f69ca895a5fe373d8","subject":"Ship it"},{"author":"Claude <noreply@anthropic.com>","date":"2026-12-08T22:11:15Z","newAuthor":"Sam Owner <sam@example.com>","newCommitter":true,"removedFooters":[],"removedTrailers":[],"sha":"73cb1abe15cb83d93cdd87011eff978c61919787","subject":"Fix tests"}],"path":"/work/project"}}
+< {"id":6,"result":{"changes":[{"author":"Sam Owner <sam@example.com>","date":"2026-12-08T22:11:15Z","newAuthor":null,"newCommitter":false,"removedFooters":["🤖 Generated with [Claude Code](https://claude.com/claude-code)"],"removedTrailers":[],"removesFinderFiles":false,"sha":"69b16a36bb3275a9b9cf186f69ca895a5fe373d8","subject":"Ship it"},{"author":"Claude <noreply@anthropic.com>","date":"2026-12-08T22:11:15Z","newAuthor":"Sam Owner <sam@example.com>","newCommitter":true,"removedFooters":[],"removedTrailers":[],"removesFinderFiles":false,"sha":"73cb1abe15cb83d93cdd87011eff978c61919787","subject":"Fix tests"}],"path":"/work/project"}}
 ```
 
-(The real reply lists all three changed commits; one is cut here.) `newAuthor` is `null` when the author stays. `removedTrailers` and `removedFooters` are the exact lines that go.
+(The real reply lists all three changed commits; one is cut here.) `newAuthor` is `null` when the author stays. `removedTrailers` and `removedFooters` are the exact lines that go. `removesFinderFiles` is true when the commit loses a `.DS_Store` file.
 
 ### `clean`
 

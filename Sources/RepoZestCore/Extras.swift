@@ -95,8 +95,10 @@ extension Engine {
             let f = line.split(separator: " ", maxSplits: 1)
             if f.count == 2, paths[String(f[0])] == nil { paths[String(f[0])] = String(f[1]) }
         }
+        // rev-list names each blob and folder once, so a copy or rename is missed: take file names from every commit too.
+        let named = try await git(repo, ["log"] + scope.revisions + ["-m", "--root", "--no-renames", "--format=", "--name-only", "-z"])
         var seenFiles = Set<String>()
-        for path in Set(paths.values).sorted() {
+        for path in Set(paths.values).union(named.split(separator: "\0").map(String.init)).sorted() {
             if let label = Self.secretFile(path), seenFiles.insert(path).inserted {
                 findings.append(SecretFinding(kind: .file, label: label, path: path, preview: "whole file", value: nil))
             }
@@ -162,7 +164,7 @@ extension Engine {
             }
             var args: [String] = []
             if let refs = try await scopedRefs(repo) { args += ["--refs"] + refs }
-            if !files.isEmpty { args += ["--invert-paths"] + files.flatMap { ["--path", $0] } }
+            if !files.isEmpty { args += ["--prune-empty", "never", "--invert-paths"] + files.flatMap { ["--path", $0] } }
             if !tokens.isEmpty {
                 let list = "\(dir)/replacements.txt"
                 _ = Tool.exclusive {
@@ -249,12 +251,16 @@ extension Engine {
     @discardableResult
     public func writeMailmap(_ repo: String) async throws -> Int {
         guard rules.identity.isSet else { throw Failure(String(localized: "Set your Git name and email first.")) }
+        let path = "\(repo)/.mailmap"
+        // The repository chooses what a link points at: reading it could commit and push a private file.
+        guard !Self.isLink(path) else { throw Failure(String(localized: "\(".mailmap") is a link, so RepoZest won't read or replace it. Replace it with a regular file, then try again.")) }
         let lines = try await mailmapLines(repo)
         guard !lines.isEmpty else { return 0 }
-        let path = "\(repo)/.mailmap"
-        let current = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
-        let text = current + (current.isEmpty || current.hasSuffix("\n") ? "" : "\n") + "# Added by RepoZest\n" + lines.joined(separator: "\n") + "\n"
-        try Tool.exclusive { try text.write(toFile: path, atomically: true, encoding: .utf8) }
+        // Bytes, not text: a mailmap that isn't UTF-8 keeps every line.
+        var data = FileManager.default.fileExists(atPath: path) ? try Data(contentsOf: URL(fileURLWithPath: path)) : Data()
+        if !data.isEmpty, data.last != 0x0A { data.append(0x0A) }
+        data.append(contentsOf: ("# Added by RepoZest\n" + lines.joined(separator: "\n") + "\n").utf8)
+        try Tool.exclusive { try data.write(to: URL(fileURLWithPath: path), options: .atomic) }
         try await must("git", ["add", ".mailmap"], in: repo)
         try await must("git", ["-c", "user.name=\(rules.identity.name)", "-c", "user.email=\(rules.identity.email)",
                                "commit", "-q", "-m", "Credit commits with .mailmap", "--", ".mailmap"], in: repo)

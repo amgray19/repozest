@@ -11,17 +11,21 @@ struct PreviewSheet: View {
     @State private var trialError: String?
     @State private var loadError: String?
     @State private var trying = false
+    /// Set for a .mailmap repository: what is added instead of a rewrite.
+    @State private var mailmap: [String]?
     private let limit = 500
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("What Cleaning \((id as NSString).lastPathComponent) Changes").font(.title2.weight(.bold))
-                Text(loadError != nil ? String(localized: "Couldn't read this repository's history.") : plan.map { plural($0.count, "commit changes. Every commit after the first change also gets a new hash.", "commits change. Every commit after the first change also gets a new hash.") } ?? String(localized: "Reading history…"))
+                Text(loadError != nil ? String(localized: "Couldn't read this repository's history.") : mailmap.map { $0.isEmpty ? String(localized: ".mailmap already credits every address.") : String(localized: "History isn't rewritten. These lines are added to .mailmap, then pushed normally.") } ?? plan.map { plural($0.count, "commit changes. Every commit after the first change also gets a new hash.", "commits change. Every commit after the first change also gets a new hash.") } ?? String(localized: "Reading history…"))
                     .foregroundStyle(.secondary)
             }
             if let loadError {
                 Label(loadError, systemImage: "xmark.octagon").foregroundStyle(Color.dangerText).frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let mailmap {
+                List(mailmap, id: \.self) { Text($0).font(.caption.monospaced()) }.brandList()
             } else if let plan {
                 List(plan.prefix(limit)) { c in
                     VStack(alignment: .leading, spacing: 4) {
@@ -36,6 +40,7 @@ struct PreviewSheet: View {
                         } else if c.newCommitter {
                             Text("Committer becomes you").font(.callout)
                         }
+                        if c.removesFinderFiles { Text("Removes .DS_Store files").font(.callout) }
                         ForEach(c.removedTrailers + c.removedFooters, id: \.self) { line in
                             Text(line).font(.caption.monospaced()).strikethrough().foregroundStyle(Color.dangerText)
                                 .accessibilityLabel("Removed: \(line)")
@@ -49,9 +54,11 @@ struct PreviewSheet: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             HStack {
-                Button(trying ? "Testing…" : "Test in a Copy") { testRun() }
-                    .disabled(trying || plan?.isEmpty != false)
-                    .help("Cleans a temporary copy exactly as the real clean would, then checks the result against this list. Your repository isn't touched.")
+                if mailmap == nil {
+                    Button(trying ? "Testing…" : "Test in a Copy") { testRun() }
+                        .disabled(trying || plan?.isEmpty != false)
+                        .help("Cleans a temporary copy and checks the result against this list. It does not remove ticked secrets or sign commits. Your repository isn't touched.")
+                }
                 if trying { ProgressView().controlSize(.small) }
                 trialSummary
                 Spacer()
@@ -63,7 +70,10 @@ struct PreviewSheet: View {
         .frame(width: 760, height: 560)
         .task {
             let engine = model.engine(for: id), rules = model.rules(for: id)
-            do { plan = await Self.plan(rules, try await engine.commits(id)) } catch { loadError = model.message(error) }
+            do {
+                if model.repo(id)?.method == .mailmap { mailmap = try await engine.mailmapLines(id); return }
+                plan = await Self.plan(rules, try await engine.commits(id), try await engine.finderCommits(id))
+            } catch { loadError = model.message(error) }
             if UserDefaults.standard.bool(forKey: "trial") { testRun() }   // `-trial YES`, for screenshot checks
         }
     }
@@ -71,7 +81,7 @@ struct PreviewSheet: View {
 
 extension PreviewSheet {
     /// Off the main actor: a long history makes this slow.
-    @concurrent static func plan(_ rules: Rules, _ commits: [Commit]) async -> [PlannedChange] { rules.plan(commits) }
+    @concurrent static func plan(_ rules: Rules, _ commits: [Commit], _ finder: Set<String>) async -> [PlannedChange] { rules.plan(commits, finderCommits: finder) }
 
     @ViewBuilder var trialSummary: some View {
         if let trialError {

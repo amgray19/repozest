@@ -16,7 +16,7 @@ struct AddressSuggestion: Identifiable, Equatable {
 
 extension AppModel {
     /// One repository operation outside a run, with the same running guard and console framing.
-    func solo(_ id: String, _ step: LocalizedStringResource, _ work: @escaping (Engine) async throws -> Void) {
+    func solo(_ id: String, _ step: LocalizedStringResource, then: @escaping () -> Void = {}, _ work: @escaping (Engine) async throws -> Void) {
         guard !running else { return }
         let engine = engine(for: id)
         running = true
@@ -27,6 +27,7 @@ extension AppModel {
                 try await work(engine)
                 update(id) { $0.status = .inspecting }
                 await inspect(id)
+                then()
             } catch {
                 append("ERROR: \(message(error))\n")
                 update(id) { $0.status = .error(message(error)) }
@@ -50,6 +51,7 @@ extension AppModel {
     }
 
     private func runUndo(_ id: String, force: Bool) {
+        update(id) { $0.verification = nil }
         solo(id, "Undoing the last clean") { try await $0.undo(id, force: force) }
     }
 
@@ -59,6 +61,7 @@ extension AppModel {
         guard alert(String(localized: "Replace \(r.name) with the backup from \(when)?"),
                     String(localized: "The current folder, including any uncommitted work, moves to the Trash, and the backup takes its place."),
                     confirm: String(localized: "Restore"), destructive: true) else { return }
+        update(id) { $0.verification = nil }
         solo(id, "Restoring from backup") { try await $0.restore(id, from: backup) }
     }
 
@@ -87,7 +90,7 @@ extension AppModel {
     /// Installs the hook where it is wanted and missing: this repository's choice, else the every-repository setting.
     /// Repositories with a hook of their own stay as they are.
     func applyHook(_ id: String) async {
-        guard let r = repo(id), !r.notYours, r.hook == .none, r.hookOverride ?? hookAll else { return }
+        guard let r = repo(id), !r.notYours, r.status != .inspecting, r.hook == .none, r.hookOverride ?? hookAll else { return }
         do {
             try await engine(for: id).installHook(id)
             update(id) { $0.hook = .installed }
