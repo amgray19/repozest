@@ -680,7 +680,7 @@ public struct Engine: Sendable {
                 // A cleaned copy shares no commit with an uncleaned remote, and git merge refuses unrelated histories.
                 let related = (try? await Tool.run("git", ["merge-base", remote, b], in: repo))?.code == 0
                 let fix = related ? "Merge that branch in Terminal or your Git app."
-                    : "The two histories share no commits (one was cleaned), so git merge won't join them. In Terminal, run git rebase --rebase-merges --onto origin/\(b) \(shared.prefix(8)) \(b), fix the files it stops on, then clean again."
+                    : "The two histories share no commits (one was cleaned), so git merge won't join them. " + Self.rebaseHint(b, shared: shared)
                 throw Failure("Couldn't combine \(b): " + (files.isEmpty ? "git stopped\(Self.cause(redact(r.out))). The console has the details."
                     : "it and the remote both changed \(files). \(fix)")
                     + " \(b) is as it was.\(combined)")
@@ -690,6 +690,14 @@ public struct Engine: Sendable {
         await back()
         log("Combined with the remote: \(done.joined(separator: ", ")).\n")
         return done
+    }
+
+    /// A branch name comes from the repository and may hold ; $ ` and the like: only a plain one goes into a command to paste.
+    static func rebaseHint(_ branch: String, shared: String) -> String {
+        guard branch.range(of: "^[A-Za-z0-9._/-]+$", options: .regularExpression) != nil else {
+            return "In your Git app, rebase this branch's commits after \(shared.prefix(8)) onto the remote's copy of it, fix the files it stops on, then clean again."
+        }
+        return "In Terminal, run git rebase --rebase-merges --onto origin/\(branch) \(shared.prefix(8)) \(branch), fix the files it stops on, then clean again."
     }
 
     /// Changes to tracked files only. filter-repo's cleanup is git reset --hard, which never touches untracked files,

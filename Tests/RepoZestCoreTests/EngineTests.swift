@@ -461,6 +461,14 @@ func setOwner(_ repo: String) async throws {
     }
 }
 
+@Test func aHostileBranchNameNeverGoesIntoASuggestedCommand() {
+    #expect(Engine.rebaseHint("promo/x-1.0", shared: "abcdef123456").contains("--onto origin/promo/x-1.0 abcdef12 promo/x-1.0"))
+    for name in ["a;rm", "a$(id)", "a`id`", "a|b", "a&b", "a'b", "a(b)"] {
+        let hint = Engine.rebaseHint(name, shared: "abcdef123456")
+        #expect(!hint.contains(name) && !hint.contains("git rebase"), "\(hint)")
+    }
+}
+
 @Test func combineThatConflictsPutsTheBranchBack() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
     let other = "\(f.tmp)/other"
