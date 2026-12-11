@@ -485,3 +485,29 @@ private func richOrigin(_ f: Fixture) async throws {
         #expect(try await Fixture.git(["config", "--local", "--bool", key], in: f.repo).hasPrefix("true"))
     }
 }
+
+// MARK: history lock
+
+extension HistoryFileTests {   // the same serialized suite: those tests reset the shared cache
+@Test func theHistoryLockIsFreeWhileTheStatForTheFileWriteIsStuck() throws {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("rc-hist-\(UUID().uuidString)/history.json")
+    var e = Engine(backupBase: nil, filterRepo: "", rules: Rules(identity: Identity())) { _ in }
+    e.historyFile = url
+    let slow = "/rc-stuck-mount-\(UUID().uuidString)", other = "/rc-other-\(UUID().uuidString)"
+    let entered = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0), finished = DispatchSemaphore(value: 0)
+    Engine.history.withLock { $0[slow] = ("k", Analysis(), 0) }
+    Engine.statForTests.withLock { $0 = { path in if path == slow { entered.signal(); release.wait() }; return true } }
+    defer { Engine.statForTests.withLock { $0 = nil }; Engine.history.withLock { $0[slow] = nil; $0[other] = nil } }
+    let writer = e
+    Thread.detachNewThread { writer.writeHistoryFile(); finished.signal() }   // own threads: the shared GCD pool is busy with other tests
+    #expect(entered.wait(timeout: .now() + 5) == .success, "the write reached the stat")
+    // A hung stat is in flight: an inspect on another repo must still get the lock.
+    let free = DispatchSemaphore(value: 0)
+    Thread.detachNewThread { Engine.history.withLock { $0[other] = ("k2", Analysis(), 1) }; free.signal() }
+    let gotLock = free.wait(timeout: .now() + 3) == .success
+    release.signal()
+    #expect(gotLock, "another caller took the history lock while the stat was blocked")
+    #expect(finished.wait(timeout: .now() + 10) == .success)
+    #expect(FileManager.default.fileExists(atPath: url.path))
+}
+}

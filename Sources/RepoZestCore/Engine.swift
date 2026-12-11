@@ -322,14 +322,18 @@ public struct Engine: Sendable {
     /// Snapshots under the lock, then encodes and writes outside it so callers of `history` never wait on the disk.
     func writeHistoryFile() {
         guard let url = historyFile else { return }
+        // Only the copy happens under the lock: a stat on a hung network mount can block for a long time, and every inspect would wait on it.
+        let snapshot = Self.history.withLock { $0 }
         // Repos that are gone from disk are left out, so removed repos do not pile up in the file.
-        let out = Self.history.withLock { h in
-            h.filter { FileManager.default.fileExists(atPath: $0.key) }
-                .mapValues { HistoryEntry(key: $0.key, analysis: $0.analysis, finderFiles: $0.finderFiles) }
-        }
+        let exists = Self.statForTests.withLock { $0 } ?? { FileManager.default.fileExists(atPath: $0) }
+        let out = snapshot.filter { exists($0.key) }
+            .mapValues { HistoryEntry(key: $0.key, analysis: $0.analysis, finderFiles: $0.finderFiles) }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         if let data = try? JSONEncoder().encode(HistoryEnvelope(version: Self.historyVersion, entries: out)) { try? Tool.exclusive { try data.write(to: url, options: .atomic) } }
     }
+
+    /// Test seam: stands in for the "is this repo still on disk" stat while the history file is written.
+    static let statForTests = Mutex<(@Sendable (String) -> Bool)?>(nil)
 
     /// Test hook: forget the in-memory results and let the file load again.
     static func resetHistoryForTests() {
