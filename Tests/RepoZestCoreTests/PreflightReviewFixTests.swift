@@ -53,6 +53,7 @@ private func commit(_ f: Fixture, _ files: [String: String]) async throws {
     try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
     let e = f.engine()
     try await e.checkRemoteNotAhead(other)
+    _ = try await e.saveUndo(other)   // the app takes the undo point before every clean
     try await e.rewrite(other)
     #expect(try await e.push(other) == .ok)
     let old = try await Fixture.git(["rev-parse", "v1"], in: f.repo)

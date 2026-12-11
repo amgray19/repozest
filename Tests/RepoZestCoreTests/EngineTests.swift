@@ -69,6 +69,7 @@ struct Fixture {
     #expect(dest.hasSuffix(".tar"))
     #expect(try await Tool.run("tar", ["-tf", dest]).out.contains("project/.git/HEAD"))
     #expect(e.latestBackup(f.repo) == (dest as NSString).lastPathComponent)
+    _ = try await e.saveUndo(f.repo)   // the app takes the undo point before every clean
     try await e.rewrite(f.repo)
     let i = try await e.inspect(f.repo)
     #expect(i.isClean)
@@ -108,6 +109,7 @@ struct Fixture {
     try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
     let e = f.engine()
     try await e.checkRemoteNotAhead(other)
+    _ = try await e.saveUndo(other)   // the app takes the undo point before every clean
     try await e.rewrite(other)
     #expect(try await e.push(other) == .ok)
     await #expect(throws: RemoteAhead(gap: .alreadyRewritten, branches: ["main"])) { try await e.checkRemoteNotAhead(f.repo) }
@@ -135,6 +137,7 @@ struct Fixture {
     try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
     let e = f.engine()
     try await e.checkRemoteNotAhead(other)
+    _ = try await e.saveUndo(other)   // the app takes the undo point before every clean
     try await e.rewrite(other)
     #expect(try await e.push(other) == .ok)
     try await Fixture.git(["fetch", "-q", "origin"], in: f.repo)
@@ -357,6 +360,7 @@ func writeProbeIsClassified(code: Int32, output: String, expected: WriteAccess) 
     let f = try await Fixture.make(); defer { f.cleanup() }
     let e = f.engine()
     try await e.checkRemoteNotAhead(f.repo)
+    _ = try await e.saveUndo(f.repo)   // the app takes the undo point before every clean
     try await e.rewrite(f.repo)
     let other = "\(f.tmp)/other"
     try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
@@ -371,6 +375,7 @@ func writeProbeIsClassified(code: Int32, output: String, expected: WriteAccess) 
     let f = try await Fixture.make(); defer { f.cleanup() }
     let e = f.engine()
     try await e.checkRemoteNotAhead(f.repo)
+    _ = try await e.saveUndo(f.repo)   // the app takes the undo point before every clean
     try await e.rewrite(f.repo)
     #expect(try await e.push(f.repo) == .ok)
     #expect(try await e.push(f.repo) == .ok, "Push Again on an already pushed clean")
@@ -380,11 +385,13 @@ func writeProbeIsClassified(code: Int32, output: String, expected: WriteAccess) 
     let f = try await Fixture.make(); defer { f.cleanup() }
     let e = f.engine()
     try await e.checkRemoteNotAhead(f.repo)
+    _ = try await e.saveUndo(f.repo)   // the app takes the undo point before every clean
     try await e.rewrite(f.repo)
     // filter-repo leaves this marker; once it is a day old, an unchanged filter-repo asks Y/N and dies on no input.
     let marker = "\(f.repo)/.git/filter-repo/already_ran"
     #expect(FileManager.default.fileExists(atPath: marker))
     try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -3 * 86_400)], ofItemAtPath: marker)
+    _ = try await e.saveUndo(f.repo)   // the app takes the undo point before every clean
     try await e.rewrite(f.repo)
     #expect(try await e.inspect(f.repo).isClean)
 }

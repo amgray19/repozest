@@ -6,6 +6,7 @@ import Testing
     let f = try await Fixture.make(); defer { f.cleanup() }
     let e = f.engine()
     try await e.checkRemoteNotAhead(f.repo)   // records origin's tips
+    _ = try await e.saveUndo(f.repo)          // the app takes the undo point just before the clean
     try await e.rewrite(f.repo)               // the push then fails or is declined: origin is untouched
     try await e.checkRemoteNotAhead(f.repo)
     #expect(try await e.push(f.repo) == .ok)
@@ -66,4 +67,61 @@ import Testing
     try Tool.exclusive { try "K=ROTATED".write(toFile: file, atomically: true, encoding: .utf8) }
     await #expect(throws: Failure.self) { try await e.undo(f.repo, force: true) }
     #expect(try String(contentsOfFile: file, encoding: .utf8) == "K=ROTATED")
+}
+
+@Test func aSameNamedBranchMadeByHandSinceTheCheckIsNotOverwritten() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let other = "\(f.tmp)/other"
+    try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
+    try await Fixture.git(["checkout", "-q", "-b", "b"], in: other)
+    try await f.commit("Teammate", "mate@example.com", "their work", in: other)
+    try await Fixture.git(["push", "-q", "origin", "b"], in: other)
+    let e = f.engine()
+    try await e.checkRemoteNotAhead(f.repo)   // b is remote-only here, recorded at its tip
+    try await Fixture.git(["branch", "b", "main"], in: f.repo)
+    _ = try await e.saveUndo(f.repo)
+    try await e.rewrite(f.repo)
+    await #expect(throws: RemoteAhead.self) { try await e.checkRemoteNotAhead(f.repo) }
+    await #expect(throws: RemoteAhead.self) { _ = try await e.checkForcePushSafe(f.repo) }
+}
+
+@Test func aBranchRebuiltBehindTheRemotesBackIsNotOverwritten() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try await Fixture.git(["branch", "b"], in: f.repo)
+    try await Fixture.git(["push", "-q", "origin", "b"], in: f.repo)
+    let e = f.engine()
+    try await e.checkRemoteNotAhead(f.repo)
+    try await Fixture.git(["update-ref", "refs/heads/b", "HEAD~2"], in: f.repo)
+    try await Fixture.git(["checkout", "-q", "b"], in: f.repo)
+    try await f.commit("Sole Owner", "owner@example.com", "rebuilt")
+    try await Fixture.git(["checkout", "-q", "main"], in: f.repo)
+    _ = try await e.saveUndo(f.repo)
+    try await e.rewrite(f.repo)
+    await #expect(throws: RemoteAhead(gap: .diverged, branches: ["b"])) { try await e.checkRemoteNotAhead(f.repo) }
+    await #expect(throws: RemoteAhead(gap: .diverged, branches: ["b"])) { _ = try await e.checkForcePushSafe(f.repo) }
+}
+
+@Test func combineGoesBackToADashNamedStartBranch() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let ref = "refs/heads/feat"
+    try await Fixture.git(["update-ref", ref, "HEAD"], in: f.repo)
+    try await Fixture.git(["push", "-q", "origin", ref], in: f.repo)
+    let other = "\(f.tmp)/other"
+    try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
+    try await f.commit("Teammate", "mate@example.com", "remote work", in: other)
+    try await Fixture.git(["update-ref", ref, "HEAD"], in: other)
+    try await Fixture.git(["push", "-q", "origin", ref], in: other)
+    try await f.commit("Sole Owner", "owner@example.com", "local work")
+    try await Fixture.git(["update-ref", ref, "HEAD"], in: f.repo)
+    try await Fixture.git(["update-ref", "refs/heads/-x", "HEAD"], in: f.repo)
+    try await Fixture.git(["symbolic-ref", "HEAD", "refs/heads/-x"], in: f.repo)
+    #expect(try await f.engine().combineWithRemote(f.repo) == ["feat"])
+    #expect(try await Fixture.git(["symbolic-ref", "HEAD"], in: f.repo).hasPrefix("refs/heads/-x"))
+}
+
+@Test func aKeyWithACertificateInsideItIsMatchedToItsEnd() throws {
+    let text = "-----BEGIN PRIVATE KEY-----\nAAA\n-----BEGIN CERTIFICATE-----\nBBB\n-----END CERTIFICATE-----\nCCC\n-----END PRIVATE KEY-----"
+    let regex = try #require(Engine.tokenPatterns.first { $0.label == String(localized: "Private key") }).regex
+    let m = try #require(regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)))
+    #expect(m.range.length == (text as NSString).length)
 }

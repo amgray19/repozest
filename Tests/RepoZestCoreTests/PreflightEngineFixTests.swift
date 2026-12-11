@@ -29,6 +29,7 @@ private func theirCommit(_ f: Fixture) async throws -> String {
     let f = try await Fixture.make(); defer { f.cleanup() }
     var e = f.engine()
     try await e.checkRemoteNotAhead(f.repo)
+    _ = try await e.saveUndo(f.repo)   // the app takes the undo point before every clean
     try await e.rewrite(f.repo)
     let theirs = try await theirCommit(f)
     let bare = f.bare
@@ -41,6 +42,7 @@ private func theirCommit(_ f: Fixture) async throws -> String {
     let f = try await Fixture.make(); defer { f.cleanup() }
     let e = f.engine()
     try await e.checkRemoteNotAhead(f.repo)
+    _ = try await e.saveUndo(f.repo)   // the app takes the undo point before every clean
     try await e.rewrite(f.repo)
     let theirs = try await theirCommit(f)
     try await Fixture.git(["update-ref", "refs/tags/v1", theirs], in: f.bare)
@@ -58,6 +60,7 @@ private func theirCommit(_ f: Fixture) async throws -> String {
     let f = try await Fixture.make(); defer { f.cleanup() }
     let e = f.engine()
     try await e.checkRemoteNotAhead(f.repo)
+    _ = try await e.saveUndo(f.repo)   // the app takes the undo point before every clean
     try await e.rewrite(f.repo)
     #expect(try await e.push(f.repo) == .ok)
     #expect(try await out(["rev-parse", "v1"], f.bare) == out(["rev-parse", "v1"], f.repo))

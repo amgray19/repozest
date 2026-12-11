@@ -605,14 +605,33 @@ public struct Engine: Sendable {
         try await must("git", ["fetch", "--prune", "--no-tags", "origin"], in: repo)
         var gaps = try await remoteGaps(repo)
         let seen = try await seenTips(repo)
-        // A branch still at the tip the last passing check saw differs only by our own earlier rewrite (cleaned, push not done yet).
-        for (b, gap) in gaps where gap != .behind {
-            if try await git(repo, ["rev-parse", "refs/remotes/origin/\(b)"]) == seen[b] { gaps[b] = nil }
-        }
+        for b in try await ownRewrites(repo, gaps, seen: seen) { gaps[b] = nil }   // cleaned here, push not done yet
         if let worst = gaps.values.max() { throw RemoteAhead(gap: worst, branches: gaps.filter { $0.value == worst }.keys.sorted()) }
         let tags = scope.tags ? try await remoteTags(repo) : []
         try checkSeen(tags, seen)
         try await recordRemoteTips(repo, tags: tags)
+    }
+
+    /// Branches whose gap is only this app's own rewrite: origin still sits at the tip the last passing check saw, and the undo point
+    /// taken just before the clean either had no such branch (the clean made it from the remote one) or held that tip. Without that
+    /// proof (a branch made or rebuilt by hand since) the gap stays a refusal, and so does a missing undo point.
+    func ownRewrites(_ repo: String, _ gaps: [String: RemoteGap], seen: [String: String]) async throws -> Set<String> {
+        guard !gaps.isEmpty, let point = await undoPoint(repo),
+              let list = try? await git(repo, ["bundle", "list-heads", point.path]) else { return [] }
+        var heads: [String: String] = [:]
+        for line in list.split(separator: "\n") {
+            let f = line.split(separator: " ", maxSplits: 1).map(String.init)
+            if f.count == 2 { heads[f[1]] = f[0] }
+        }
+        var own = Set<String>()
+        for (b, gap) in gaps where gap != .behind {
+            guard let tip = try? await git(repo, ["rev-parse", "refs/remotes/origin/\(b)"]), tip == seen[b] else { continue }
+            if let before = heads["refs/heads/\(b)"] {
+                guard try await Tool.run("git", Tool.gitHardening + ["merge-base", "--is-ancestor", tip, before], in: repo).code == 0 else { continue }
+            }
+            own.insert(b)
+        }
+        return own
     }
 
     /// Origin's branch tips as of the last check that passed, kept in .git (filter-repo rewrites refs, not files there).
@@ -668,8 +687,8 @@ public struct Engine: Sendable {
         try await must("git", ["fetch", "--prune", "--no-tags", "origin"], in: repo)
         let gaps = try await remoteGaps(repo)
         let seen = try await seenTips(repo)
-        var moved: [String: RemoteGap] = [:]
-        for (b, gap) in gaps where try await git(repo, ["rev-parse", "refs/remotes/origin/\(b)"]) != seen[b] { moved[b] = gap }
+        let own = try await ownRewrites(repo, gaps, seen: seen)
+        let moved = gaps.filter { !own.contains($0.key) }
         if let worst = moved.values.max() { throw RemoteAhead(gap: worst, branches: moved.filter { $0.value == worst }.keys.sorted()) }
         var leases: [String] = []
         let remote = try await git(repo, ["for-each-ref", "--format=%(refname:lstrip=3) %(objectname)", "refs/remotes/origin"])
@@ -776,7 +795,7 @@ public struct Engine: Sendable {
 
     private func replayBranches(_ repo: String, _ branches: [String], from start: String) async throws -> [String] {
         var done: [String] = []
-        func back() async { _ = try? await Tool.run("git", ["checkout", "--quiet", start, "--"], in: repo) }
+        func back() async { _ = try? await Tool.run("git", ["switch", "--quiet", "--", start], in: repo) }
         for b in branches {
             let remote = "refs/remotes/origin/\(b)"
             let theirs = Set(try await git(repo, ["log", "--format=%T %at %s", remote]).split(separator: "\n").map(String.init))
