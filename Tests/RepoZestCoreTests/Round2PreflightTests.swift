@@ -125,3 +125,53 @@ import Testing
     let m = try #require(regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)))
     #expect(m.range.length == (text as NSString).length)
 }
+
+@Test func aSecondCleanAfterAFailedPushStillProvesTheRewriteIsOurs() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    try await e.checkRemoteNotAhead(f.repo)
+    _ = try await e.saveUndo(f.repo)
+    try await e.rewrite(f.repo)               // push fails
+    try await e.checkRemoteNotAhead(f.repo)
+    try await f.commit("Sole Owner", "owner@example.com", "more work")   // work since, on top of the clean
+    _ = try await e.saveUndo(f.repo)          // this point holds the already cleaned history
+    try await e.rewrite(f.repo)
+    _ = try await e.checkForcePushSafe(f.repo)
+}
+
+@Test func setAsideLeavesAModifiedTrackedFinderFileAndPutBackIsClean() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try Tool.exclusive { try "v1".write(toFile: "\(f.repo)/.DS_Store", atomically: true, encoding: .utf8) }
+    try await Fixture.git(["add", "-f", ".DS_Store"], in: f.repo)
+    try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-qm", "finder"], in: f.repo)
+    let tracked = try await Fixture.git(["ls-files"], in: f.repo).split(separator: "\n").map(String.init).first { $0 != ".DS_Store" }!
+    try Tool.exclusive { try "real edit".write(toFile: "\(f.repo)/\(tracked)", atomically: true, encoding: .utf8) }
+    try Tool.exclusive { try "v2".write(toFile: "\(f.repo)/.DS_Store", atomically: true, encoding: .utf8) }
+    var e = f.engine()
+    e.scope = Scope(branches: ["main"])   // a scoped run leaves the set-aside ref alone, so the edit reaches putBack
+    #expect(try await e.setAside(f.repo) != nil)
+    try await e.rewrite(f.repo)
+    try await e.putBack(f.repo)
+    #expect(try String(contentsOfFile: "\(f.repo)/\(tracked)", encoding: .utf8) == "real edit")
+    #expect(!(try await Fixture.git(["status", "--porcelain"], in: f.repo)).contains("U"))
+}
+
+@Test func putBackKeepsTheEditedCopyOfASecretFileTheCleanRemoved() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try Tool.exclusive { try "KEY=1".write(toFile: "\(f.repo)/.env", atomically: true, encoding: .utf8) }
+    try await Fixture.git(["add", ".env"], in: f.repo)
+    try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-qm", "env"], in: f.repo)
+    let tracked = try await Fixture.git(["ls-files"], in: f.repo).split(separator: "\n").map(String.init).first { $0 != ".env" }!
+    try Tool.exclusive { try "real edit".write(toFile: "\(f.repo)/\(tracked)", atomically: true, encoding: .utf8) }
+    try Tool.exclusive { try "KEY=2".write(toFile: "\(f.repo)/.env", atomically: true, encoding: .utf8) }
+    var e = f.engine()
+    e.scope = Scope(branches: ["main"])   // a scoped run leaves the set-aside ref alone, so the edit reaches putBack
+    #expect(try await e.setAside(f.repo) != nil)
+    try await e.removeSecrets(f.repo, [SecretFinding(kind: .file, label: "Environment file", path: ".env", preview: "whole file", value: nil)])
+    try await e.putBack(f.repo)
+    #expect(try String(contentsOfFile: "\(f.repo)/\(tracked)", encoding: .utf8) == "real edit")
+    let env = try String(contentsOfFile: "\(f.repo)/.env", encoding: .utf8)
+    let st = try await Fixture.git(["status", "--short"], in: f.repo)
+    #expect(env == "KEY=2", "\(env) \(st)")
+    #expect(!(try await Fixture.git(["status", "--porcelain"], in: f.repo)).contains("U"))
+}

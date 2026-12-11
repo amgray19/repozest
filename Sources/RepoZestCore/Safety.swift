@@ -78,16 +78,19 @@ extension Engine {
     }
 
     /// The newest undo point from the last 7 days.
-    public func undoPoint(_ repo: String) async -> (path: String, date: Date)? {
-        guard let dir = try? await undoFolder(repo),
-              let (path, date) = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? [])
-                .filter({ $0.hasPrefix("undo-") && $0.hasSuffix(".bundle") })
-                // By modification time, not name: names carry local time, which repeats or runs backward across DST and travel.
-                .map({ n -> (String, Date) in
-                    let p = "\(dir)/\(n)"
-                    return (p, ((try? FileManager.default.attributesOfItem(atPath: p))?[.modificationDate] as? Date) ?? .distantPast)
-                }).max(by: { $0.1 < $1.1 }) else { return nil }
-        return Self.undoPointExpired(date) ? nil : (path, date)
+    public func undoPoint(_ repo: String) async -> (path: String, date: Date)? { await undoPoints(repo).first }
+
+    /// Every undo point from the last 7 days, newest first.
+    func undoPoints(_ repo: String) async -> [(path: String, date: Date)] {
+        guard let dir = try? await undoFolder(repo) else { return [] }
+        return ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? [])
+            .filter { $0.hasPrefix("undo-") && $0.hasSuffix(".bundle") }
+            // By modification time, not name: names carry local time, which repeats or runs backward across DST and travel.
+            .map { n -> (path: String, date: Date) in
+                let p = "\(dir)/\(n)"
+                return (p, ((try? FileManager.default.attributesOfItem(atPath: p))?[.modificationDate] as? Date) ?? .distantPast)
+            }
+            .filter { !Self.undoPointExpired($0.date) }.sorted { $0.date > $1.date }
     }
 
     /// True once an undo point is older than `undoDays`.

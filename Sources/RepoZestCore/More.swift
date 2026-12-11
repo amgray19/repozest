@@ -98,7 +98,7 @@ extension Engine {
             throw Failure(String(localized: "Changes you set aside earlier are still saved under \(Self.asideRef). Put them back first: run \("git stash apply \(Self.asideRef)") in the repository, then \("git update-ref -d \(Self.asideRef)")."))
         }
         let before = (try? await git(repo, ["rev-parse", "--verify", "--quiet", "refs/stash"])) ?? ""
-        try await must("git", ["stash", "push", "--include-untracked", "--quiet", "-m", "RepoZest: set aside during a clean"], in: repo)
+        try await must("git", ["stash", "push", "--include-untracked", "--quiet", "-m", "RepoZest: set aside during a clean", "--", ".", ":(glob,exclude)**/.DS_Store"], in: repo)   // the rewrite deletes those files, so a stashed edit could not come back
         let sha = (try? await git(repo, ["rev-parse", "--verify", "--quiet", "refs/stash"])) ?? ""
         // Stash saves nothing for some changes (a submodule pointer); refs/stash is then still the user's own entry.
         guard !sha.isEmpty, sha != before else { return nil }
@@ -111,7 +111,20 @@ extension Engine {
     public func putBack(_ repo: String) async throws {
         guard let sha = try? await git(repo, ["rev-parse", "--verify", "--quiet", Self.asideRef]), !sha.isEmpty else { return }
         let r = try await Tool.run("git", ["stash", "apply", "--index", sha], in: repo, log: log)
-        let applied = r.code == 0 ? true : (try await Tool.run("git", ["stash", "apply", sha], in: repo, log: log)).code == 0
+        var applied = r.code == 0
+        if !applied {
+            // A tracked file the clean deleted (a removed secret) conflicts as modify/delete. The edited copy is already on disk:
+            // drop it from the index so it stays there, untracked like the copy removeSecrets keeps.
+            let unmerged = try await git(repo, ["diff", "--name-only", "--diff-filter=U", "-z"]).split(separator: "\0").map(String.init)
+            var gone: [String] = []
+            for path in unmerged where try await Tool.run("git", Tool.gitHardening + ["cat-file", "-e", "HEAD:\(path)"], in: repo).code != 0 { gone.append(path) }
+            if !unmerged.isEmpty, gone.count == unmerged.count {
+                try await must("git", ["rm", "--cached", "--quiet", "--"] + gone, in: repo)
+                applied = true
+            } else if unmerged.isEmpty {
+                applied = (try await Tool.run("git", ["stash", "apply", sha], in: repo, log: log)).code == 0
+            }
+        }
         guard applied else {
             throw Failure(String(localized: "Your uncommitted changes couldn't be put back cleanly. They are saved: run \("git stash apply \(Self.asideRef)") in the repository."))
         }

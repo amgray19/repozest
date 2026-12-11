@@ -612,24 +612,43 @@ public struct Engine: Sendable {
         try await recordRemoteTips(repo, tags: tags)
     }
 
-    /// Branches whose gap is only this app's own rewrite: origin still sits at the tip the last passing check saw, and the undo point
-    /// taken just before the clean either had no such branch (the clean made it from the remote one) or held that tip. Without that
-    /// proof (a branch made or rebuilt by hand since) the gap stays a refusal, and so does a missing undo point.
+    /// Branches whose gap is only this app's own rewrite: origin still sits at the tip the last passing check saw, and the undo
+    /// points taken just before the cleans trace the local branch back to that tip. A point either had no such branch (the clean made
+    /// it from the remote one) or held a branch with that tip behind it; a point taken after an earlier clean held that clean's result,
+    /// so it counts only when an older point's post-clean record (`.tips`) leads to it. Without that proof (a branch made or rebuilt
+    /// by hand since) the gap stays a refusal, and so does a missing undo point.
     func ownRewrites(_ repo: String, _ gaps: [String: RemoteGap], seen: [String: String]) async throws -> Set<String> {
-        guard !gaps.isEmpty, let point = await undoPoint(repo),
-              let list = try? await git(repo, ["bundle", "list-heads", point.path]) else { return [] }
-        var heads: [String: String] = [:]
-        for line in list.split(separator: "\n") {
-            let f = line.split(separator: " ", maxSplits: 1).map(String.init)
-            if f.count == 2 { heads[f[1]] = f[0] }
+        guard !gaps.isEmpty else { return [] }
+        func parse(_ text: String?) -> [String: String] {
+            var m: [String: String] = [:]
+            for line in (text ?? "").split(separator: "\n") {
+                let f = line.split(separator: " ", maxSplits: 1).map(String.init)
+                if f.count == 2 { m[f[1]] = f[0] }
+            }
+            return m
+        }
+        var points: [(heads: [String: String], after: [String: String])] = []   // newest first
+        for point in await undoPoints(repo) {
+            guard let list = try? await git(repo, ["bundle", "list-heads", point.path]) else { continue }
+            points.append((parse(list), parse(try? String(contentsOfFile: point.path + ".tips", encoding: .utf8))))
+        }
+        func isAncestor(_ a: String, _ d: String) async throws -> Bool {
+            try await Tool.run("git", Tool.gitHardening + ["merge-base", "--is-ancestor", a, d], in: repo).code == 0
         }
         var own = Set<String>()
         for (b, gap) in gaps where gap != .behind {
             guard let tip = try? await git(repo, ["rev-parse", "refs/remotes/origin/\(b)"]), tip == seen[b] else { continue }
-            if let before = heads["refs/heads/\(b)"] {
-                guard try await Tool.run("git", Tool.gitHardening + ["merge-base", "--is-ancestor", tip, before], in: repo).code == 0 else { continue }
+            let ref = "refs/heads/\(b)"
+            var i = 0
+            walk: while i < points.count {
+                guard let before = points[i].heads[ref] else { own.insert(b); break }
+                if try await isAncestor(tip, before) { own.insert(b); break }
+                // This point began from an earlier clean's result if that point's finished record leads to this branch tip.
+                for j in (i + 1)..<max(points.count, i + 1) {
+                    if let result = points[j].after[ref], try await isAncestor(result, before) { i = j; continue walk }
+                }
+                break
             }
-            own.insert(b)
         }
         return own
     }
