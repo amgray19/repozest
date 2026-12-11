@@ -511,3 +511,20 @@ extension HistoryFileTests {   // the same serialized suite: those tests reset t
     #expect(FileManager.default.fileExists(atPath: url.path))
 }
 }
+
+// MARK: suggestion picks
+
+private struct Suggestion: Identifiable { let id: String; var pick = true }
+
+@Test func aSecondSuggestionPassKeepsWhatTheUserUntickedAndDefaultsOnlyNewOnes() {
+    var first = [Suggestion(id: "me@work"), Suggestion(id: "namesake@elsewhere"), Suggestion(id: "gone@old")]
+    first[1].pick = false   // the user unticked a stranger while the account emails loaded
+    first[2].pick = false
+    let second = [Suggestion(id: "namesake@elsewhere"), Suggestion(id: "me@work"), Suggestion(id: "account@new")]
+    let merged = carryingPicks(from: first, into: second, pick: \.pick)
+    #expect(merged.map(\.id) == ["namesake@elsewhere", "me@work", "account@new"], "order and members come from the new list; gone@old is dropped")
+    #expect(merged.map(\.pick) == [false, true, true], "the unticked address stays unticked; the new one gets the default")
+    // A tick the user added back stays too.
+    var again = merged; again[0].pick = true
+    #expect(carryingPicks(from: again, into: second, pick: \.pick).map(\.pick) == [true, true, true])
+}

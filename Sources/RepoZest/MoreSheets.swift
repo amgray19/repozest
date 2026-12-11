@@ -145,7 +145,8 @@ struct AddressesSheet: View {
         .task {
             picks = model.addressSuggestions
             // Signed in: add the account's addresses once they load.
-            if await model.accountEmails() != nil { picks = model.addressSuggestions }
+            // The user may have unticked a namesake while this loaded: those choices stay as they set them.
+            if await model.accountEmails() != nil { picks = carryingPicks(from: picks, into: model.addressSuggestions, pick: \.pick) }
         }
     }
 }
