@@ -147,6 +147,20 @@ extension Engine {
         return findings
     }
 
+    /// A file's contents in the changes set aside for this run: tracked edits, or the untracked-files commit. Nil when it isn't there.
+    func asideCopy(_ repo: String, _ path: String) async -> Data? {
+        guard (try? await git(repo, ["rev-parse", "--verify", "--quiet", Self.asideRef])).map({ !$0.isEmpty }) == true else { return nil }
+        for spec in ["\(Self.asideRef):\(path)", "\(Self.asideRef)^3:\(path)"] {
+            guard let data = try? await Self.catFileBatch(repo, Data((spec + "\n").utf8)),
+                  let nl = data.firstIndex(of: 0x0A) else { continue }
+            let header = String(decoding: data[data.startIndex..<nl], as: UTF8.self).split(separator: " ")
+            guard header.count == 3, header[1] == "blob", let size = Int(header[2]),
+                  data.distance(from: data.index(after: nl), to: data.endIndex) >= size else { continue }
+            return data[data.index(after: nl)..<data.index(data.index(after: nl), offsetBy: size)]
+        }
+        return nil
+    }
+
     /// Removes the chosen files from every commit and replaces the chosen tokens with ***REMOVED***. A removed file's
     /// current copy on this Mac is put back afterward and ignored locally, so a working .env keeps working.
     public func removeSecrets(_ repo: String, _ findings: [SecretFinding]) async throws {
@@ -156,10 +170,19 @@ extension Engine {
         try await scratch { dir in
             let fm = FileManager.default
             var kept: [String] = []
-            for path in files where fm.fileExists(atPath: "\(repo)/\(path)") {
-                let copy = "\(dir)/keep/\(path)"
+            for path in files {
+                let copy = "\(dir)/keep/\(path)", disk = "\(repo)/\(path)"
+                // Changes set aside for this run hold the file as the user left it; the tree is back at the committed copy,
+                // and filter-repo rewrites the set-aside ref too, so this is the only place the edit survives.
+                let saved = await asideCopy(repo, path)
+                guard saved != nil || fm.fileExists(atPath: disk) else { continue }
                 try fm.createDirectory(atPath: (copy as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-                try fm.copyItem(atPath: "\(repo)/\(path)", toPath: copy)
+                if let saved {
+                    try saved.write(to: URL(fileURLWithPath: copy))
+                    if let mode = (try? fm.attributesOfItem(atPath: disk))?[.posixPermissions] { try? fm.setAttributes([.posixPermissions: mode], ofItemAtPath: copy) }
+                } else {
+                    try fm.copyItem(atPath: disk, toPath: copy)
+                }
                 kept.append(path)
             }
             var args: [String] = []

@@ -175,3 +175,40 @@ import Testing
     #expect(env == "KEY=2", "\(env) \(st)")
     #expect(!(try await Fixture.git(["status", "--porcelain"], in: f.repo)).contains("U"))
 }
+
+@Test func aDefaultScopeSecretRemovalKeepsTheEditedCopyOfTheFile() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try Tool.exclusive { try "KEY=1".write(toFile: "\(f.repo)/.env", atomically: true, encoding: .utf8) }
+    try await Fixture.git(["add", ".env"], in: f.repo)
+    try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-qm", "env"], in: f.repo)
+    let tracked = try await Fixture.git(["ls-files"], in: f.repo).split(separator: "\n").map(String.init).first { $0 != ".env" }!
+    try Tool.exclusive { try "real edit".write(toFile: "\(f.repo)/\(tracked)", atomically: true, encoding: .utf8) }
+    try Tool.exclusive { try "KEY=2".write(toFile: "\(f.repo)/.env", atomically: true, encoding: .utf8) }
+    let e = f.engine()
+    #expect(try await e.setAside(f.repo) != nil)
+    try await e.removeSecrets(f.repo, [SecretFinding(kind: .file, label: "Environment file", path: ".env", preview: "whole file", value: nil)])
+    try await e.putBack(f.repo)
+    #expect(try String(contentsOfFile: "\(f.repo)/.env", encoding: .utf8) == "KEY=2")
+    #expect(try String(contentsOfFile: "\(f.repo)/\(tracked)", encoding: .utf8) == "real edit")
+}
+
+@Test func aBranchReplacedByHandAfterTheCleanIsNotOverwritten() async throws {
+    for rebuilt in [false, true] {
+        let f = try await Fixture.make(); defer { f.cleanup() }
+        let e = f.engine()
+        try await e.checkRemoteNotAhead(f.repo)
+        _ = try await e.saveUndo(f.repo)
+        try await e.rewrite(f.repo)
+        _ = try await e.checkForcePushSafe(f.repo)   // the clean's own result passes
+        if rebuilt {
+            try await Fixture.git(["update-ref", "refs/heads/main", "HEAD~2"], in: f.repo)
+            try await f.commit("Sole Owner", "owner@example.com", "rebuilt")
+        } else {
+            try await Fixture.git(["checkout", "-q", "--orphan", "other"], in: f.repo)
+            try await Fixture.git(["rm", "-rfq", "."], in: f.repo)
+            try await f.commit("Sole Owner", "owner@example.com", "unrelated")
+            try await Fixture.git(["branch", "-f", "main", "other"], in: f.repo)
+        }
+        await #expect(throws: RemoteAhead.self) { _ = try await e.checkForcePushSafe(f.repo) }
+    }
+}

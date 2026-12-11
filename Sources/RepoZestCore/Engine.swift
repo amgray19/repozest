@@ -639,16 +639,21 @@ public struct Engine: Sendable {
         for (b, gap) in gaps where gap != .behind {
             guard let tip = try? await git(repo, ["rev-parse", "refs/remotes/origin/\(b)"]), tip == seen[b] else { continue }
             let ref = "refs/heads/\(b)"
-            var i = 0
+            var i = 0, proved = false
             walk: while i < points.count {
-                guard let before = points[i].heads[ref] else { own.insert(b); break }
-                if try await isAncestor(tip, before) { own.insert(b); break }
+                guard let before = points[i].heads[ref] else { proved = true; break }
+                if try await isAncestor(tip, before) { proved = true; break }
                 // This point began from an earlier clean's result if that point's finished record leads to this branch tip.
                 for j in (i + 1)..<max(points.count, i + 1) {
                     if let result = points[j].after[ref], try await isAncestor(result, before) { i = j; continue walk }
                 }
                 break
             }
+            // The proof is about the branch as the clean left it: the branch now must still descend from that result (the newest
+            // finished record in the chain), or it was replaced by hand since. No record, no proof.
+            guard proved, let result = points[...min(i, points.count - 1)].lazy.compactMap({ $0.after[ref] }).first,
+                  let now = try? await git(repo, ["rev-parse", "--verify", "--quiet", ref]), try await isAncestor(result, now) else { continue }
+            own.insert(b)
         }
         return own
     }
