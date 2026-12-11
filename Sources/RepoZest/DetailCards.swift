@@ -234,15 +234,15 @@ struct GitHubCard: View {
         }
         guard let count = try? await model.engine(for: repo.id).graphCount(repo.id, branch: g.defaultBranch), count.yours > 0,
               !Task.isCancelled else { return }
-        let n = plural(count.yours, "commit", "commits")
+        let n = count.yours
         let email = model.profile(forPath: repo.id).identity.email.lowercased()
         guard let account = await model.accountEmails(), !Task.isCancelled else { return }
         if account.emails.contains(email) {
-            graph = (String(localized: "\(n) on \(g.defaultBranch) will count toward your contribution graph."), "square.grid.3x3.fill", .green)
+            graph = (String(localized: "\(n) commits on \(g.defaultBranch) will count toward your contribution graph."), "square.grid.3x3.fill", .green)
         } else if account.complete {
-            graph = (String(localized: "\(email) isn't a verified address on your GitHub account, so \(n) on \(g.defaultBranch) won't show on your contribution graph. Add it in GitHub's email settings."), "exclamationmark.triangle", .orange)
+            graph = (String(localized: "\(email) isn't a verified address on your GitHub account, so \(n) commits on \(g.defaultBranch) won't show on your contribution graph. Add it in GitHub's email settings."), "exclamationmark.triangle", .orange)
         } else {
-            graph = (String(localized: "\(n) on \(g.defaultBranch) will be yours. They count toward your contribution graph if \(email) is a verified address on your GitHub account."), "square.grid.3x3", .secondary)
+            graph = (String(localized: "\(n) commits on \(g.defaultBranch) will be yours. They count toward your contribution graph if \(email) is a verified address on your GitHub account."), "square.grid.3x3", .secondary)
         }
     }
 }
@@ -349,7 +349,7 @@ struct AIShareChart: View {
         let tools = ["People"] + share.byTool.sorted { $0.value > $1.value }.map(\.key)
         VStack(alignment: .leading, spacing: 10) {
             if standalone { Text(name).font(.title2.weight(.bold)) }
-            Text("\(share.percent)% of \(plural(share.commits, "commit", "commits")) had an AI tool as author, co-author, or footer")
+            Text("\(share.percent)% of \(share.commits) commits had an AI tool as author, co-author, or footer")
                 .font(standalone ? .headline : .callout).foregroundStyle(standalone ? .primary : .secondary)
             Chart(share.months) { m in
                 BarMark(x: .value("Month", m.month, unit: .month), y: .value("Commits", m.commits))

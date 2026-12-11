@@ -102,7 +102,7 @@ extension AppModel {
                 }
                 scanning = nil
                 guard !changes.isEmpty else {
-                    alert(String(localized: "Already clean on GitHub"), String(localized: "None of your \(plural(texts.count, "description or comment", "descriptions and comments")) in \(r.name) has an AI co-author line or footer."))
+                    alert(String(localized: "Already clean on GitHub"), String(localized: "None of your \(texts.count) descriptions and comments in \(r.name) has an AI co-author line or footer."))
                     return
                 }
                 let list = changes.prefix(8).map { "\($0.0.kind.label)\($0.0.kind == .pull || $0.0.kind == .issue ? " #\($0.0.number)" : ""): \($0.0.title)" }.joined(separator: "\n")
@@ -131,11 +131,11 @@ extension AppModel {
     private func putBack(_ l: LiftedProtection, _ gh: GitHub) async -> [String] {
         var left: [String] = []
         for (b, data) in l.branches {
-            guard let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { left.append(String(localized: "branch \(b)")); continue }
-            do { try await gh.restoreProtection(l.owner, l.name, branch: b, body) } catch { left.append(String(localized: "branch \(b)")) }
+            guard let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { left.append(String(localized: "Branch: \(b)")); continue }
+            do { try await gh.restoreProtection(l.owner, l.name, branch: b, body) } catch { left.append(String(localized: "Branch: \(b)")) }
         }
         for (id, rules) in l.rulesets {
-            do { try await gh.setRulesetRules(l.owner, l.name, id: id, rules) } catch { left.append(String(localized: "ruleset \(l.names[id] ?? "\(id)")")) }
+            do { try await gh.setRulesetRules(l.owner, l.name, id: id, rules) } catch { left.append(String(localized: "Ruleset: \(l.names[id] ?? "\(id)")")) }
         }
         return left
     }

@@ -561,7 +561,7 @@ struct SavedProfiles: Codable {
         let entries = read([Lossy<SavedRepo>].self, from: "repos.json") ?? []
         let saved = entries.compactMap(\.value)
         if saved.count < entries.count {
-            keepUnreadable("repos.json", move: false, String(localized: "\(plural(entries.count - saved.count, "entry", "entries")) couldn't be read"))
+            keepUnreadable("repos.json", move: false, plural(entries.count - saved.count, "entry couldn't be read", "entries couldn't be read"))
         }
         let fm = FileManager.default
         for s in saved {
@@ -956,8 +956,9 @@ struct SavedProfiles: Codable {
     func combineWithRemote(_ id: String) {
         if let problem = backupProblem { alert(String(localized: "Backups aren't available"), problem); return }
         guard alert(String(localized: "Combine \((id as NSString).lastPathComponent) with the remote?"),
-                    (backupsEnabled ? String(localized: "This copy is backed up first.") : String(localized: "Backups are off, so only an undo point is saved first (Undo Last Clean restores it)."))
-                        + " " + String(localized: "Then your commits that the remote lacks are replayed on top of the remote's, branch by branch, so neither side loses work. If the same lines changed in both places, that branch is put back as it was and you're told which files. Uncommitted changes are set aside and put back. Nothing is pushed."),
+                    backupsEnabled
+                        ? String(localized: "This copy is backed up first. Then your commits that the remote lacks are replayed on top of the remote's, branch by branch, so neither side loses work. If the same lines changed in both places, that branch is put back as it was and you're told which files. Uncommitted changes are set aside and put back. Nothing is pushed.")
+                        : String(localized: "Backups are off, so only an undo point is saved first (Undo Last Clean restores it). Then your commits that the remote lacks are replayed on top of the remote's, branch by branch, so neither side loses work. If the same lines changed in both places, that branch is put back as it was and you're told which files. Uncommitted changes are set aside and put back. Nothing is pushed."),
                     confirm: String(localized: "Combine")) else { return }
         run(only: [id], job: .combine, confirm: false)
     }
@@ -1036,7 +1037,7 @@ struct SavedProfiles: Codable {
                     guard done > 0 else { continue }
                     let rate = Double(done) / Date().timeIntervalSince(started)
                     let left = max(0, Double(total - done)) / max(rate, 1)
-                    setStatus(id, String(localized: "Backing up: \(ByteCountFormatter.string(fromByteCount: done, countStyle: .file)) of \(totalText), \(roughDuration(left)) left"))
+                    setStatus(id, String(localized: "Backing up: \(ByteCountFormatter.string(fromByteCount: done, countStyle: .file)) of \(totalText). Time left: \(roughDuration(left))"))
                 }
             }
             defer { progress.cancel(); backupFraction[id] = nil }
@@ -1120,7 +1121,7 @@ struct SavedProfiles: Codable {
                         // The card shows this one error, so it must also say where the set-aside changes are.
                         do { try await engine.putBack(id) } catch let back {
                             append("ERROR: \(message(back))\n")
-                            throw Failure("\(message(error)) \(message(back))")
+                            throw Failure("\(message(error))\n\(message(back))")
                         }
                     }
                     throw error
@@ -1215,11 +1216,9 @@ struct SavedProfiles: Codable {
         if !NSApp.isActive {
             NSApp.requestUserAttention(.informationalRequest)
             let needs = lastRun.filter { r in repo(r.id)?.needsYou ?? false }.count
-            let ran = plural(lastRun.count, "repository", "repositories")
-            notify(String(localized: "RepoZest run finished"),
-                   needs > 0 ? String(localized: "\(ran) ran, \(needs) need you.")
-                   : n > 0 ? String(localized: "\(ran) ran, \(plural(n, "push", "pushes")) failed.")
-                   : String(localized: "\(ran) ran, all done."))
+            let outcome = needs > 0 ? plural(needs, "repository needs you.", "repositories need you.")
+                : n > 0 ? plural(n, "push failed.", "pushes failed.") : String(localized: "All done.")
+            notify(String(localized: "RepoZest run finished"), plural(lastRun.count, "repository ran.", "repositories ran.") + "\n" + outcome)
         }
         append("\nRun finished. \(n == 0 ? "No failed pushes." : "\(plural(n, "push", "pushes", english: true)) failed.")\n")
     }

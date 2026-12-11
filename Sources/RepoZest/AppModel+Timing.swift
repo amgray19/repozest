@@ -40,21 +40,22 @@ extension AppModel {
             } else {
                 String(localized: "Backups copy \(size) to \(folder) over the network. The first backup measures the speed, so later runs can say how long they'll take.")
             }
-            if slow { text += " " + String(localized: "That much over Wi-Fi can take a long time.") }
+            if slow { text += "\n" + String(localized: "That much over Wi-Fi can take a long time.") }
             return (text, slow)
         }
         let seconds = Double(bytes) / speed
         let rate = ByteCountFormatter.string(fromByteCount: Int64(speed), countStyle: .file)
         let slow = seconds > 300
         var text = if !remote {
-            String(localized: "Backups copy \(size) to \(folder): \(roughDuration(seconds)) at the last measured \(rate) per second.")
+            String(localized: "Backups copy \(size) to \(folder).")
         } else if let link {
-            String(localized: "Backups copy \(size) to \(folder) over \(link): \(roughDuration(seconds)) at the last measured \(rate) per second.")
+            String(localized: "Backups copy \(size) to \(folder) over \(link).")
         } else {
-            String(localized: "Backups copy \(size) to \(folder) over the network: \(roughDuration(seconds)) at the last measured \(rate) per second.")
+            String(localized: "Backups copy \(size) to \(folder) over the network.")
         }
+        text += "\n" + String(localized: "Estimated time at the last measured \(rate) per second: \(roughDuration(seconds))")
         if slow {
-            text += " " + (remote && link == "Wi-Fi" ? String(localized: "Plug in Ethernet to make it faster, or back up to a folder on this Mac in Settings > Backups.")
+            text += "\n" + (remote && link == "Wi-Fi" ? String(localized: "Plug in Ethernet to make it faster, or back up to a folder on this Mac in Settings > Backups.")
                                                      : String(localized: "Choose a faster backup folder in Settings > Backups to shorten it."))
         }
         return (text, slow)

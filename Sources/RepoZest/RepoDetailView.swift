@@ -63,7 +63,7 @@ struct RepoDetailView: View {
             StatCard(title: String(localized: "AI Lines"), symbol: "text.badge.minus", value: value(a.trailers + a.footers),
                      caption: a.footers > 0 ? String(localized: "\(a.trailers) co-author, \(plural(a.footers, "footer line", "footer lines")) to remove") : String(localized: "co-author lines to remove")),
             StatCard(title: String(localized: "Commits to Claim"), symbol: "person.crop.circle.badge.checkmark", value: value(a.toClaim),
-                     caption: String(localized: "of \(plural(a.commits, "commit", "commits")) become yours")),
+                     caption: String(localized: "of \(a.commits) commits become yours")),
             StatCard(title: String(localized: "Contributors Kept"), symbol: "person.2", value: value(a.kept),
                      caption: a.kept == 1 ? String(localized: "other person keeps their credit") : String(localized: "other people keep their credit")),
             StatCard(title: String(localized: "Last Backup"), symbol: "externaldrive",
@@ -196,8 +196,8 @@ struct VerificationCard: View {
                 .font(.headline).foregroundStyle(v.ok ? .green : .red)
             line(v.trailers == 0, String(localized: "\(v.trailers) Co-Authored-By trailers remain from AI tools or you"))
             line(v.footers == 0, String(localized: "\(v.footers) \"Generated with\" footer lines remain"))
-            line(v.toClaim == 0, v.toClaim == 0 ? String(localized: "Sole author of your commits: \(identity.line)") : String(localized: "\(plural(v.toClaim, "commit is", "commits are")) still not yours"))
-            line(true, String(localized: "\(plural(v.kept, "other person keeps", "other people keep")) their credit"))
+            line(v.toClaim == 0, v.toClaim == 0 ? String(localized: "Sole author of your commits: \(identity.line)") : plural(v.toClaim, "commit is still not yours", "commits are still not yours"))
+            line(true, plural(v.kept, "other person keeps their credit", "other people keep their credit"))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()

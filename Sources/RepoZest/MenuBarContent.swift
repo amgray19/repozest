@@ -8,7 +8,7 @@ struct MenuBarContent: View {
 
     var body: some View {
         let needing = model.needingClean
-        Text(needing.isEmpty ? "Everything is clean" : "\(plural(needing.count, "repository needs", "repositories need")) cleaning")
+        Text(needing.isEmpty ? "Everything is clean" : "\(plural(needing.count, "repository needs cleaning", "repositories need cleaning"))")
         ForEach(needing.prefix(10)) { r in
             Button(r.name) { open(); model.selection = r.id }
         }

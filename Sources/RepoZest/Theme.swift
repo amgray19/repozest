@@ -84,7 +84,7 @@ extension Repo {
             ? String(localized: "\(plural(a.trailers, "AI co-author line", "AI co-author lines")) and \(plural(a.footers, "AI footer", "AI footers")) to remove and \(claim) to credit to you.")
             : String(localized: "\(plural(a.trailers, "AI co-author trailer", "AI co-author trailers")) to remove and \(claim) to credit to you.")
         return info.finderFiles > 0
-            ? main + " " + String(localized: "Finder .DS_Store files in \(plural(info.finderFiles, "commit", "commits")) are removed too.")
+            ? main + "\n" + String(localized: "Finder .DS_Store files in \(plural(info.finderFiles, "commit", "commits")) are removed too.")
             : main
     }
 
@@ -105,7 +105,7 @@ extension Repo {
                         detail: String(localized: "Every commit from you or your AI tools is yours, and no AI co-author trailers or Finder .DS_Store files remain."))
         case .ready where info.dirty:
             StatusStyle(symbol: "exclamationmark.triangle.fill", color: .orange, title: String(localized: "Uncommitted changes"),
-                        detail: String(localized: "Choose what happens to them below. \(summary)"))
+                        detail: String(localized: "Choose what happens to them below.") + "\n" + summary)
         case .ready:
             included ? StatusStyle(symbol: "sparkles", color: .brandText, title: String(localized: "Ready to clean"), detail: summary)
                      : StatusStyle(symbol: "minus.circle", color: .secondary, title: String(localized: "Not in the next run"), detail: summary)

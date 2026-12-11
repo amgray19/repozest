@@ -104,5 +104,7 @@ public func roughDuration(_ seconds: Double) -> String {
     let minutes = Int((seconds / 60).rounded())
     if minutes < 90 { return minutes == 1 ? String(localized: "about 1 minute") : String(localized: "about \(minutes) minutes") }
     let hours = (seconds / 3600 * 2).rounded() / 2
-    return String(localized: "about \(hours.formatted(.number.precision(.fractionLength(0...1)))) hours")
+    // A whole number of hours has its own key, so a language's plural rules apply to it.
+    return hours == hours.rounded() ? String(localized: "about \(Int(hours)) hours")
+        : String(localized: "about \(hours.formatted(.number.precision(.fractionLength(0...1)))) hours")
 }

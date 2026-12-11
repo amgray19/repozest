@@ -8,7 +8,7 @@ struct ScanSheet: View {
         @Bindable var model = model
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(model.candidates.isEmpty ? "Nothing to Clean" : "\(plural(model.candidates.count, "Repository Needs", "Repositories Need")) Cleaning")
+                Text(model.candidates.isEmpty ? "Nothing to Clean" : "\(plural(model.candidates.count, "Repository Needs Cleaning", "Repositories Need Cleaning"))")
                     .font(.title2.weight(.bold))
                 Text(model.candidates.isEmpty
                      ? "Every repository in that folder is already clean, already in your list, or has none of your commits."
@@ -207,7 +207,7 @@ struct RunResultsSheet: View {
         let other = model.lastRun.filter { r in !needs.contains { $0.id == r.id } && !done.contains { $0.id == r.id } }
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(needs.isEmpty ? "Run Finished" : "Run Finished: \(plural(needs.count, "Repository Needs", "Repositories Need")) You")
+                Text(needs.isEmpty ? "Run Finished" : "Run Finished: \(needs.count) Repositories Need You")
                     .font(.title2.weight(.bold))
                 Text("\(done.count) done, \(other.count) stopped short of pushing, \(needs.count) need attention.").foregroundStyle(.secondary)
             }

@@ -99,10 +99,18 @@ extension Engine {
     public struct UndoLoss: Sendable, Equatable {
         public let ref: String, commits: Int, added: Bool
         public var line: String {
-            let name = ref.hasPrefix("refs/heads/") ? String(localized: "branch \(String(ref.dropFirst(11)))") : String(localized: "tag \(String(ref.dropFirst(10)))")
-            let count = plural(commits, "commit", "commits")
-            return added ? String(localized: "\(name) (created since the clean, \(count) not in the undo point)")
-                         : String(localized: "\(name) (moved since the clean, \(count) not in the undo point)")
+            let branch = ref.hasPrefix("refs/heads/"), name = String(ref.dropFirst(branch ? 11 : 10))
+            // One key per whole line; the singular is separate so the CLI and tests, which have no stringsdict, read right.
+            return switch (branch, added, commits == 1) {
+            case (true, true, true): String(localized: "Branch \(name): created since the clean, 1 commit not in the undo point")
+            case (true, true, false): String(localized: "Branch \(name): created since the clean, \(commits) commits not in the undo point")
+            case (true, false, true): String(localized: "Branch \(name): moved since the clean, 1 commit not in the undo point")
+            case (true, false, false): String(localized: "Branch \(name): moved since the clean, \(commits) commits not in the undo point")
+            case (false, true, true): String(localized: "Tag \(name): created since the clean, 1 commit not in the undo point")
+            case (false, true, false): String(localized: "Tag \(name): created since the clean, \(commits) commits not in the undo point")
+            case (false, false, true): String(localized: "Tag \(name): moved since the clean, 1 commit not in the undo point")
+            case (false, false, false): String(localized: "Tag \(name): moved since the clean, \(commits) commits not in the undo point")
+            }
         }
     }
 
@@ -197,7 +205,8 @@ extension Engine {
             }
             let n = try? await git(copy, ["rev-list", "--all", "--count"])
             guard n == expected else {
-                throw Failure(String(localized: "The backup at \(dest) has \(n ?? String(localized: "no readable")) commits and the repository has \(String(describing: expected)), so history was not rewritten."))
+                throw Failure(n.map { String(localized: "The backup at \(dest) has \($0) commits and the repository has \(String(describing: expected)), so history was not rewritten.") }
+                          ?? String(localized: "The backup at \(dest) has no readable commits and the repository has \(String(describing: expected)), so history was not rewritten."))
             }
             return excused
         }
@@ -301,7 +310,7 @@ extension Engine {
                                   + "it could not be moved back: \(back.localizedDescription)")
                     #else
                     log("Could not put \(original.lastPathComponent) back from the Trash: \(back.localizedDescription)\n")
-                    throw Failure(String(localized: "\(error.localizedDescription) Your original folder is still in the Trash at \(t.path); it could not be moved back: \(back.localizedDescription)"))
+                    throw Failure(String(localized: "\(error.localizedDescription)\nYour original folder is still in the Trash at \(t.path); it could not be moved back: \(back.localizedDescription)"))
                     #endif
                 }
             }

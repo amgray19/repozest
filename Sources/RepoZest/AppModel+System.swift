@@ -72,7 +72,7 @@ extension AppModel {
         }
         notifiedFailures = failedIDs.union(notifiedFailures.subtracting(checked))   // cleared once a repo checks fine again, so a later failure notifies anew
         if !newly.isEmpty {
-            notify(String(localized: "\(plural(newly.count, "repository needs", "repositories need")) cleaning again"),
+            notify(plural(newly.count, "repository needs cleaning again", "repositories need cleaning again"),
                    String(localized: "New AI co-author lines or commits to claim in \(Self.firstFew(newly))."))
         }
     }
@@ -162,7 +162,7 @@ extension AppModel {
             }
             try fm.createSymbolicLink(at: Self.cliLink, withDestinationURL: source)
             let path = ProcessInfo.processInfo.environment["PATH"] ?? ""
-            alert(String(localized: "Command-line tool installed"), String(localized: "Run repozest --help in Terminal.") + (path.contains("/.local/bin") ? "" : " " + String(localized: "If Terminal can't find it, add ~/.local/bin to your PATH.")))
+            alert(String(localized: "Command-line tool installed"), String(localized: "Run repozest --help in Terminal.") + (path.contains("/.local/bin") ? "" : "\n" + String(localized: "If Terminal can't find it, add ~/.local/bin to your PATH.")))
             cliRevision += 1
         } catch { alert(String(localized: "Couldn't install the command-line tool"), error.localizedDescription) }
     }

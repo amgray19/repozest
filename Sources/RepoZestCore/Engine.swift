@@ -630,11 +630,11 @@ public struct Engine: Sendable {
         func text(_ e: Error) -> String { (e as? Failure)?.message ?? e.localizedDescription }
         let done: [String]
         do { done = try await replay(repo, branches, from: start) } catch {
-            if aside { do { try await putBack(repo) } catch let stuck { throw Failure("\(text(error)) \(text(stuck))") } }
+            if aside { do { try await putBack(repo) } catch let stuck { throw Failure("\(text(error))\n\(text(stuck))") } }
             throw error
         }
         if aside {
-            do { try await putBack(repo) } catch { throw Failure(String(localized: "Combined \(done.joined(separator: ", ")). \(text(error))")) }
+            do { try await putBack(repo) } catch { throw Failure(String(localized: "Combined \(done.joined(separator: ", ")).") + "\n" + text(error)) }
             log("Your uncommitted changes are back.\n")
         }
         return done
@@ -662,7 +662,7 @@ public struct Engine: Sendable {
             let theirs = Set(try await git(repo, ["log", "--format=%T %at %s", remote]).split(separator: "\n").map(String.init))
             let mine = try await git(repo, ["log", "--topo-order", "--format=%H %T %at %s", "refs/heads/\(b)"]).split(separator: "\n")
                 .map { $0.split(separator: " ", maxSplits: 1).map(String.init) }
-            let combined = done.isEmpty ? "" : String(localized: " Already combined: \(done.joined(separator: ", ")).")
+            let combined = done.isEmpty ? "" : "\n" + String(localized: "Already combined: \(done.joined(separator: ", ")).")
             guard let shared = mine.first(where: { $0.count == 2 && theirs.contains($0[1]) })?[0] else {
                 await back()
                 throw Failure(String(localized: "\(b) here and \(b) on the remote never held the same files, so they can't be combined automatically.\(combined)"))
@@ -693,10 +693,10 @@ public struct Engine: Sendable {
                 // A cleaned copy shares no commit with an uncleaned remote, and git merge refuses unrelated histories.
                 let related = (try? await Tool.run("git", ["merge-base", remote, b], in: repo))?.code == 0
                 let fix = related ? String(localized: "Merge that branch in Terminal or your Git app.")
-                    : String(localized: "The two histories share no commits (one was cleaned), so git merge won't join them. \(Self.rebaseHint(b, shared: shared))")
+                    : String(localized: "The two histories share no commits (one was cleaned), so git merge won't join them.") + "\n" + Self.rebaseHint(b, shared: shared)
                 throw Failure(files.isEmpty
                     ? String(localized: "Couldn't combine \(b): git stopped\(Self.cause(redact(r.out))). The console has the details. \(b) is as it was.\(combined)")
-                    : String(localized: "Couldn't combine \(b): it and the remote both changed \(files). \(fix) \(b) is as it was.\(combined)"))
+                    : String(localized: "Couldn't combine \(b): it and the remote both changed \(files). \(b) is as it was.") + "\n" + fix + combined)
             }
             done.append(b)
         }

@@ -17,7 +17,7 @@ struct PreviewSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("What Cleaning \((id as NSString).lastPathComponent) Changes").font(.title2.weight(.bold))
-                Text(loadError != nil ? String(localized: "Couldn't read this repository's history.") : plan.map { String(localized: "\(plural($0.count, "commit changes", "commits change")). Every commit after the first change also gets a new hash.") } ?? String(localized: "Reading history…"))
+                Text(loadError != nil ? String(localized: "Couldn't read this repository's history.") : plan.map { plural($0.count, "commit changes. Every commit after the first change also gets a new hash.", "commits change. Every commit after the first change also gets a new hash.") } ?? String(localized: "Reading history…"))
                     .foregroundStyle(.secondary)
             }
             if let loadError {
