@@ -97,14 +97,48 @@ extension Engine {
         if let old = try? await git(repo, ["rev-parse", "--verify", "--quiet", Self.asideRef]), !old.isEmpty {
             throw Failure(String(localized: "Changes you set aside earlier are still saved under \(Self.asideRef). Put them back first: run \("git stash apply \(Self.asideRef)") in the repository, then \("git update-ref -d \(Self.asideRef)")."))
         }
+        // Git recreates a modified tracked file at the umask mode when it stashes and again when it applies, so a secret kept at
+        // 0600 would come back 0644: the modes are written down first, next to the ref, and narrowed back after the apply.
+        await saveAsideModes(repo)
         let before = (try? await git(repo, ["rev-parse", "--verify", "--quiet", "refs/stash"])) ?? ""
         try await must("git", ["stash", "push", "--include-untracked", "--quiet", "-m", "RepoZest: set aside during a clean", "--", ".", ":(glob,exclude)**/.DS_Store"], in: repo)   // the rewrite deletes those files, so a stashed edit could not come back
         let sha = (try? await git(repo, ["rev-parse", "--verify", "--quiet", "refs/stash"])) ?? ""
         // Stash saves nothing for some changes (a submodule pointer); refs/stash is then still the user's own entry.
-        guard !sha.isEmpty, sha != before else { return nil }
+        guard !sha.isEmpty, sha != before else { await dropAsideModes(repo); return nil }
         try await must("git", ["update-ref", Self.asideRef, sha], in: repo)
         try await must("git", ["stash", "drop", "--quiet"], in: repo)
         return sha
+    }
+
+    func asideModesFile(_ repo: String) async -> String? { try? await undoFolder(repo) + "/aside-modes.json" }
+
+    /// The permission bits of every dirty tracked regular file (a link or anything else is skipped), saved owner-only in the git folder.
+    func saveAsideModes(_ repo: String) async {
+        guard let file = await asideModesFile(repo) else { return }
+        let dirty = ((try? await git(repo, ["diff", "--name-only", "-z", "HEAD", "--", ".", ":(glob,exclude)**/.DS_Store"])) ?? "")
+            .split(separator: "\0").map(String.init)
+        var modes: [String: Int] = [:]
+        for path in dirty {
+            let attrs = try? FileManager.default.attributesOfItem(atPath: "\(repo)/\(path)")   // lstat: a link reports as a link
+            if attrs?[.type] as? FileAttributeType == .typeRegular, let mode = attrs?[.posixPermissions] as? Int { modes[path] = mode & 0o777 }
+        }
+        guard !modes.isEmpty, let data = try? JSONEncoder().encode(modes) else { await dropAsideModes(repo); return }
+        do {
+            try FileManager.default.createDirectory(atPath: (file as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            try Tool.exclusive { try data.write(to: URL(fileURLWithPath: file), options: .atomic) }
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file)
+        } catch {
+            log("The file modes of your changes were not saved (\(error.localizedDescription)), so a restored file may be more readable than it was.\n")
+        }
+    }
+
+    func asideModes(_ repo: String) async -> [String: Int] {
+        guard let file = await asideModesFile(repo), let data = FileManager.default.contents(atPath: file) else { return [:] }
+        return (try? JSONDecoder().decode([String: Int].self, from: data)) ?? [:]
+    }
+
+    func dropAsideModes(_ repo: String) async {
+        if let file = await asideModesFile(repo) { try? FileManager.default.removeItem(atPath: file) }
     }
 
     /// Puts set-aside changes back. On a conflict the changes stay saved under the ref, and the error says how to get them.
@@ -112,6 +146,17 @@ extension Engine {
         guard let sha = try? await git(repo, ["rev-parse", "--verify", "--quiet", Self.asideRef]), !sha.isEmpty else { return }
         // An untracked file the stash holds may already be back on disk, byte for byte (removeSecrets restores a kept secret): git
         // refuses to restore over it. Move those aside for the apply and put each back after with its own mode, which a stash can't keep.
+        // Every way out narrows restored files back to the modes they had: never wider than what is there now, only regular files that
+        // exist (one the clean deleted, or a link, is left alone; chmod would follow a link). Running it twice changes nothing.
+        let savedModes = await asideModes(repo)
+        defer {
+            for (path, saved) in savedModes {
+                let disk = "\(repo)/\(path)", attrs = try? FileManager.default.attributesOfItem(atPath: disk)
+                guard attrs?[.type] as? FileAttributeType == .typeRegular, let now = attrs?[.posixPermissions] as? Int else { continue }
+                let narrowed = now & saved & 0o777
+                if narrowed != now & 0o777 { try? FileManager.default.setAttributes([.posixPermissions: narrowed], ofItemAtPath: disk) }
+            }
+        }
         var held: [(path: String, data: Data, mode: NSNumber)] = []
         var restored = false
         /// Writes each held file back, created at its final mode (never wider, even for an instant). Runs once.
@@ -192,6 +237,7 @@ extension Engine {
             throw Failure(String(localized: "Your uncommitted changes couldn't be put back cleanly. They are saved: run \("git stash apply \(Self.asideRef)") in the repository."))
         }
         try await must("git", ["update-ref", "-d", Self.asideRef], in: repo)
+        await dropAsideModes(repo)   // the defer above has already read them
     }
 
     // MARK: Contribution graph

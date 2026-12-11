@@ -764,3 +764,65 @@ private func envFinding(_ path: String = ".env") -> SecretFinding {
     let listing = try await Tool.run("tar", ["-tf", dest]).out
     #expect(!listing.contains("keep-x") && !listing.contains("repocleaner"))
 }
+
+// MARK: modes survive the stash
+
+private func trackedFile(_ f: Fixture, _ name: String, executable: Bool = false) async throws {
+    try Tool.exclusive { try "v1".write(toFile: "\(f.repo)/\(name)", atomically: true, encoding: .utf8) }
+    if executable { try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: "\(f.repo)/\(name)") }
+    try await Fixture.git(["add", "--", name], in: f.repo)
+    try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-qm", name], in: f.repo)
+}
+
+@Test func aTrackedSecretKeptAt0600ComesBackAt0600WithItsEditAndAnExecutableStaysExecutable() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try await trackedFile(f, "app.cfg")
+    try await trackedFile(f, "run.sh", executable: true)
+    try Tool.exclusive { try "v2".write(toFile: "\(f.repo)/app.cfg", atomically: true, encoding: .utf8) }
+    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: "\(f.repo)/app.cfg")
+    try Tool.exclusive { try "v2".write(toFile: "\(f.repo)/run.sh", atomically: true, encoding: .utf8) }
+    let e = f.engine()
+    #expect(try await e.setAside(f.repo) != nil)
+    try await e.rewrite(f.repo)
+    try await e.putBack(f.repo)
+    #expect(try String(contentsOfFile: "\(f.repo)/app.cfg", encoding: .utf8) == "v2")
+    #expect(try mode("\(f.repo)/app.cfg") == 0o600, "not widened to the umask mode")
+    #expect(try mode("\(f.repo)/run.sh") == 0o755)
+    #expect(try await !asideKept(f))
+    #expect(!FileManager.default.fileExists(atPath: "\(f.repo)/.git/repocleaner/aside-modes.json"), "the record goes with the ref")
+}
+
+@Test func aSavedModeForAFileThatIsGoneOrIsALinkIsSkippedAndNeverFollowed() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try await trackedFile(f, "app.cfg")
+    try Tool.exclusive { try "v2".write(toFile: "\(f.repo)/app.cfg", atomically: true, encoding: .utf8) }
+    let e = f.engine()
+    #expect(try await e.setAside(f.repo) != nil)
+    // The record also names a file the clean deleted and a link whose target is a file outside the repository.
+    let target = "\(f.tmp)/outside.txt"
+    try Tool.exclusive { try "x".write(toFile: target, atomically: true, encoding: .utf8) }
+    try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: target)
+    try FileManager.default.createSymbolicLink(atPath: "\(f.repo)/lnk", withDestinationPath: target)
+    let file = "\(f.repo)/.git/repocleaner/aside-modes.json"
+    try Tool.exclusive { try JSONEncoder().encode(["app.cfg": 0o600, "gone.txt": 0o600, "lnk": 0o600]).write(to: URL(fileURLWithPath: file)) }
+    try await e.putBack(f.repo)
+    #expect(try mode("\(f.repo)/app.cfg") == 0o600)
+    #expect(!FileManager.default.fileExists(atPath: "\(f.repo)/gone.txt"))
+    #expect(try mode(target) == 0o644, "chmod never went through the link")
+    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: "\(f.repo)/lnk") == target)
+}
+
+@Test func aFailedApplyStillNarrowsTheFilesThatExistAndKeepsTheRecordForTheNextLaunch() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try await trackedFile(f, "app.cfg")
+    try Tool.exclusive { try "v2".write(toFile: "\(f.repo)/app.cfg", atomically: true, encoding: .utf8) }
+    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: "\(f.repo)/app.cfg")
+    try Tool.exclusive { try "scratch".write(toFile: "\(f.repo)/notes.txt", atomically: true, encoding: .utf8) }   // untracked: stashed too
+    let e = f.engine()
+    #expect(try await e.setAside(f.repo) != nil)
+    try Tool.exclusive { try "someone else's".write(toFile: "\(f.repo)/notes.txt", atomically: true, encoding: .utf8) }   // the apply will refuse over it
+    await #expect(throws: Failure.self) { try await e.putBack(f.repo) }
+    #expect(try await asideKept(f))
+    #expect(FileManager.default.fileExists(atPath: "\(f.repo)/.git/repocleaner/aside-modes.json"), "kept with the ref, so recoverAside re-applies it")
+    #expect(try mode("\(f.repo)/app.cfg") & 0o077 == 0)
+}

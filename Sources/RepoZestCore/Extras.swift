@@ -174,6 +174,7 @@ extension Engine {
     public func removeSecrets(_ repo: String, _ findings: [SecretFinding]) async throws -> String? {
         guard !findings.isEmpty else { return nil }
         await logLeftoverKeeps(repo)
+        let recordedModes = await asideModes(repo)
         let files = Array(Set(findings.filter { $0.kind == .file }.map(\.path))).sorted()
         let tokens = Array(Set(findings.compactMap(\.value)))
         // The saved copies live in the repository's own git folder, owner-only, not in the scratch folder that is deleted on exit:
@@ -214,7 +215,8 @@ extension Engine {
                         try saved.data.write(to: URL(fileURLWithPath: copy))
                         // Disk mode first (a secret kept at 0600 must not widen); the stash's entry only when stash -u removed the file.
                         // A link on disk has no mode of its own to keep: its target's is never read here.
-                        let diskMode = type == .typeRegular ? onDisk?[.posixPermissions] as? NSNumber : nil
+                        // The stash reverted the file to the umask mode: the mode it had before is the one saved at set-aside time.
+                        let diskMode = recordedModes[path].map { NSNumber(value: $0) } ?? (type == .typeRegular ? onDisk?[.posixPermissions] as? NSNumber : nil)
                         kinds[path] = .file(mode: diskMode ?? NSNumber(value: saved.executable ? 0o755 : 0o600))
                     } else if type == .typeSymbolicLink {
                         let destination = try fm.destinationOfSymbolicLink(atPath: disk)
