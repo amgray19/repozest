@@ -237,13 +237,13 @@ func pushRejectionsAreClassified(output: String, expected: PushResult) {
 }
 
 @Test func suggestsAddressesThatLookLikeYouWithoutClaimingThem() {
-    let r = Rules(identity: Identity(name: "Andrew M. Gray", email: "owner@example.com"))
-    #expect(r.likelyYou("Andrew Gray", "amgray19@Owners-MacBook-Pro.local", user: "someone"))
-    #expect(r.likelyYou("amgray19", "96762517+amgray19@users.noreply.github.com", user: "someone"))
+    let r = Rules(identity: Identity(name: "Jordan M. Avery", email: "javery7@example.com"))
+    #expect(r.likelyYou("Jordan Avery", "javery7@Jordans-MacBook-Pro.local", user: "someone"))
+    #expect(r.likelyYou("javery7", "1234567+javery7@users.noreply.github.com", user: "someone"))
     #expect(r.likelyYou("Drew", "drew@laptop.local", user: "drew"))
-    #expect(!r.likelyYou("Andrew Smith", "asmith@example.com", user: "someone"))
+    #expect(!r.likelyYou("Jordan Smith", "asmith@example.com", user: "someone"))
     #expect(!r.likelyYou("Pat Lee", "pat@example.com", user: "someone"))
-    #expect(r.role("Andrew Gray", "amgray19@Owners-MacBook-Pro.local") == .kept)   // a hint only, until you claim it
+    #expect(r.role("Jordan Avery", "javery7@Jordans-MacBook-Pro.local") == .kept)   // a hint only, until you claim it
 }
 
 @Test func yourTrailersMatchByExactAddress() async throws {
@@ -273,7 +273,7 @@ func pushRejectionsAreClassified(output: String, expected: PushResult) {
 
 @Test(arguments: [
     (Int32(0), "", WriteAccess.yes),
-    (Int32(128), "ERROR: Permission to someone/VoiceCraft.git denied to amgray19.", WriteAccess.no),
+    (Int32(128), "ERROR: Permission to someone/VoiceCraft.git denied to javery7.", WriteAccess.no),
     (Int32(128), "remote: Permission to o/r.git denied to me.\nfatal: unable to access: The requested URL returned error: 403", WriteAccess.no),
     (Int32(128), "git@github.com: Permission denied (publickey).", WriteAccess.unknown),
     (Int32(128), "fatal: could not read Username for 'https://github.com': terminal prompts disabled", WriteAccess.unknown),
