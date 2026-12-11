@@ -160,6 +160,7 @@
 "Clean Up Your Git History" = "Curăță-ți istoricul Git";
 "Clean Without Pushing" = "Curăță fără push";
 "Clean and Force-Push" = "Curăță și fă push forțat";
+"Clean and Push" = "Curăță și fă push";
 "Clean on GitHub" = "Curăță pe GitHub";
 "Clean on GitHub…" = "Curăță pe GitHub…";
 "Clean unpushed commits on a schedule" = "Curăță commiturile netrimise conform unui program";
@@ -243,8 +244,10 @@
 "Done" = "Gata";
 "Drop repository folders here." = "Trage aici dosare de depozite.";
 "Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps a 7-day undo point inside the repository." = "Fiecare copie de rezervă este verificată cu git fsck și prin numărarea commiturilor înainte de modificarea istoricului. Fiecare curățare păstrează și un punct de anulare de 7 zile în depozit.";
+"Each one gets a .mailmap file that credits your addresses, committed and pushed normally. History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed. Nothing asks again until the run ends." = "Fiecare primește un fișier .mailmap care atribuie creditul adreselor tale, comis și trimis prin push normal. Istoricul nu este rescris, deci nu există copie de rezervă sau punct de anulare, și nimic nu este trimis prin push forțat. Nu se mai întreabă nimic până la finalul rulării.";
 "Each one gets a safety copy before it changes (a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "Fiecare primește o copie de siguranță înainte de modificare (un punct de anulare de 7 zile). Push-ul forțat înlocuiește ramurile și etichetele de pe remote și nu se mai întreabă nimic până la finalul rulării.";
 "Each one gets a safety copy before it changes (a backup and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "Fiecare primește o copie de siguranță înainte de modificare (o copie de rezervă și un punct de anulare de 7 zile). Push-ul forțat înlocuiește ramurile și etichetele de pe remote și nu se mai întreabă nimic până la finalul rulării.";
+"Each one is pushed normally. Nothing is force-pushed, and nothing asks again until the run ends." = "Fiecare este trimis prin push normal. Nimic nu este trimis prin push forțat și nu se mai întreabă nimic până la finalul rulării.";
 "Edit" = "Editează";
 "Edit Profiles" = "Editează profiluri";
 "Email" = "E-mail";
@@ -509,6 +512,8 @@
 "RepoZest turns on \"Allow force pushes\" for its protected branches and lifts only the force-push rule from repository rulesets, pushes, then puts every setting back the way it was." = "RepoZest activează „Allow force pushes” pentru ramurile protejate și ridică doar regula privind push-ul forțat din seturile de reguli ale depozitului, face push, apoi readuce fiecare configurare cum era.";
 "RepoZest works with tools already on your Mac. Here's what it found." = "RepoZest funcționează cu instrumente deja existente pe Mac. Iată ce a găsit.";
 "Repositories inside these folders use this profile. The closest folder wins, and you can pick a profile for any one repository." = "Depozitele din aceste dosare folosesc acest profil. Cel mai apropiat dosar are prioritate și poți alege un profil pentru oricare depozit.";
+"Repositories set to rewrite history get a safety copy first (a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no undo point or force-push. Nothing asks again until the run ends." = "Depozitele setate să rescrie istoricul primesc mai întâi o copie de siguranță (un punct de anulare de 7 zile), iar push-ul forțat le înlocuiește ramurile și etichetele de pe remote. Depozitele setate să adauge un .mailmap primesc acel fișier comis și trimis prin push normal, fără punct de anulare sau push forțat. Nu se mai întreabă nimic până la finalul rulării.";
+"Repositories set to rewrite history get a safety copy first (a backup and a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no backup, undo point, or force-push. Nothing asks again until the run ends." = "Depozitele setate să rescrie istoricul primesc mai întâi o copie de siguranță (o copie de rezervă și un punct de anulare de 7 zile), iar push-ul forțat le înlocuiește ramurile și etichetele de pe remote. Depozitele setate să adauge un .mailmap primesc acel fișier comis și trimis prin push normal, fără copie de rezervă, punct de anulare sau push forțat. Nu se mai întreabă nimic până la finalul rulării.";
 "Repository" = "Depozit";
 "Restore" = "Restaurează";
 "Restore from Backup" = "Restaurează din copia de rezervă";

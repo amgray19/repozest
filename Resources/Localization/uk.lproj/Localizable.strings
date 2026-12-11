@@ -160,6 +160,7 @@
 "Clean Up Your Git History" = "Наведіть лад в історії Git";
 "Clean Without Pushing" = "Очистити без надсилання";
 "Clean and Force-Push" = "Очистити та примусово надіслати";
+"Clean and Push" = "Очистити та надіслати";
 "Clean on GitHub" = "Очистити на GitHub";
 "Clean on GitHub…" = "Очистити на GitHub…";
 "Clean unpushed commits on a schedule" = "Очищати ненадіслані коміти за розкладом";
@@ -243,8 +244,10 @@
 "Done" = "Готово";
 "Drop repository folders here." = "Перетягніть сюди папки репозиторіїв.";
 "Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps a 7-day undo point inside the repository." = "Кожна резервна копія перевіряється командою git fsck і підрахунком комітів до зміни історії. Крім того, під час кожного очищення всередині репозиторію зберігається точка скасування на 7 днів.";
+"Each one gets a .mailmap file that credits your addresses, committed and pushed normally. History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed. Nothing asks again until the run ends." = "Кожен отримує файл .mailmap, який зараховує авторство вашим адресам; він комітиться та надсилається звичайним способом. Історія не переписується, тому немає ні резервної копії, ні точки скасування, і нічого не надсилається примусово. До кінця запуску більше нічого не запитується.";
 "Each one gets a safety copy before it changes (a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "Перед зміною для кожного створюється страхувальна копія (точка скасування на 7 днів). Примусове надсилання замінює його гілки та теги у віддаленому репозиторії, і до кінця запуску більше нічого не запитується.";
 "Each one gets a safety copy before it changes (a backup and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "Перед зміною для кожного створюється страхувальна копія (резервна копія та точка скасування на 7 днів). Примусове надсилання замінює його гілки та теги у віддаленому репозиторії, і до кінця запуску більше нічого не запитується.";
+"Each one is pushed normally. Nothing is force-pushed, and nothing asks again until the run ends." = "Кожен надсилається звичайним способом. Нічого не надсилається примусово, і до кінця запуску більше нічого не запитується.";
 "Edit" = "Редагувати";
 "Edit Profiles" = "Редагувати профілі";
 "Email" = "Ел. пошта";
@@ -509,6 +512,8 @@
 "RepoZest turns on \"Allow force pushes\" for its protected branches and lifts only the force-push rule from repository rulesets, pushes, then puts every setting back the way it was." = "RepoZest вмикає «Allow force pushes» для захищених гілок і знімає в наборах правил репозиторію лише правило про примусове надсилання, надсилає, а потім повертає всі параметри в попередній вигляд.";
 "RepoZest works with tools already on your Mac. Here's what it found." = "RepoZest працює з інструментами, які вже є на вашому Mac. Ось що він знайшов.";
 "Repositories inside these folders use this profile. The closest folder wins, and you can pick a profile for any one repository." = "Репозиторії всередині цих папок використовують цей профіль. Пріоритет має найближча папка, а для будь-якого окремого репозиторію можна вибрати профіль.";
+"Repositories set to rewrite history get a safety copy first (a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no undo point or force-push. Nothing asks again until the run ends." = "Для репозиторіїв, налаштованих на переписування історії, спочатку створюється страхувальна копія (точка скасування на 7 днів), а примусове надсилання замінює їхні гілки та теги у віддаленому репозиторії. У репозиторіях, налаштованих на додавання .mailmap, цей файл комітиться та надсилається звичайним способом, без точки скасування та примусового надсилання. До кінця запуску більше нічого не запитується.";
+"Repositories set to rewrite history get a safety copy first (a backup and a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no backup, undo point, or force-push. Nothing asks again until the run ends." = "Для репозиторіїв, налаштованих на переписування історії, спочатку створюється страхувальна копія (резервна копія та точка скасування на 7 днів), а примусове надсилання замінює їхні гілки та теги у віддаленому репозиторії. У репозиторіях, налаштованих на додавання .mailmap, цей файл комітиться та надсилається звичайним способом, без резервної копії, точки скасування та примусового надсилання. До кінця запуску більше нічого не запитується.";
 "Repository" = "Репозиторій";
 "Restore" = "Відновити";
 "Restore from Backup" = "Відновити з резервної копії";

@@ -160,6 +160,7 @@
 "Clean Up Your Git History" = "अपनी Git हिस्ट्री साफ़ करें";
 "Clean Without Pushing" = "पुश किए बिना साफ़ करें";
 "Clean and Force-Push" = "साफ़ करें और फ़ोर्स-पुश करें";
+"Clean and Push" = "साफ़ करें और पुश करें";
 "Clean on GitHub" = "GitHub पर साफ़ करें";
 "Clean on GitHub…" = "GitHub पर साफ़ करें…";
 "Clean unpushed commits on a schedule" = "बिना पुश वाले कमिट तय समय पर साफ़ करें";
@@ -243,8 +244,10 @@
 "Done" = "हो गया";
 "Drop repository folders here." = "रिपॉज़िटरी फ़ोल्डर यहाँ छोड़ें।";
 "Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps a 7-day undo point inside the repository." = "हिस्ट्री बदलने से पहले हर बैकअप git fsck और कमिट की गिनती से जाँचा जाता है। हर सफ़ाई रिपॉज़िटरी के अंदर 7 दिन का अंडू पॉइंट भी रखती है।";
+"Each one gets a .mailmap file that credits your addresses, committed and pushed normally. History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed. Nothing asks again until the run ends." = "हर एक में एक .mailmap फ़ाइल जुड़ती है जो आपके पतों को श्रेय देती है, और उसे सामान्य रूप से कमिट और पुश किया जाता है। हिस्ट्री री-राइट नहीं होती, इसलिए कोई बैकअप या अंडू पॉइंट नहीं होता, और कुछ भी फ़ोर्स-पुश नहीं होता। रन खत्म होने तक दोबारा कुछ नहीं पूछा जाता।";
 "Each one gets a safety copy before it changes (a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "बदलने से पहले हर एक की एक सुरक्षा कॉपी बनती है (7 दिन का अंडू पॉइंट)। फ़ोर्स-पुश रिमोट पर उसकी ब्रांच और टैग बदल देता है, और रन खत्म होने तक दोबारा कुछ नहीं पूछा जाता।";
 "Each one gets a safety copy before it changes (a backup and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "बदलने से पहले हर एक की एक सुरक्षा कॉपी बनती है (बैकअप और 7 दिन का अंडू पॉइंट)। फ़ोर्स-पुश रिमोट पर उसकी ब्रांच और टैग बदल देता है, और रन खत्म होने तक दोबारा कुछ नहीं पूछा जाता।";
+"Each one is pushed normally. Nothing is force-pushed, and nothing asks again until the run ends." = "हर एक को सामान्य रूप से पुश किया जाता है। कुछ भी फ़ोर्स-पुश नहीं होता, और रन खत्म होने तक दोबारा कुछ नहीं पूछा जाता।";
 "Edit" = "संपादित करें";
 "Edit Profiles" = "प्रोफ़ाइल संपादित करें";
 "Email" = "ईमेल";
@@ -509,6 +512,8 @@
 "RepoZest turns on \"Allow force pushes\" for its protected branches and lifts only the force-push rule from repository rulesets, pushes, then puts every setting back the way it was." = "RepoZest अपनी सुरक्षित ब्रांच के लिए \"Allow force pushes\" चालू करता है और रिपॉज़िटरी रूलसेट से केवल फ़ोर्स-पुश वाला नियम हटाता है, पुश करता है, फिर हर सेटिंग पहले जैसी कर देता है।";
 "RepoZest works with tools already on your Mac. Here's what it found." = "RepoZest आपके Mac पर पहले से मौजूद टूल के साथ काम करता है। उसे यह मिला।";
 "Repositories inside these folders use this profile. The closest folder wins, and you can pick a profile for any one repository." = "इन फ़ोल्डरों के अंदर की रिपॉज़िटरी यह प्रोफ़ाइल इस्तेमाल करती हैं। सबसे नज़दीकी फ़ोल्डर लागू होता है, और आप किसी एक रिपॉज़िटरी के लिए प्रोफ़ाइल चुन सकते हैं।";
+"Repositories set to rewrite history get a safety copy first (a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no undo point or force-push. Nothing asks again until the run ends." = "जिन रिपॉज़िटरी को हिस्ट्री री-राइट करने के लिए सेट किया गया है, उनकी पहले एक सुरक्षा कॉपी बनती है (7 दिन का अंडू पॉइंट), और फ़ोर्स-पुश रिमोट पर उनकी ब्रांच और टैग बदल देता है। जिन रिपॉज़िटरी को .mailmap जोड़ने के लिए सेट किया गया है, उनमें वह फ़ाइल सामान्य रूप से कमिट और पुश की जाती है, बिना अंडू पॉइंट या फ़ोर्स-पुश के। रन खत्म होने तक दोबारा कुछ नहीं पूछा जाता।";
+"Repositories set to rewrite history get a safety copy first (a backup and a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no backup, undo point, or force-push. Nothing asks again until the run ends." = "जिन रिपॉज़िटरी को हिस्ट्री री-राइट करने के लिए सेट किया गया है, उनकी पहले एक सुरक्षा कॉपी बनती है (बैकअप और 7 दिन का अंडू पॉइंट), और फ़ोर्स-पुश रिमोट पर उनकी ब्रांच और टैग बदल देता है। जिन रिपॉज़िटरी को .mailmap जोड़ने के लिए सेट किया गया है, उनमें वह फ़ाइल सामान्य रूप से कमिट और पुश की जाती है, बिना बैकअप, अंडू पॉइंट या फ़ोर्स-पुश के। रन खत्म होने तक दोबारा कुछ नहीं पूछा जाता।";
 "Repository" = "रिपॉज़िटरी";
 "Restore" = "रीस्टोर करें";
 "Restore from Backup" = "बैकअप से रीस्टोर करें";

@@ -160,6 +160,7 @@
 "Clean Up Your Git History" = "ทำความสะอาดประวัติ Git ของคุณ";
 "Clean Without Pushing" = "ทำความสะอาดโดยไม่ push";
 "Clean and Force-Push" = "ทำความสะอาดและ Force-Push";
+"Clean and Push" = "ทำความสะอาดและ Push";
 "Clean on GitHub" = "ทำความสะอาดบน GitHub";
 "Clean on GitHub…" = "ทำความสะอาดบน GitHub…";
 "Clean unpushed commits on a schedule" = "ทำความสะอาด commit ที่ยังไม่ push ตามกำหนดเวลา";
@@ -243,8 +244,10 @@
 "Done" = "เสร็จสิ้น";
 "Drop repository folders here." = "ลากโฟลเดอร์รีโพซิทอรีมาวางที่นี่";
 "Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps a 7-day undo point inside the repository." = "ข้อมูลสำรองทุกชุดจะถูกตรวจด้วย git fsck และการนับ commit ก่อนประวัติจะเปลี่ยน การทำความสะอาดทุกครั้งยังเก็บจุดเลิกทำ 7 วันไว้ภายในรีโพซิทอรีด้วย";
+"Each one gets a .mailmap file that credits your addresses, committed and pushed normally. History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed. Nothing asks again until the run ends." = "แต่ละรายการจะได้รับไฟล์ .mailmap ที่ให้เครดิตแก่ที่อยู่อีเมลของคุณ โดยคอมมิตและ push ตามปกติ ประวัติจะไม่ถูกเขียนใหม่ จึงไม่มีข้อมูลสำรองหรือจุดเลิกทำ และจะไม่มีการ force-push ใด ๆ จะไม่มีการถามอีกจนกว่าการทำงานจะจบ";
 "Each one gets a safety copy before it changes (a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "แต่ละรายการจะมีสำเนาเพื่อความปลอดภัยก่อนเปลี่ยนแปลง (จุดเลิกทำ 7 วัน) Force-push จะแทนที่ branch และแท็กบนรีโมต และจะไม่มีการถามอีกจนกว่าการทำงานจะจบ";
 "Each one gets a safety copy before it changes (a backup and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "แต่ละรายการจะมีสำเนาเพื่อความปลอดภัยก่อนเปลี่ยนแปลง (ข้อมูลสำรองและจุดเลิกทำ 7 วัน) Force-push จะแทนที่ branch และแท็กบนรีโมต และจะไม่มีการถามอีกจนกว่าการทำงานจะจบ";
+"Each one is pushed normally. Nothing is force-pushed, and nothing asks again until the run ends." = "แต่ละรายการจะถูก push ตามปกติ จะไม่มีการ force-push ใด ๆ และจะไม่มีการถามอีกจนกว่าการทำงานจะจบ";
 "Edit" = "แก้ไข";
 "Edit Profiles" = "แก้ไขโปรไฟล์";
 "Email" = "อีเมล";
@@ -509,6 +512,8 @@
 "RepoZest turns on \"Allow force pushes\" for its protected branches and lifts only the force-push rule from repository rulesets, pushes, then puts every setting back the way it was." = "RepoZest จะเปิด \"Allow force pushes\" สำหรับ branch ที่ได้รับการป้องกัน และปลดเฉพาะกฎ force-push ออกจาก ruleset ของรีโพซิทอรี จากนั้น push แล้วคืนการตั้งค่าทุกอย่างให้เหมือนเดิม";
 "RepoZest works with tools already on your Mac. Here's what it found." = "RepoZest ทำงานด้วยเครื่องมือที่มีอยู่บน Mac ของคุณแล้ว นี่คือสิ่งที่พบ";
 "Repositories inside these folders use this profile. The closest folder wins, and you can pick a profile for any one repository." = "รีโพซิทอรีในโฟลเดอร์เหล่านี้ใช้โปรไฟล์นี้ โฟลเดอร์ที่ใกล้ที่สุดมีผลก่อน และคุณเลือกโปรไฟล์ให้รีโพซิทอรีใดๆ ได้";
+"Repositories set to rewrite history get a safety copy first (a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no undo point or force-push. Nothing asks again until the run ends." = "รีโพซิทอรีที่ตั้งค่าให้เขียนประวัติใหม่จะมีสำเนาเพื่อความปลอดภัยก่อน (จุดเลิกทำ 7 วัน) และ force-push จะแทนที่ branch และแท็กบนรีโมต รีโพซิทอรีที่ตั้งค่าให้เพิ่ม .mailmap จะคอมมิตและ push ไฟล์นั้นตามปกติ โดยไม่มีจุดเลิกทำหรือ force-push จะไม่มีการถามอีกจนกว่าการทำงานจะจบ";
+"Repositories set to rewrite history get a safety copy first (a backup and a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no backup, undo point, or force-push. Nothing asks again until the run ends." = "รีโพซิทอรีที่ตั้งค่าให้เขียนประวัติใหม่จะมีสำเนาเพื่อความปลอดภัยก่อน (ข้อมูลสำรองและจุดเลิกทำ 7 วัน) และ force-push จะแทนที่ branch และแท็กบนรีโมต รีโพซิทอรีที่ตั้งค่าให้เพิ่ม .mailmap จะคอมมิตและ push ไฟล์นั้นตามปกติ โดยไม่มีข้อมูลสำรอง จุดเลิกทำ หรือ force-push จะไม่มีการถามอีกจนกว่าการทำงานจะจบ";
 "Repository" = "รีโพซิทอรี";
 "Restore" = "กู้คืน";
 "Restore from Backup" = "กู้คืนจากข้อมูลสำรอง";

@@ -160,6 +160,7 @@
 "Clean Up Your Git History" = "Uporządkuj swoją historię Git";
 "Clean Without Pushing" = "Wyczyść bez wypychania";
 "Clean and Force-Push" = "Wyczyść i wypchnij z wymuszeniem";
+"Clean and Push" = "Wyczyść i wypchnij";
 "Clean on GitHub" = "Wyczyść na GitHub";
 "Clean on GitHub…" = "Wyczyść na GitHub…";
 "Clean unpushed commits on a schedule" = "Czyść niewypchnięte commity zgodnie z harmonogramem";
@@ -243,8 +244,10 @@
 "Done" = "Gotowe";
 "Drop repository folders here." = "Upuść tutaj foldery repozytoriów.";
 "Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps a 7-day undo point inside the repository." = "Każda kopia zapasowa jest sprawdzana przez git fsck i liczenie commitów, zanim zmieni się historia. Każde czyszczenie zachowuje też w repozytorium punkt cofania na 7 dni.";
+"Each one gets a .mailmap file that credits your addresses, committed and pushed normally. History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed. Nothing asks again until the run ends." = "Każde dostaje plik .mailmap, który przypisuje zasługi Twoim adresom, zatwierdzony i wypchnięty w zwykły sposób. Historia nie jest przepisywana, więc nie ma kopii zapasowej ani punktu cofania, a nic nie jest wypychane z wymuszeniem. Do końca uruchomienia nic więcej nie pyta.";
 "Each one gets a safety copy before it changes (a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "Każde przed zmianą dostaje kopię bezpieczeństwa (punkt cofania na 7 dni). Wymuszone wypchnięcie zastępuje jego gałęzie i tagi w zdalnym repozytorium, a do końca uruchomienia nic więcej nie pyta.";
 "Each one gets a safety copy before it changes (a backup and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "Każde przed zmianą dostaje kopię bezpieczeństwa (kopię zapasową i punkt cofania na 7 dni). Wymuszone wypchnięcie zastępuje jego gałęzie i tagi w zdalnym repozytorium, a do końca uruchomienia nic więcej nie pyta.";
+"Each one is pushed normally. Nothing is force-pushed, and nothing asks again until the run ends." = "Każde jest wypychane w zwykły sposób. Nic nie jest wypychane z wymuszeniem, a do końca uruchomienia nic więcej nie pyta.";
 "Edit" = "Edycja";
 "Edit Profiles" = "Edytuj profile";
 "Email" = "E-mail";
@@ -509,6 +512,8 @@
 "RepoZest turns on \"Allow force pushes\" for its protected branches and lifts only the force-push rule from repository rulesets, pushes, then puts every setting back the way it was." = "RepoZest włącza „Allow force pushes” dla chronionych gałęzi i zdejmuje z zestawów reguł repozytorium tylko regułę dotyczącą wymuszonego wypychania, wypycha, a potem przywraca wszystkie ustawienia do poprzedniego stanu.";
 "RepoZest works with tools already on your Mac. Here's what it found." = "RepoZest korzysta z narzędzi, które już są na Twoim Macu. Oto, co znalazł.";
 "Repositories inside these folders use this profile. The closest folder wins, and you can pick a profile for any one repository." = "Repozytoria w tych folderach używają tego profilu. Wygrywa najbliższy folder, a dla pojedynczego repozytorium możesz wybrać profil.";
+"Repositories set to rewrite history get a safety copy first (a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no undo point or force-push. Nothing asks again until the run ends." = "Repozytoria ustawione na przepisanie historii najpierw dostają kopię bezpieczeństwa (punkt cofania na 7 dni), a wymuszone wypchnięcie zastępuje ich gałęzie i tagi w zdalnym repozytorium. Repozytoria ustawione na dodanie pliku .mailmap dostają ten plik zatwierdzony i wypchnięty w zwykły sposób, bez punktu cofania i wymuszonego wypchnięcia. Do końca uruchomienia nic więcej nie pyta.";
+"Repositories set to rewrite history get a safety copy first (a backup and a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no backup, undo point, or force-push. Nothing asks again until the run ends." = "Repozytoria ustawione na przepisanie historii najpierw dostają kopię bezpieczeństwa (kopię zapasową i punkt cofania na 7 dni), a wymuszone wypchnięcie zastępuje ich gałęzie i tagi w zdalnym repozytorium. Repozytoria ustawione na dodanie pliku .mailmap dostają ten plik zatwierdzony i wypchnięty w zwykły sposób, bez kopii zapasowej, punktu cofania i wymuszonego wypchnięcia. Do końca uruchomienia nic więcej nie pyta.";
 "Repository" = "Repozytorium";
 "Restore" = "Przywróć";
 "Restore from Backup" = "Przywróć z kopii zapasowej";

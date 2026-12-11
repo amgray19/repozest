@@ -637,7 +637,7 @@ public struct Engine: Sendable {
             return m
         }
         var points: [(heads: [String: String], after: [String: String])] = []   // newest first
-        for point in await undoPoints(repo) {
+        for point in await proofPoints(repo) {
             guard let list = try? await git(repo, ["bundle", "list-heads", point.path]) else { continue }
             points.append((parse(list), parse(try? String(contentsOfFile: point.path + ".tips", encoding: .utf8))))
         }

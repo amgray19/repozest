@@ -37,8 +37,10 @@ public struct BackupUsage: Sendable, Equatable, Identifiable {
 }
 
 extension Engine {
-    /// How long a local undo point is kept.
+    /// How long a local undo point is kept for Undo.
     public static let undoDays = 7
+    /// The longest an undo point is kept as proof that an unpushed clean is ours (see `retainedUndoPoints`), and how many old ones at most.
+    static let proofDays = 180, proofMaxOld = 8
 
     static func stamp(_ date: Date = Date()) -> String {
         BackupInfo.formatter(utc: true).string(from: date)
@@ -56,7 +58,7 @@ extension Engine {
     public func saveUndo(_ repo: String) async throws -> String {
         let dir = try await undoFolder(repo)
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-        expireUndo(in: dir)
+        await expireUndo(repo, in: dir)
         let stamp = Self.stamp()
         var n = 0, path = "\(dir)/undo-\(stamp).bundle"
         while FileManager.default.fileExists(atPath: path) { n += 1; path = "\(dir)/undo-\(stamp)-\(n).bundle" }
@@ -68,13 +70,62 @@ extension Engine {
         return path
     }
 
-    func expireUndo(in dir: String) {
+    /// Deletes undo points past their time: after `undoDays`, unless the clean they hold is still unpushed (then up to `proofDays`).
+    func expireUndo(_ repo: String, in dir: String) async {
         let fm = FileManager.default
+        let keep = await retainedUndoPoints(repo, in: dir)
         for name in (try? fm.contentsOfDirectory(atPath: dir)) ?? [] where name.hasPrefix("undo-") {
             let p = "\(dir)/\(name)"
-            if let d = (try? fm.attributesOfItem(atPath: p))?[.modificationDate] as? Date,
-               Date().timeIntervalSince(d) > Double(Self.undoDays) * 86_400 { try? fm.removeItem(atPath: p) }
+            let bundle = name.hasSuffix(".tips") ? String(p.dropLast(5)) : p
+            // A bundle's .tips record goes with it, by the bundle's age.
+            guard let d = ((try? fm.attributesOfItem(atPath: bundle))?[.modificationDate] ?? (try? fm.attributesOfItem(atPath: p))?[.modificationDate]) as? Date else { continue }
+            if Self.undoPointExpired(d), !keep.contains(bundle) { try? fm.removeItem(atPath: p) }
         }
+    }
+
+    /// Undo points older than `undoDays` that are kept because they still prove something: the clean they hold has not reached the
+    /// remote, and a local branch still descends from its result. Without them, a clean left unpushed for a week would later be
+    /// refused as someone else's work. Never older than `proofDays`, and only the newest `proofMaxOld` count, so storage stays bounded.
+    func retainedUndoPoints(_ repo: String, in dir: String) async -> Set<String> {
+        let fm = FileManager.default
+        let old = ((try? fm.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasPrefix("undo-") && $0.hasSuffix(".bundle") }
+            .compactMap { n -> (path: String, date: Date)? in
+                let p = "\(dir)/\(n)"
+                guard let d = (try? fm.attributesOfItem(atPath: p))?[.modificationDate] as? Date, Self.undoPointExpired(d),
+                      Date().timeIntervalSince(d) <= Double(Self.proofDays) * 86_400 else { return nil }
+                return (p, d)
+            }.sorted { $0.date > $1.date }
+        var kept = Set<String>()
+        for point in old where kept.count < Self.proofMaxOld {
+            guard let text = try? String(contentsOfFile: point.path + ".tips", encoding: .utf8) else { continue }
+            for line in text.split(separator: "\n") {
+                let f = line.split(separator: " ", maxSplits: 1).map(String.init)
+                guard f.count == 2, f[1].hasPrefix("refs/heads/") else { continue }
+                let branch = String(f[1].dropFirst("refs/heads/".count))
+                func ancestor(_ a: String, _ d: String) async -> Bool {
+                    (try? await Tool.run("git", Tool.gitHardening + ["merge-base", "--is-ancestor", a, d], in: repo))?.code == 0
+                }
+                // Derived from the clean's result here, and not yet part of what origin has.
+                guard await ancestor(f[0], f[1]) else { continue }
+                if let remote = try? await git(repo, ["rev-parse", "--verify", "--quiet", "refs/remotes/origin/\(branch)"]), !remote.isEmpty,
+                   await ancestor(f[0], remote) { continue }
+                kept.insert(point.path); break
+            }
+        }
+        return kept
+    }
+
+    /// Every undo point that can still prove a clean is ours: the last 7 days, plus the retained older ones. Newest first.
+    func proofPoints(_ repo: String) async -> [(path: String, date: Date)] {
+        guard let dir = try? await undoFolder(repo) else { return [] }
+        let keep = await retainedUndoPoints(repo, in: dir)
+        let fm = FileManager.default
+        return ((try? fm.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasPrefix("undo-") && $0.hasSuffix(".bundle") }
+            .compactMap { n -> (path: String, date: Date)? in
+                let p = "\(dir)/\(n)"
+                guard let d = (try? fm.attributesOfItem(atPath: p))?[.modificationDate] as? Date else { return nil }
+                return !Self.undoPointExpired(d) || keep.contains(p) ? (p, d) : nil
+            }.sorted { $0.date > $1.date }
     }
 
     /// The newest undo point from the last 7 days.

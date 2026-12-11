@@ -160,6 +160,7 @@
 "Clean Up Your Git History" = "整理你的 Git 歷史紀錄";
 "Clean Without Pushing" = "清理但不推送";
 "Clean and Force-Push" = "清理並強制推送";
+"Clean and Push" = "清理並推送";
 "Clean on GitHub" = "在 GitHub 上清理";
 "Clean on GitHub…" = "在 GitHub 上清理…";
 "Clean unpushed commits on a schedule" = "依排程清理未推送的提交";
@@ -243,8 +244,10 @@
 "Done" = "完成";
 "Drop repository folders here." = "將儲存庫檔案夾拖到這裡。";
 "Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps a 7-day undo point inside the repository." = "在更改歷史紀錄之前，每個備份都會用 git fsck 和提交數量進行檢查。每次清理也會在儲存庫內保留一個 7 天的還原點。";
+"Each one gets a .mailmap file that credits your addresses, committed and pushed normally. History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed. Nothing asks again until the run ends." = "每個儲存庫都會取得一個把功勞記到你的地址名下的 .mailmap 檔案，並以正常方式提交和推送。歷史紀錄不會被重寫，因此沒有備份或還原點，也不會強制推送任何內容。在執行結束前不會再次詢問。";
 "Each one gets a safety copy before it changes (a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "每個儲存庫在更改前都會取得一個安全拷貝（一個 7 天的還原點）。強制推送會取代遠端上的分支和標籤，在執行結束前不會再次詢問。";
 "Each one gets a safety copy before it changes (a backup and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "每個儲存庫在更改前都會取得一個安全拷貝（一個備份和一個 7 天的還原點）。強制推送會取代遠端上的分支和標籤，在執行結束前不會再次詢問。";
+"Each one is pushed normally. Nothing is force-pushed, and nothing asks again until the run ends." = "每個儲存庫都以正常方式推送。不會強制推送任何內容，在執行結束前也不會再次詢問。";
 "Edit" = "編輯";
 "Edit Profiles" = "編輯身分設定檔";
 "Email" = "電子郵件";
@@ -509,6 +512,8 @@
 "RepoZest turns on \"Allow force pushes\" for its protected branches and lifts only the force-push rule from repository rulesets, pushes, then puts every setting back the way it was." = "RepoZest 會為受保護的分支開啟「Allow force pushes」，僅解除儲存庫規則集中的強制推送規則，進行推送，然後將每項設定回復原狀。";
 "RepoZest works with tools already on your Mac. Here's what it found." = "RepoZest 使用你 Mac 上已有的工具。以下是檢查結果。";
 "Repositories inside these folders use this profile. The closest folder wins, and you can pick a profile for any one repository." = "這些檔案夾內的儲存庫使用此身分設定檔。最接近的檔案夾優先，你也可以為任一儲存庫選擇身分設定檔。";
+"Repositories set to rewrite history get a safety copy first (a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no undo point or force-push. Nothing asks again until the run ends." = "設為重寫歷史紀錄的儲存庫會先取得一個安全拷貝（一個 7 天的還原點），強制推送會取代遠端上它們的分支和標籤。 設為新增 .mailmap 的儲存庫會以正常方式提交並推送該檔案，沒有還原點，也不會強制推送。 在執行結束前不會再次詢問。";
+"Repositories set to rewrite history get a safety copy first (a backup and a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no backup, undo point, or force-push. Nothing asks again until the run ends." = "設為重寫歷史紀錄的儲存庫會先取得一個安全拷貝（一個備份和一個 7 天的還原點），強制推送會取代遠端上它們的分支和標籤。 設為新增 .mailmap 的儲存庫會以正常方式提交並推送該檔案，沒有備份和還原點，也不會強制推送。 在執行結束前不會再次詢問。";
 "Repository" = "儲存庫";
 "Restore" = "回復";
 "Restore from Backup" = "從備份回復";

@@ -160,6 +160,7 @@
 "Clean Up Your Git History" = "整理你的 Git 历史";
 "Clean Without Pushing" = "清理但不推送";
 "Clean and Force-Push" = "清理并强制推送";
+"Clean and Push" = "清理并推送";
 "Clean on GitHub" = "在 GitHub 上清理";
 "Clean on GitHub…" = "在 GitHub 上清理…";
 "Clean unpushed commits on a schedule" = "按计划清理未推送的提交";
@@ -243,8 +244,10 @@
 "Done" = "完成";
 "Drop repository folders here." = "将仓库文件夹拖到此处。";
 "Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps a 7-day undo point inside the repository." = "在更改历史之前，每个备份都会用 git fsck 和提交数进行检查。每次清理还会在仓库内保留一个 7 天的撤销点。";
+"Each one gets a .mailmap file that credits your addresses, committed and pushed normally. History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed. Nothing asks again until the run ends." = "每个仓库都会获得一个把功劳记到你的地址名下的 .mailmap 文件，并按正常方式提交和推送。历史不会被重写，因此没有备份或撤销点，也不会强制推送任何内容。在运行结束前不会再次询问。";
 "Each one gets a safety copy before it changes (a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "每个仓库在更改前都会获得一个安全副本（一个 7 天的撤销点）。强制推送会替换远程上的分支和标签，在运行结束前不会再次询问。";
 "Each one gets a safety copy before it changes (a backup and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "每个仓库在更改前都会获得一个安全副本（一个备份和一个 7 天的撤销点）。强制推送会替换远程上的分支和标签，在运行结束前不会再次询问。";
+"Each one is pushed normally. Nothing is force-pushed, and nothing asks again until the run ends." = "每个仓库都按正常方式推送。不会强制推送任何内容，在运行结束前也不会再次询问。";
 "Edit" = "编辑";
 "Edit Profiles" = "编辑身份配置";
 "Email" = "邮箱";
@@ -509,6 +512,8 @@
 "RepoZest turns on \"Allow force pushes\" for its protected branches and lifts only the force-push rule from repository rulesets, pushes, then puts every setting back the way it was." = "RepoZest 为受保护分支打开“Allow force pushes”，仅解除仓库规则集中的强制推送规则，进行推送，然后将每项设置恢复原样。";
 "RepoZest works with tools already on your Mac. Here's what it found." = "RepoZest 使用你 Mac 上已有的工具。以下是检查结果。";
 "Repositories inside these folders use this profile. The closest folder wins, and you can pick a profile for any one repository." = "这些文件夹内的仓库使用此身份配置。最接近的文件夹优先，你也可以为任一仓库选取身份配置。";
+"Repositories set to rewrite history get a safety copy first (a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no undo point or force-push. Nothing asks again until the run ends." = "设为重写历史的仓库会先获得一个安全副本（一个 7 天的撤销点），强制推送会替换远程上它们的分支和标签。 设为添加 .mailmap 的仓库会按正常方式提交并推送该文件，没有撤销点，也不会强制推送。 在运行结束前不会再次询问。";
+"Repositories set to rewrite history get a safety copy first (a backup and a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no backup, undo point, or force-push. Nothing asks again until the run ends." = "设为重写历史的仓库会先获得一个安全副本（一个备份和一个 7 天的撤销点），强制推送会替换远程上它们的分支和标签。 设为添加 .mailmap 的仓库会按正常方式提交并推送该文件，没有备份和撤销点，也不会强制推送。 在运行结束前不会再次询问。";
 "Repository" = "仓库";
 "Restore" = "恢复";
 "Restore from Backup" = "从备份恢复";

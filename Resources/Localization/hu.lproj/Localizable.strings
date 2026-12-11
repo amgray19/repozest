@@ -160,6 +160,7 @@
 "Clean Up Your Git History" = "Tegye rendbe a Git-előzményeit";
 "Clean Without Pushing" = "Tisztítás push nélkül";
 "Clean and Force-Push" = "Tisztítás és force-push";
+"Clean and Push" = "Tisztítás és push";
 "Clean on GitHub" = "Tisztítás a GitHubon";
 "Clean on GitHub…" = "Tisztítás a GitHubon…";
 "Clean unpushed commits on a schedule" = "Nem pusholt commitok ütemezett tisztítása";
@@ -243,8 +244,10 @@
 "Done" = "Kész";
 "Drop repository folders here." = "Húzzon ide tárolómappákat.";
 "Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps a 7-day undo point inside the repository." = "Az előzmények módosítása előtt minden biztonsági mentést git fsck és a commitok megszámlálása ellenőriz. Minden tisztítás egy 7 napos visszavonási pontot is megőriz a tárolóban.";
+"Each one gets a .mailmap file that credits your addresses, committed and pushed normally. History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed. Nothing asks again until the run ends." = "Mindegyik kap egy .mailmap fájlt, amely a te címeidnek tulajdonítja az érdemet, és normál módon commitolva és pusholva lesz. Az előzmények nem íródnak át, ezért nincs biztonsági mentés vagy visszavonási pont, és semmi sem kerül force-pushra. A futtatás végéig semmi sem kérdez rá újra.";
 "Each one gets a safety copy before it changes (a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "Mindegyik kap egy biztonsági másolatot a módosítás előtt (7 napos visszavonási pont). A force-push lecseréli a távoli tárolóban lévő ágait és címkéit, és a futtatás végéig semmi sem kérdez rá újra.";
 "Each one gets a safety copy before it changes (a backup and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "Mindegyik kap egy biztonsági másolatot a módosítás előtt (biztonsági mentés és 7 napos visszavonási pont). A force-push lecseréli a távoli tárolóban lévő ágait és címkéit, és a futtatás végéig semmi sem kérdez rá újra.";
+"Each one is pushed normally. Nothing is force-pushed, and nothing asks again until the run ends." = "Mindegyik normál módon lesz pusholva. Semmi sem kerül force-pushra, és a futtatás végéig semmi sem kérdez rá újra.";
 "Edit" = "Szerkesztés";
 "Edit Profiles" = "Profilok szerkesztése";
 "Email" = "E-mail";
@@ -509,6 +512,8 @@
 "RepoZest turns on \"Allow force pushes\" for its protected branches and lifts only the force-push rule from repository rulesets, pushes, then puts every setting back the way it was." = "A RepoZest bekapcsolja az „Allow force pushes” beállítást a védett ágakon, a tároló szabálykészleteiből csak a force-push szabályt oldja fel, pushol, majd minden beállítást visszaállít az eredetire.";
 "RepoZest works with tools already on your Mac. Here's what it found." = "A RepoZest a Macen már meglévő eszközökkel dolgozik. Ezeket találta.";
 "Repositories inside these folders use this profile. The closest folder wins, and you can pick a profile for any one repository." = "Az ezekben a mappákban lévő tárolók ezt a profilt használják. A legközelebbi mappa számít, és bármelyik tárolóhoz külön is választhat profilt.";
+"Repositories set to rewrite history get a safety copy first (a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no undo point or force-push. Nothing asks again until the run ends." = "Az előzmények átírására beállított tárolók előbb biztonsági másolatot kapnak (7 napos visszavonási pont), és a force-push lecseréli a távoli tárolóban lévő ágaikat és címkéiket. A .mailmap hozzáadására beállított tárolókban ez a fájl normál módon lesz commitolva és pusholva, visszavonási pont és force-push nélkül. A futtatás végéig semmi sem kérdez rá újra.";
+"Repositories set to rewrite history get a safety copy first (a backup and a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no backup, undo point, or force-push. Nothing asks again until the run ends." = "Az előzmények átírására beállított tárolók előbb biztonsági másolatot kapnak (biztonsági mentés és 7 napos visszavonási pont), és a force-push lecseréli a távoli tárolóban lévő ágaikat és címkéiket. A .mailmap hozzáadására beállított tárolókban ez a fájl normál módon lesz commitolva és pusholva, biztonsági mentés, visszavonási pont és force-push nélkül. A futtatás végéig semmi sem kérdez rá újra.";
 "Repository" = "Tároló";
 "Restore" = "Visszaállítás";
 "Restore from Backup" = "Visszaállítás biztonsági mentésből";

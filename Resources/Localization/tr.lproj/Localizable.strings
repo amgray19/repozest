@@ -160,6 +160,7 @@
 "Clean Up Your Git History" = "Git Geçmişinizi Temizleyin";
 "Clean Without Pushing" = "Push Etmeden Temizle";
 "Clean and Force-Push" = "Temizle ve Force-Push Yap";
+"Clean and Push" = "Temizle ve Push Yap";
 "Clean on GitHub" = "GitHub’da temizle";
 "Clean on GitHub…" = "GitHub’da Temizle…";
 "Clean unpushed commits on a schedule" = "Push edilmemiş commit’leri zamanlamayla temizle";
@@ -243,8 +244,10 @@
 "Done" = "Bitti";
 "Drop repository folders here." = "Depo klasörlerini buraya bırakın.";
 "Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps a 7-day undo point inside the repository." = "Geçmiş değişmeden önce her yedek git fsck ve commit sayımıyla denetlenir. Her temizleme ayrıca deponun içinde 7 günlük bir geri alma noktası tutar.";
+"Each one gets a .mailmap file that credits your addresses, committed and pushed normally. History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed. Nothing asks again until the run ends." = "Her biri, adreslerinize katkı payı veren bir .mailmap dosyası alır; dosya normal şekilde commit edilir ve push edilir. Geçmiş yeniden yazılmaz, bu yüzden yedek veya geri alma noktası olmaz ve hiçbir şey force-push edilmez. Çalıştırma bitene kadar bir daha sorulmaz.";
 "Each one gets a safety copy before it changes (a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "Her biri değişmeden önce bir güvenlik kopyası alır (7 günlük bir geri alma noktası). Force-push, uzaktaki dallarını ve etiketlerini yenileriyle değiştirir ve çalıştırma bitene kadar bir daha sorulmaz.";
 "Each one gets a safety copy before it changes (a backup and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "Her biri değişmeden önce bir güvenlik kopyası alır (bir yedek ve 7 günlük bir geri alma noktası). Force-push, uzaktaki dallarını ve etiketlerini yenileriyle değiştirir ve çalıştırma bitene kadar bir daha sorulmaz.";
+"Each one is pushed normally. Nothing is force-pushed, and nothing asks again until the run ends." = "Her biri normal şekilde push edilir. Hiçbir şey force-push edilmez ve çalıştırma bitene kadar bir daha sorulmaz.";
 "Edit" = "Düzenle";
 "Edit Profiles" = "Profilleri Düzenle";
 "Email" = "E-posta";
@@ -509,6 +512,8 @@
 "RepoZest turns on \"Allow force pushes\" for its protected branches and lifts only the force-push rule from repository rulesets, pushes, then puts every setting back the way it was." = "RepoZest, korumalı dalları için \"Allow force pushes\" seçeneğini açar ve depo kural kümelerinden yalnızca force-push kuralını kaldırır, push eder, sonra her ayarı eski haline getirir.";
 "RepoZest works with tools already on your Mac. Here's what it found." = "RepoZest, Mac’inizde zaten bulunan araçlarla çalışır. İşte bulduğu.";
 "Repositories inside these folders use this profile. The closest folder wins, and you can pick a profile for any one repository." = "Bu klasörlerin içindeki depolar bu profili kullanır. En yakın klasör geçerli olur ve herhangi bir depo için profil seçebilirsiniz.";
+"Repositories set to rewrite history get a safety copy first (a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no undo point or force-push. Nothing asks again until the run ends." = "Geçmişi yeniden yazacak şekilde ayarlanan depolar önce bir güvenlik kopyası alır (7 günlük bir geri alma noktası) ve force-push, uzaktaki dallarını ve etiketlerini yenileriyle değiştirir. .mailmap ekleyecek şekilde ayarlanan depolarda bu dosya normal şekilde commit edilir ve push edilir, geri alma noktası veya force-push olmaz. Çalıştırma bitene kadar bir daha sorulmaz.";
+"Repositories set to rewrite history get a safety copy first (a backup and a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no backup, undo point, or force-push. Nothing asks again until the run ends." = "Geçmişi yeniden yazacak şekilde ayarlanan depolar önce bir güvenlik kopyası alır (bir yedek ve 7 günlük bir geri alma noktası) ve force-push, uzaktaki dallarını ve etiketlerini yenileriyle değiştirir. .mailmap ekleyecek şekilde ayarlanan depolarda bu dosya normal şekilde commit edilir ve push edilir, yedek, geri alma noktası veya force-push olmaz. Çalıştırma bitene kadar bir daha sorulmaz.";
 "Repository" = "Depo";
 "Restore" = "Geri Yükle";
 "Restore from Backup" = "Yedekten Geri Yükle";

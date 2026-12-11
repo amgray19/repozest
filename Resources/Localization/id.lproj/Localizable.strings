@@ -160,6 +160,7 @@
 "Clean Up Your Git History" = "Rapikan Riwayat Git Anda";
 "Clean Without Pushing" = "Bersihkan Tanpa Push";
 "Clean and Force-Push" = "Bersihkan dan Force-Push";
+"Clean and Push" = "Bersihkan dan Push";
 "Clean on GitHub" = "Bersihkan di GitHub";
 "Clean on GitHub…" = "Bersihkan di GitHub…";
 "Clean unpushed commits on a schedule" = "Bersihkan commit yang belum di-push sesuai jadwal";
@@ -243,8 +244,10 @@
 "Done" = "Selesai";
 "Drop repository folders here." = "Jatuhkan folder repositori di sini.";
 "Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps a 7-day undo point inside the repository." = "Setiap cadangan diperiksa dengan git fsck dan jumlah commit sebelum riwayat diubah. Setiap pembersihan juga menyimpan titik urung 7 hari di dalam repositori.";
+"Each one gets a .mailmap file that credits your addresses, committed and pushed normally. History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed. Nothing asks again until the run ends." = "Masing-masing mendapat file .mailmap yang mengakui alamat Anda, di-commit dan di-push seperti biasa. Riwayat tidak ditulis ulang, jadi tidak ada cadangan atau titik urung, dan tidak ada yang di-force-push. Tidak ada pertanyaan lagi sampai proses selesai.";
 "Each one gets a safety copy before it changes (a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "Masing-masing mendapat salinan pengaman sebelum berubah (titik urung 7 hari). Force-push mengganti cabang dan tag di remote, dan tidak ada pertanyaan lagi sampai proses selesai.";
 "Each one gets a safety copy before it changes (a backup and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "Masing-masing mendapat salinan pengaman sebelum berubah (cadangan dan titik urung 7 hari). Force-push mengganti cabang dan tag di remote, dan tidak ada pertanyaan lagi sampai proses selesai.";
+"Each one is pushed normally. Nothing is force-pushed, and nothing asks again until the run ends." = "Masing-masing di-push seperti biasa. Tidak ada yang di-force-push, dan tidak ada pertanyaan lagi sampai proses selesai.";
 "Edit" = "Edit";
 "Edit Profiles" = "Edit Profil";
 "Email" = "Email";
@@ -509,6 +512,8 @@
 "RepoZest turns on \"Allow force pushes\" for its protected branches and lifts only the force-push rule from repository rulesets, pushes, then puts every setting back the way it was." = "RepoZest mengaktifkan \"Allow force pushes\" untuk cabang yang dilindungi dan hanya mencabut aturan force-push dari ruleset repositori, melakukan push, lalu mengembalikan setiap pengaturan seperti semula.";
 "RepoZest works with tools already on your Mac. Here's what it found." = "RepoZest bekerja dengan alat yang sudah ada di Mac Anda. Berikut yang ditemukan.";
 "Repositories inside these folders use this profile. The closest folder wins, and you can pick a profile for any one repository." = "Repositori di dalam folder ini memakai profil ini. Folder terdekat yang menang, dan Anda dapat memilih profil untuk satu repositori mana pun.";
+"Repositories set to rewrite history get a safety copy first (a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no undo point or force-push. Nothing asks again until the run ends." = "Repositori yang diatur untuk menulis ulang riwayat mendapat salinan pengaman lebih dulu (titik urung 7 hari), dan force-push mengganti cabang dan tag-nya di remote. Repositori yang diatur untuk menambahkan .mailmap mendapat file itu di-commit dan di-push seperti biasa, tanpa titik urung atau force-push. Tidak ada pertanyaan lagi sampai proses selesai.";
+"Repositories set to rewrite history get a safety copy first (a backup and a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no backup, undo point, or force-push. Nothing asks again until the run ends." = "Repositori yang diatur untuk menulis ulang riwayat mendapat salinan pengaman lebih dulu (cadangan dan titik urung 7 hari), dan force-push mengganti cabang dan tag-nya di remote. Repositori yang diatur untuk menambahkan .mailmap mendapat file itu di-commit dan di-push seperti biasa, tanpa cadangan, titik urung, atau force-push. Tidak ada pertanyaan lagi sampai proses selesai.";
 "Repository" = "Repositori";
 "Restore" = "Pulihkan";
 "Restore from Backup" = "Pulihkan dari Cadangan";

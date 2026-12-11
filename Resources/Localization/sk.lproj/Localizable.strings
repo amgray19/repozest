@@ -160,6 +160,7 @@
 "Clean Up Your Git History" = "Vyčistite si históriu v Gite";
 "Clean Without Pushing" = "Vyčistiť bez pushnutia";
 "Clean and Force-Push" = "Vyčistiť a force-pushnúť";
+"Clean and Push" = "Vyčistiť a pushnúť";
 "Clean on GitHub" = "Vyčistiť na GitHube";
 "Clean on GitHub…" = "Vyčistiť na GitHube…";
 "Clean unpushed commits on a schedule" = "Podľa plánu čistiť nepushnuté commity";
@@ -243,8 +244,10 @@
 "Done" = "Hotovo";
 "Drop repository folders here." = "Presuňte sem priečinky repozitárov.";
 "Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps a 7-day undo point inside the repository." = "Každá záloha sa pred zmenou histórie skontroluje pomocou git fsck a počtu commitov. Každé čistenie tiež uchová v repozitári bod vrátenia počas 7 dní.";
+"Each one gets a .mailmap file that credits your addresses, committed and pushed normally. History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed. Nothing asks again until the run ends." = "Každý dostane súbor .mailmap, ktorý pripisuje zásluhy vašim adresám, a ten sa commitne a pushne normálne. História sa neprepisuje, takže nevzniká záloha ani bod vrátenia, a nič sa neforce-pushuje. Do konca spustenia sa už nič nepýta.";
 "Each one gets a safety copy before it changes (a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "Každý pred zmenou dostane bezpečnostnú kópiu (bod vrátenia na 7 dní). Force-push nahradí jeho vetvy a tagy vo vzdialenom repozitári a do konca spustenia sa už nič neopýta.";
 "Each one gets a safety copy before it changes (a backup and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "Každý pred zmenou dostane bezpečnostnú kópiu (zálohu a bod vrátenia na 7 dní). Force-push nahradí jeho vetvy a tagy vo vzdialenom repozitári a do konca spustenia sa už nič neopýta.";
+"Each one is pushed normally. Nothing is force-pushed, and nothing asks again until the run ends." = "Každý sa pushne normálne. Nič sa neforce-pushuje a do konca spustenia sa už nič nepýta.";
 "Edit" = "Upraviť";
 "Edit Profiles" = "Upraviť profily";
 "Email" = "E-mail";
@@ -509,6 +512,8 @@
 "RepoZest turns on \"Allow force pushes\" for its protected branches and lifts only the force-push rule from repository rulesets, pushes, then puts every setting back the way it was." = "RepoZest zapne pri chránených vetvách voľbu „Allow force pushes“ a z rulesetov repozitára zruší iba pravidlo pre force-push, vykoná push a potom vráti každé nastavenie do pôvodného stavu.";
 "RepoZest works with tools already on your Mac. Here's what it found." = "RepoZest pracuje s nástrojmi, ktoré už na Macu máte. Toto našiel.";
 "Repositories inside these folders use this profile. The closest folder wins, and you can pick a profile for any one repository." = "Repozitáre v týchto priečinkoch používajú tento profil. Rozhoduje najbližší priečinok a profil môžete vybrať aj pre ktorýkoľvek jednotlivý repozitár.";
+"Repositories set to rewrite history get a safety copy first (a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no undo point or force-push. Nothing asks again until the run ends." = "Repozitáre nastavené na prepísanie histórie najprv dostanú bezpečnostnú kópiu (bod vrátenia na 7 dní) a force-push nahradí ich vetvy a tagy vo vzdialenom repozitári. Repozitáre nastavené na pridanie súboru .mailmap dostanú tento súbor commitnutý a pushnutý normálne, bez bodu vrátenia a force-pushu. Do konca spustenia sa už nič nepýta.";
+"Repositories set to rewrite history get a safety copy first (a backup and a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no backup, undo point, or force-push. Nothing asks again until the run ends." = "Repozitáre nastavené na prepísanie histórie najprv dostanú bezpečnostnú kópiu (zálohu a bod vrátenia na 7 dní) a force-push nahradí ich vetvy a tagy vo vzdialenom repozitári. Repozitáre nastavené na pridanie súboru .mailmap dostanú tento súbor commitnutý a pushnutý normálne, bez zálohy, bodu vrátenia a force-pushu. Do konca spustenia sa už nič nepýta.";
 "Repository" = "Repozitár";
 "Restore" = "Obnoviť";
 "Restore from Backup" = "Obnoviť zo zálohy";

@@ -128,10 +128,7 @@ extension Engine {
         do {
             let folder = (file as NSString).deletingLastPathComponent
             try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            // Created owner-only, never widened and narrowed after: open(2) takes the mode at creation (the umask can only clear more bits).
-            let fd = open(file, O_WRONLY | O_CREAT | O_EXCL, 0o600)
-            guard fd >= 0 else { throw Failure(String(cString: strerror(errno))) }
-            let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+            let handle = try createExclusive(file, mode: 0o600)
             try afterModesCreatedForTests?(file)
             try handle.write(contentsOf: data)
             try handle.close()
@@ -181,9 +178,7 @@ extension Engine {
                         continue
                     }
                     try FileManager.default.createDirectory(atPath: (disk as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-                    let fd = open(disk, O_WRONLY | O_CREAT | O_EXCL, mode_t(h.mode.uint16Value))
-                    guard fd >= 0 else { throw Failure("\(disk): \(String(cString: strerror(errno)))") }
-                    let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+                    let handle = try createExclusive(disk, mode: h.mode.uint16Value)
                     try handle.write(contentsOf: h.data)
                     try handle.close()
                     try FileManager.default.setAttributes([.posixPermissions: h.mode], ofItemAtPath: disk)   // exact bits, past the umask
@@ -298,4 +293,21 @@ public func checkIsDue(last: Date?, now: Date = Date(), interval: TimeInterval =
     guard let last else { return true }
     let age = now.timeIntervalSince(last)
     return age > interval || age < 0
+}
+
+/// Creates a new file that must not exist yet and opens it for writing. On Mac and Linux it is born at `mode` (open(2) takes the
+/// mode at creation, so it is never wider, even for an instant; the umask can only clear more bits). Windows has no POSIX modes:
+/// the file is created plainly and `mode` is ignored there.
+func createExclusive(_ path: String, mode: UInt16) throws -> FileHandle {
+    #if os(Windows)
+    guard !FileManager.default.fileExists(atPath: path), FileManager.default.createFile(atPath: path, contents: nil),
+          let handle = FileHandle(forWritingAtPath: path) else {
+        throw Failure("\(path) could not be created.")
+    }
+    return handle
+    #else
+    let fd = open(path, O_WRONLY | O_CREAT | O_EXCL, mode_t(mode))
+    guard fd >= 0 else { throw Failure("\(path): \(String(cString: strerror(errno)))") }
+    return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+    #endif
 }

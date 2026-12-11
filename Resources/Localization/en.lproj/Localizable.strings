@@ -161,6 +161,7 @@
 "Clean Up Your Git History" = "Clean Up Your Git History";
 "Clean Without Pushing" = "Clean Without Pushing";
 "Clean and Force-Push" = "Clean and Force-Push";
+"Clean and Push" = "Clean and Push";
 "Clean on GitHub" = "Clean on GitHub";
 "Clean on GitHub…" = "Clean on GitHub…";
 "Clean unpushed commits on a schedule" = "Clean unpushed commits on a schedule";
@@ -244,8 +245,10 @@
 "Done" = "Done";
 "Drop repository folders here." = "Drop repository folders here.";
 "Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps a 7-day undo point inside the repository." = "Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps a 7-day undo point inside the repository.";
+"Each one gets a .mailmap file that credits your addresses, committed and pushed normally. History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed. Nothing asks again until the run ends." = "Each one gets a .mailmap file that credits your addresses, committed and pushed normally. History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed. Nothing asks again until the run ends.";
 "Each one gets a safety copy before it changes (a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "Each one gets a safety copy before it changes (a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends.";
 "Each one gets a safety copy before it changes (a backup and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "Each one gets a safety copy before it changes (a backup and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends.";
+"Each one is pushed normally. Nothing is force-pushed, and nothing asks again until the run ends." = "Each one is pushed normally. Nothing is force-pushed, and nothing asks again until the run ends.";
 "Edit" = "Edit";
 "Edit Profiles" = "Edit Profiles";
 "Email" = "Email";
@@ -510,6 +513,8 @@
 "RepoZest turns on \"Allow force pushes\" for its protected branches and lifts only the force-push rule from repository rulesets, pushes, then puts every setting back the way it was." = "RepoZest turns on \"Allow force pushes\" for its protected branches and lifts only the force-push rule from repository rulesets, pushes, then puts every setting back the way it was.";
 "RepoZest works with tools already on your Mac. Here's what it found." = "RepoZest works with tools already on your Mac. Here's what it found.";
 "Repositories inside these folders use this profile. The closest folder wins, and you can pick a profile for any one repository." = "Repositories inside these folders use this profile. The closest folder wins, and you can pick a profile for any one repository.";
+"Repositories set to rewrite history get a safety copy first (a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no undo point or force-push. Nothing asks again until the run ends." = "Repositories set to rewrite history get a safety copy first (a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no undo point or force-push. Nothing asks again until the run ends.";
+"Repositories set to rewrite history get a safety copy first (a backup and a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no backup, undo point, or force-push. Nothing asks again until the run ends." = "Repositories set to rewrite history get a safety copy first (a backup and a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no backup, undo point, or force-push. Nothing asks again until the run ends.";
 "Repository" = "Repository";
 "Restore" = "Restore";
 "Restore from Backup" = "Restore from Backup";

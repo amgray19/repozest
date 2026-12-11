@@ -160,6 +160,7 @@
 "Clean Up Your Git History" = "Наведите порядок в истории Git";
 "Clean Without Pushing" = "Очистить без отправки";
 "Clean and Force-Push" = "Очистить и принудительно отправить";
+"Clean and Push" = "Очистить и отправить";
 "Clean on GitHub" = "Очистить на GitHub";
 "Clean on GitHub…" = "Очистить на GitHub…";
 "Clean unpushed commits on a schedule" = "Очищать неотправленные коммиты по расписанию";
@@ -243,8 +244,10 @@
 "Done" = "Готово";
 "Drop repository folders here." = "Перетащите сюда папки репозиториев.";
 "Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps a 7-day undo point inside the repository." = "Каждая резервная копия проверяется командой git fsck и подсчетом коммитов до изменения истории. Кроме того, при каждой очистке внутри репозитория сохраняется точка отмены на 7 дней.";
+"Each one gets a .mailmap file that credits your addresses, committed and pushed normally. History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed. Nothing asks again until the run ends." = "Каждый получает файл .mailmap, который засчитывает авторство за вашими адресами; он коммитится и отправляется обычным образом. История не переписывается, поэтому нет ни резервной копии, ни точки отмены, и ничего не отправляется принудительно. До конца запуска больше ничего не спрашивается.";
 "Each one gets a safety copy before it changes (a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "Перед изменением для каждого создается страховочная копия (точка отмены на 7 дней). Принудительная отправка заменяет его ветки и теги во внешнем репозитории, и до конца запуска больше ничего не спрашивается.";
 "Each one gets a safety copy before it changes (a backup and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "Перед изменением для каждого создается страховочная копия (резервная копия и точка отмены на 7 дней). Принудительная отправка заменяет его ветки и теги во внешнем репозитории, и до конца запуска больше ничего не спрашивается.";
+"Each one is pushed normally. Nothing is force-pushed, and nothing asks again until the run ends." = "Каждый отправляется обычным образом. Ничего не отправляется принудительно, и до конца запуска больше ничего не спрашивается.";
 "Edit" = "Править";
 "Edit Profiles" = "Изменить профили";
 "Email" = "Эл. почта";
@@ -509,6 +512,8 @@
 "RepoZest turns on \"Allow force pushes\" for its protected branches and lifts only the force-push rule from repository rulesets, pushes, then puts every setting back the way it was." = "RepoZest включает «Allow force pushes» для защищенных веток и снимает в наборах правил репозитория только правило о принудительной отправке, отправляет, а затем возвращает все настройки в прежний вид.";
 "RepoZest works with tools already on your Mac. Here's what it found." = "RepoZest работает с инструментами, уже имеющимися на вашем Mac. Вот что он нашел.";
 "Repositories inside these folders use this profile. The closest folder wins, and you can pick a profile for any one repository." = "Репозитории внутри этих папок используют этот профиль. Приоритет у ближайшей папки, а для любого отдельного репозитория можно выбрать профиль.";
+"Repositories set to rewrite history get a safety copy first (a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no undo point or force-push. Nothing asks again until the run ends." = "Для репозиториев, настроенных на переписывание истории, сначала создается страховочная копия (точка отмены на 7 дней), а принудительная отправка заменяет их ветки и теги во внешнем репозитории. В репозитории, настроенные на добавление .mailmap, этот файл коммитится и отправляется обычным образом, без точки отмены и принудительной отправки. До конца запуска больше ничего не спрашивается.";
+"Repositories set to rewrite history get a safety copy first (a backup and a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no backup, undo point, or force-push. Nothing asks again until the run ends." = "Для репозиториев, настроенных на переписывание истории, сначала создается страховочная копия (резервная копия и точка отмены на 7 дней), а принудительная отправка заменяет их ветки и теги во внешнем репозитории. В репозитории, настроенные на добавление .mailmap, этот файл коммитится и отправляется обычным образом, без резервной копии, точки отмены и принудительной отправки. До конца запуска больше ничего не спрашивается.";
 "Repository" = "Репозиторий";
 "Restore" = "Восстановить";
 "Restore from Backup" = "Восстановить из резервной копии";

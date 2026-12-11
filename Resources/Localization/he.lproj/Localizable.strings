@@ -160,6 +160,7 @@
 "Clean Up Your Git History" = "נקו את היסטוריית ה-Git שלכם";
 "Clean Without Pushing" = "ניקוי ללא דחיפה";
 "Clean and Force-Push" = "ניקוי ודחיפה בכפייה";
+"Clean and Push" = "ניקוי ודחיפה";
 "Clean on GitHub" = "ניקוי ב-GitHub";
 "Clean on GitHub…" = "ניקוי ב-GitHub…";
 "Clean unpushed commits on a schedule" = "ניקוי קומיטים שלא נדחפו לפי לוח זמנים";
@@ -243,8 +244,10 @@
 "Done" = "סיום";
 "Drop repository folders here." = "גררו לכאן תיקיות מאגרים.";
 "Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps a 7-day undo point inside the repository." = "כל גיבוי נבדק עם git fsck וספירת קומיטים לפני שההיסטוריה משתנה. כל ניקוי גם שומר נקודת ביטול ל-7 ימים בתוך המאגר.";
+"Each one gets a .mailmap file that credits your addresses, committed and pushed normally. History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed. Nothing asks again until the run ends." = "כל אחד מקבל קובץ .mailmap שמזכה את הכתובות שלך, והוא נשמר בקומיט ונדחף כרגיל. ההיסטוריה לא נכתבת מחדש, ולכן אין גיבוי או נקודת ביטול, ושום דבר לא נדחף בכפייה. דבר לא ישאל שוב עד שההרצה תסתיים.";
 "Each one gets a safety copy before it changes (a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "לכל אחד נשמר עותק בטיחות לפני שהוא משתנה (נקודת ביטול ל-7 ימים). דחיפה בכפייה מחליפה את הענפים והתגיות שלו במרוחק, ודבר לא ישאל שוב עד שההרצה תסתיים.";
 "Each one gets a safety copy before it changes (a backup and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "לכל אחד נשמר עותק בטיחות לפני שהוא משתנה (גיבוי ונקודת ביטול ל-7 ימים). דחיפה בכפייה מחליפה את הענפים והתגיות שלו במרוחק, ודבר לא ישאל שוב עד שההרצה תסתיים.";
+"Each one is pushed normally. Nothing is force-pushed, and nothing asks again until the run ends." = "כל אחד נדחף כרגיל. שום דבר לא נדחף בכפייה, ודבר לא ישאל שוב עד שההרצה תסתיים.";
 "Edit" = "עריכה";
 "Edit Profiles" = "עריכת פרופילים";
 "Email" = "דוא״ל";
@@ -509,6 +512,8 @@
 "RepoZest turns on \"Allow force pushes\" for its protected branches and lifts only the force-push rule from repository rulesets, pushes, then puts every setting back the way it was." = "RepoZest מפעיל את “Allow force pushes” עבור הענפים המוגנים שלו ומסיר ממערכות הכללים של המאגר רק את כלל הדחיפה בכפייה, דוחף, ואז מחזיר כל הגדרה כפי שהייתה.";
 "RepoZest works with tools already on your Mac. Here's what it found." = "RepoZest עובד עם כלים שכבר נמצאים ב-Mac שלכם. זה מה שהוא מצא.";
 "Repositories inside these folders use this profile. The closest folder wins, and you can pick a profile for any one repository." = "מאגרים בתוך התיקיות האלה משתמשים בפרופיל הזה. התיקייה הקרובה ביותר גוברת, ואפשר לבחור פרופיל לכל מאגר בנפרד.";
+"Repositories set to rewrite history get a safety copy first (a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no undo point or force-push. Nothing asks again until the run ends." = "מאגרים שהוגדרו לשכתוב ההיסטוריה מקבלים קודם עותק בטיחות (נקודת ביטול ל-7 ימים), ודחיפה בכפייה מחליפה את הענפים והתגיות שלהם במרוחק. מאגרים שהוגדרו להוספת .mailmap מקבלים את הקובץ הזה בקומיט ובדחיפה רגילה, ללא נקודת ביטול או דחיפה בכפייה. דבר לא ישאל שוב עד שההרצה תסתיים.";
+"Repositories set to rewrite history get a safety copy first (a backup and a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no backup, undo point, or force-push. Nothing asks again until the run ends." = "מאגרים שהוגדרו לשכתוב ההיסטוריה מקבלים קודם עותק בטיחות (גיבוי ונקודת ביטול ל-7 ימים), ודחיפה בכפייה מחליפה את הענפים והתגיות שלהם במרוחק. מאגרים שהוגדרו להוספת .mailmap מקבלים את הקובץ הזה בקומיט ובדחיפה רגילה, ללא גיבוי, נקודת ביטול או דחיפה בכפייה. דבר לא ישאל שוב עד שההרצה תסתיים.";
 "Repository" = "מאגר";
 "Restore" = "שחזור";
 "Restore from Backup" = "שחזור מגיבוי";

@@ -160,6 +160,7 @@
 "Clean Up Your Git History" = "Gitの履歴をきれいにする";
 "Clean Without Pushing" = "プッシュせずにクリーンアップ";
 "Clean and Force-Push" = "クリーンアップして強制プッシュ";
+"Clean and Push" = "クリーンアップしてプッシュ";
 "Clean on GitHub" = "GitHub上でクリーンアップ";
 "Clean on GitHub…" = "GitHub上でクリーンアップ…";
 "Clean unpushed commits on a schedule" = "未プッシュのコミットをスケジュールに従ってクリーンアップ";
@@ -243,8 +244,10 @@
 "Done" = "完了";
 "Drop repository folders here." = "ここにリポジトリのフォルダをドロップしてください。";
 "Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps a 7-day undo point inside the repository." = "履歴を変更する前に、各バックアップは git fsck とコミット数で検査されます。また、クリーンアップのたびにリポジトリ内に7日間有効な取り消しポイントが保存されます。";
+"Each one gets a .mailmap file that credits your addresses, committed and pushed normally. History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed. Nothing asks again until the run ends." = "それぞれにあなたのアドレスを作者として扱う .mailmap ファイルが追加され、通常どおりコミットしてプッシュされます。履歴は書き換えられないため、バックアップや取り消しポイントはなく、強制プッシュも行われません。実行が終わるまで再確認はありません。";
 "Each one gets a safety copy before it changes (a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "それぞれ変更前に安全用コピー（7日間有効な取り消しポイント）が作成されます。強制プッシュはリモートのブランチとタグを置き換え、実行が終わるまで再確認はありません。";
 "Each one gets a safety copy before it changes (a backup and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "それぞれ変更前に安全用コピー（バックアップと7日間有効な取り消しポイント）が作成されます。強制プッシュはリモートのブランチとタグを置き換え、実行が終わるまで再確認はありません。";
+"Each one is pushed normally. Nothing is force-pushed, and nothing asks again until the run ends." = "それぞれ通常どおりプッシュされます。強制プッシュは行われず、実行が終わるまで再確認はありません。";
 "Edit" = "編集";
 "Edit Profiles" = "プロファイルを編集";
 "Email" = "メール";
@@ -509,6 +512,8 @@
 "RepoZest turns on \"Allow force pushes\" for its protected branches and lifts only the force-push rule from repository rulesets, pushes, then puts every setting back the way it was." = "RepoZestは、保護されたブランチの「Allow force pushes」をオンにし、リポジトリのルールセットからは強制プッシュのルールだけを解除してプッシュした後、すべての設定を元に戻します。";
 "RepoZest works with tools already on your Mac. Here's what it found." = "RepoZestは、Macにすでにあるツールを使います。検出結果は次のとおりです。";
 "Repositories inside these folders use this profile. The closest folder wins, and you can pick a profile for any one repository." = "これらのフォルダ内のリポジトリはこのプロファイルを使用します。最も近いフォルダが優先され、個々のリポジトリにはプロファイルを指定できます。";
+"Repositories set to rewrite history get a safety copy first (a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no undo point or force-push. Nothing asks again until the run ends." = "履歴を書き換える設定のリポジトリには、先に安全用コピー（7日間有効な取り消しポイント）が作成され、強制プッシュはリモートのブランチとタグを置き換えます。 .mailmap を追加する設定のリポジトリでは、そのファイルが通常どおりコミットしてプッシュされ、取り消しポイントも強制プッシュもありません。 実行が終わるまで再確認はありません。";
+"Repositories set to rewrite history get a safety copy first (a backup and a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no backup, undo point, or force-push. Nothing asks again until the run ends." = "履歴を書き換える設定のリポジトリには、先に安全用コピー（バックアップと7日間有効な取り消しポイント）が作成され、強制プッシュはリモートのブランチとタグを置き換えます。 .mailmap を追加する設定のリポジトリでは、そのファイルが通常どおりコミットしてプッシュされ、バックアップも取り消しポイントも強制プッシュもありません。 実行が終わるまで再確認はありません。";
 "Repository" = "リポジトリ";
 "Restore" = "復元";
 "Restore from Backup" = "バックアップから復元";

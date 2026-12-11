@@ -160,6 +160,7 @@
 "Clean Up Your Git History" = "نظّف تاريخ Git لديك";
 "Clean Without Pushing" = "تنظيف دون دفع";
 "Clean and Force-Push" = "تنظيف ودفع قسري";
+"Clean and Push" = "تنظيف ودفع";
 "Clean on GitHub" = "التنظيف على GitHub";
 "Clean on GitHub…" = "التنظيف على GitHub…";
 "Clean unpushed commits on a schedule" = "تنظيف الإيداعات غير المدفوعة وفق جدول";
@@ -243,8 +244,10 @@
 "Done" = "تم";
 "Drop repository folders here." = "أفلت مجلدات المستودعات هنا.";
 "Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps a 7-day undo point inside the repository." = "تُفحص كل نسخة احتياطية باستخدام git fsck وعدّ الإيداعات قبل تغيير التاريخ. ويحتفظ كل تنظيف أيضًا بنقطة تراجع لمدة 7 أيام داخل المستودع.";
+"Each one gets a .mailmap file that credits your addresses, committed and pushed normally. History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed. Nothing asks again until the run ends." = "تحصل كل منها على ملف .mailmap ينسب الفضل إلى عناوينك، ويُودَع ويُدفع بشكل عادي. لا تُعاد كتابة التاريخ، لذا لا توجد نسخة احتياطية ولا نقطة تراجع، ولا يُدفع شيء دفعًا قسريًا. ولا يُطرح أي سؤال مجددًا حتى ينتهي التشغيل.";
 "Each one gets a safety copy before it changes (a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "تُحفظ لكل منها نسخة أمان قبل تغييره (نقطة تراجع لمدة 7 أيام). يستبدل الدفع القسري فروعه ووسومه في البعيد، ولا يُطرح أي سؤال مجددًا حتى ينتهي التشغيل.";
 "Each one gets a safety copy before it changes (a backup and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "تُحفظ لكل منها نسخة أمان قبل تغييره (نسخة احتياطية ونقطة تراجع لمدة 7 أيام). يستبدل الدفع القسري فروعه ووسومه في البعيد، ولا يُطرح أي سؤال مجددًا حتى ينتهي التشغيل.";
+"Each one is pushed normally. Nothing is force-pushed, and nothing asks again until the run ends." = "يُدفع كل منها دفعًا عاديًا. لا يُدفع شيء دفعًا قسريًا، ولا يُطرح أي سؤال مجددًا حتى ينتهي التشغيل.";
 "Edit" = "تحرير";
 "Edit Profiles" = "تحرير ملفات التعريف";
 "Email" = "البريد الإلكتروني";
@@ -509,6 +512,8 @@
 "RepoZest turns on \"Allow force pushes\" for its protected branches and lifts only the force-push rule from repository rulesets, pushes, then puts every setting back the way it was." = "يشغّل RepoZest خيار “Allow force pushes” لفروعه المحمية ويرفع قاعدة الدفع القسري وحدها من مجموعات قواعد المستودع، ثم يدفع، ثم يعيد كل إعداد كما كان.";
 "RepoZest works with tools already on your Mac. Here's what it found." = "يعمل RepoZest بأدوات موجودة مسبقًا على الـ Mac لديك. إليك ما وجده.";
 "Repositories inside these folders use this profile. The closest folder wins, and you can pick a profile for any one repository." = "تستخدم المستودعات داخل هذه المجلدات ملف التعريف هذا. الأولوية لأقرب مجلد، ويمكنك اختيار ملف تعريف لأي مستودع بمفرده.";
+"Repositories set to rewrite history get a safety copy first (a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no undo point or force-push. Nothing asks again until the run ends." = "تُحفظ نسخة أمان أولًا للمستودعات المضبوطة على إعادة كتابة التاريخ (نقطة تراجع لمدة 7 أيام)، ويستبدل الدفع القسري فروعها ووسومها في البعيد. أما المستودعات المضبوطة على إضافة ملف .mailmap فيُودَع هذا الملف فيها ويُدفع بشكل عادي، دون نقطة تراجع أو دفع قسري. ولا يُطرح أي سؤال مجددًا حتى ينتهي التشغيل.";
+"Repositories set to rewrite history get a safety copy first (a backup and a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no backup, undo point, or force-push. Nothing asks again until the run ends." = "تُحفظ نسخة أمان أولًا للمستودعات المضبوطة على إعادة كتابة التاريخ (نسخة احتياطية ونقطة تراجع لمدة 7 أيام)، ويستبدل الدفع القسري فروعها ووسومها في البعيد. أما المستودعات المضبوطة على إضافة ملف .mailmap فيُودَع هذا الملف فيها ويُدفع بشكل عادي، دون نسخة احتياطية أو نقطة تراجع أو دفع قسري. ولا يُطرح أي سؤال مجددًا حتى ينتهي التشغيل.";
 "Repository" = "المستودع";
 "Restore" = "استعادة";
 "Restore from Backup" = "الاستعادة من نسخة احتياطية";

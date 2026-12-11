@@ -130,10 +130,7 @@ struct RunConfirmSheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(run.jobs.count == 1 ? "Run \((run.jobs[0].repo as NSString).lastPathComponent)?" : "Run \(run.jobs.count) Repositories?")
                     .font(.title2.weight(.bold))
-                Text(!run.pushes ? "Nothing asks again until the run ends."
-                     : model.backupsEnabled
-                     ? "Each one gets a safety copy before it changes (a backup and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends."
-                     : "Each one gets a safety copy before it changes (a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends.")
+                Text(intro)
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             List(run.jobs, id: \.repo) { item in
@@ -156,7 +153,7 @@ struct RunConfirmSheet: View {
                 .padding(.vertical, 2)
             }
             .brandList()
-            if run.cleans && model.backupsEnabled {
+            if safety.backedUp > 0 && model.backupsEnabled {
                 if let bytes = backupBytes {
                     let e = model.backupEstimate(bytes: bytes, remote: backupRemote)
                     Label(e.text, systemImage: e.slow ? "exclamationmark.triangle.fill" : "clock")
@@ -168,10 +165,10 @@ struct RunConfirmSheet: View {
             HStack {
                 Spacer()
                 Button("Cancel") { model.pendingRun = nil }.keyboardShortcut(.cancelAction)
-                if run.cleans && run.pushes {
+                if run.cleans && safety.pushes {
                     Button("Clean Without Pushing") { model.start(run, push: false) }
                 }
-                Button(run.cleans ? (run.pushes ? "Clean and Force-Push" : "Start") : (run.pushes ? "Force-Push" : "Start")) {
+                Button(pushLabel) {
                     model.start(run, push: true)
                 }
                 .keyboardShortcut(.defaultAction).prominent()
@@ -182,10 +179,37 @@ struct RunConfirmSheet: View {
         .frame(width: 620, height: min(580, 290 + CGFloat(run.jobs.count) * 44))
         .task {
             var total: Int64 = 0
-            for (repo, job) in run.jobs { if case .clean = job { total += await Engine.backupSize(repo) } }
+            // Only a rewriting clean takes a backup; a .mailmap clean takes none.
+            for (repo, job) in run.jobs { if case .clean = job, model.repo(repo)?.method != .mailmap { total += await Engine.backupSize(repo) } }
             backupRemote = await model.engine.backupIsRemoteOffMain()
             backupBytes = total
         }
+    }
+
+    private var safety: RunSafety { run.safety(model) }
+
+    private var intro: String {
+        switch safety.summary {
+        case .noPush: String(localized: "Nothing asks again until the run ends.")
+        case .rewrite:
+            model.backupsEnabled
+            ? String(localized: "Each one gets a safety copy before it changes (a backup and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends.")
+            : String(localized: "Each one gets a safety copy before it changes (a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends.")
+        case .mailmapOnly:
+            String(localized: "Each one gets a .mailmap file that credits your addresses, committed and pushed normally. History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed. Nothing asks again until the run ends.")
+        case .plainPushOnly:
+            String(localized: "Each one is pushed normally. Nothing is force-pushed, and nothing asks again until the run ends.")
+        case .mixed:
+            model.backupsEnabled
+            ? String(localized: "Repositories set to rewrite history get a safety copy first (a backup and a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no backup, undo point, or force-push. Nothing asks again until the run ends.")
+            : String(localized: "Repositories set to rewrite history get a safety copy first (a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no undo point or force-push. Nothing asks again until the run ends.")
+        }
+    }
+
+    private var pushLabel: LocalizedStringKey {
+        guard safety.pushes else { return "Start" }
+        if safety.forcePushes > 0 { return run.cleans ? "Clean and Force-Push" : "Force-Push" }
+        return run.cleans ? "Clean and Push" : "Push"
     }
 
     private func describe(_ job: Job) -> String {

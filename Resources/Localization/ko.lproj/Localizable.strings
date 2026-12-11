@@ -160,6 +160,7 @@
 "Clean Up Your Git History" = "Git 기록 정리하기";
 "Clean Without Pushing" = "푸시 없이 정리";
 "Clean and Force-Push" = "정리 후 강제 푸시";
+"Clean and Push" = "정리 후 푸시";
 "Clean on GitHub" = "GitHub에서 정리";
 "Clean on GitHub…" = "GitHub에서 정리…";
 "Clean unpushed commits on a schedule" = "푸시하지 않은 커밋을 일정에 따라 정리";
@@ -243,8 +244,10 @@
 "Done" = "완료";
 "Drop repository folders here." = "저장소 폴더를 여기에 드롭하십시오.";
 "Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps a 7-day undo point inside the repository." = "기록을 변경하기 전에 각 백업을 git fsck 검사와 커밋 수로 확인합니다. 또한 모든 정리는 저장소 안에 7일간의 실행 취소 지점을 보관합니다.";
+"Each one gets a .mailmap file that credits your addresses, committed and pushed normally. History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed. Nothing asks again until the run ends." = "각 저장소에는 내 주소를 작성자로 인정하는 .mailmap 파일이 추가되며, 일반적인 방식으로 커밋하고 푸시합니다. 기록을 재작성하지 않으므로 백업이나 실행 취소 지점이 없고, 강제 푸시도 하지 않습니다. 실행이 끝날 때까지 다시 묻지 않습니다.";
 "Each one gets a safety copy before it changes (a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "각 저장소는 변경 전에 안전 사본(7일간의 실행 취소 지점)을 만듭니다. 강제 푸시는 원격의 브랜치와 태그를 대체하며, 실행이 끝날 때까지 다시 묻지 않습니다.";
 "Each one gets a safety copy before it changes (a backup and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "각 저장소는 변경 전에 안전 사본(백업 및 7일간의 실행 취소 지점)을 만듭니다. 강제 푸시는 원격의 브랜치와 태그를 대체하며, 실행이 끝날 때까지 다시 묻지 않습니다.";
+"Each one is pushed normally. Nothing is force-pushed, and nothing asks again until the run ends." = "각 저장소는 일반적인 방식으로 푸시합니다. 강제 푸시는 하지 않으며, 실행이 끝날 때까지 다시 묻지 않습니다.";
 "Edit" = "편집";
 "Edit Profiles" = "프로필 편집";
 "Email" = "이메일";
@@ -509,6 +512,8 @@
 "RepoZest turns on \"Allow force pushes\" for its protected branches and lifts only the force-push rule from repository rulesets, pushes, then puts every setting back the way it was." = "RepoZest는 보호된 브랜치에서 \"Allow force pushes\"를 켜고 저장소 ruleset에서는 강제 푸시 규칙만 해제한 후 푸시하고, 모든 설정을 원래대로 되돌립니다.";
 "RepoZest works with tools already on your Mac. Here's what it found." = "RepoZest는 이미 Mac에 있는 도구를 사용합니다. 확인 결과는 다음과 같습니다.";
 "Repositories inside these folders use this profile. The closest folder wins, and you can pick a profile for any one repository." = "이 폴더 안의 저장소는 이 프로필을 사용합니다. 가장 가까운 폴더가 우선하며, 개별 저장소의 프로필을 선택할 수도 있습니다.";
+"Repositories set to rewrite history get a safety copy first (a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no undo point or force-push. Nothing asks again until the run ends." = "기록 재작성으로 설정된 저장소는 먼저 안전 사본(7일간의 실행 취소 지점)을 만들고, 강제 푸시는 원격의 브랜치와 태그를 대체합니다. .mailmap 추가로 설정된 저장소는 그 파일을 일반적인 방식으로 커밋하고 푸시하며, 실행 취소 지점이나 강제 푸시는 없습니다. 실행이 끝날 때까지 다시 묻지 않습니다.";
+"Repositories set to rewrite history get a safety copy first (a backup and a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no backup, undo point, or force-push. Nothing asks again until the run ends." = "기록 재작성으로 설정된 저장소는 먼저 안전 사본(백업 및 7일간의 실행 취소 지점)을 만들고, 강제 푸시는 원격의 브랜치와 태그를 대체합니다. .mailmap 추가로 설정된 저장소는 그 파일을 일반적인 방식으로 커밋하고 푸시하며, 백업, 실행 취소 지점, 강제 푸시는 없습니다. 실행이 끝날 때까지 다시 묻지 않습니다.";
 "Repository" = "저장소";
 "Restore" = "복원";
 "Restore from Backup" = "백업에서 복원";

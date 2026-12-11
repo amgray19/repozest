@@ -97,6 +97,14 @@ struct PendingRun: Identifiable {
     let jobs: [(repo: String, job: Job)]
     var pushes: Bool { jobs.contains { switch $0.job { case .takeRemote, .combine: false; default: true } } }
     var cleans: Bool { jobs.contains { if case .clean = $0.job { true } else { false } } }
+    /// What the run does for safety, by each repository's method; the sheet and `process` read the same rules.
+    @MainActor func safety(_ model: AppModel) -> RunSafety {
+        RunSafety(jobs.map { item -> RunSafety.Entry in
+            let step: RunSafety.Step
+            switch item.job { case .push: step = .push; case .asIs: step = .asIs; case .clean: step = .clean; case .takeRemote: step = .takeRemote; case .combine: step = .combine }
+            return .init(step: step, mailmap: model.repo(item.repo)?.method == .mailmap)
+        })
+    }
 }
 
 struct RunResult: Identifiable {
@@ -645,28 +653,23 @@ struct SavedProfiles: Codable {
 
     /// Copies sharing a remote: any copy behind it is marked older than one that isn't.
     private func markDuplicates() async {
-        for i in repos.indices { repos[i].olderThan = nil }
-        let groups = Dictionary(grouping: repos.filter { !$0.info.origin.isEmpty }) { Engine.normalizeRemote($0.info.origin) }
-        for copies in groups.values where copies.count > 1 {
-            var gaps: [String: RemoteGap] = [:]
-            for c in copies { gaps[c.id] = await engine(for: c.id).staleness(c.id, online: true) }
-            guard let live = copies.first(where: { gaps[$0.id] == nil }) else { continue }
-            for c in copies where gaps[c.id] != nil { update(c.id) { $0.olderThan = live.id } }
-        }
+        // Everything slow happens first and the old marks stay in place meanwhile: clearing them up front would let a run or
+        // auto-clean treat a copy that is behind as live while the network checks are still going.
+        let run = duplicateRuns.begin()
+        let engines = Dictionary(uniqueKeysWithValues: repos.map { ($0.id, engine(for: $0.id)) })
+        let older = await behindCopies(repos.map { ($0.id, $0.info.origin) }) { id in await engines[id]?.staleness(id, online: true) != nil }
+        guard duplicateRuns.isCurrent(run) else { return }   // a newer check supersedes this one
+        // One step, no await: the whole new assignment replaces the old.
+        for id in repos.map(\.id) where repo(id)?.olderThan != older[id] { update(id) { $0.olderThan = older[id] } }
     }
+    private var duplicateRuns = LatestWins()
 
     /// Copies among scan results and the list that share a remote, from local refs only: scanned repos are untrusted.
     private func olderCopies(_ found: [Candidate]) async -> [String: String] {
-        let all = found.map { ($0.id, $0.info.origin) } + repos.map { ($0.id, $0.info.origin) }
-        let groups = Dictionary(grouping: all.filter { !$0.1.isEmpty }) { Engine.normalizeRemote($0.1) }
-        var older: [String: String] = [:]
-        for copies in groups.values where copies.count > 1 {
-            var gaps: [String: RemoteGap] = [:]
-            for c in copies { gaps[c.0] = await engine(for: c.0).staleness(c.0, online: false) }
-            guard let live = copies.first(where: { gaps[$0.0] == nil }) else { continue }
-            for c in copies where gaps[c.0] != nil { older[c.0] = live.0 }
+        let engines = Dictionary((found.map(\.id) + repos.map(\.id)).map { ($0, engine(for: $0)) }, uniquingKeysWith: { a, _ in a })
+        return await behindCopies(found.map { ($0.id, $0.info.origin) } + repos.map { ($0.id, $0.info.origin) }) { id in
+            await engines[id]?.staleness(id, online: false) != nil
         }
-        return older
     }
 
     /// Why a clean can't run its safety copy right now, or nil.
@@ -1085,7 +1088,7 @@ struct SavedProfiles: Codable {
         // A push alone changes no history, so it keeps what the last clean verified.
         update(id) { if case .push = job {} else { $0.verification = nil }; $0.largeFiles = [] }
         report[id] = RunResult(id: id, status: .ready, before: repo(id)?.info.analysis ?? Analysis())
-        let force = repo(id)?.method != .mailmap
+        let force = RunSafety.forces(.init(step: .push, mailmap: repo(id)?.method == .mailmap))
         do {
             if repo(id)?.notYours == true { throw Failure(String(localized: "The remote doesn't accept pushes from you, so RepoZest leaves this repository alone.")) }
             switch job {

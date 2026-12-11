@@ -854,3 +854,134 @@ private func trackedFile(_ f: Fixture, _ name: String, executable: Bool = false)
     #expect(try mode(file) == 0o600)
     #expect(await e.asideModes(f.repo)["app.cfg"] != nil)
 }
+
+// MARK: proof outlives the 7-day undo window while the clean is unpushed
+
+private func age(_ path: String, days: Double) throws {
+    let date = Date(timeIntervalSinceNow: -days * 86_400)
+    for p in [path, path + ".tips"] where FileManager.default.fileExists(atPath: p) {
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: p)
+    }
+}
+
+private func cleanedLocally(_ f: Fixture, _ e: Engine) async throws -> String {
+    try await e.checkRemoteNotAhead(f.repo)
+    let point = try await e.saveUndo(f.repo)
+    try await e.rewrite(f.repo)   // the push does not happen
+    return point
+}
+
+@Test func aThirtyDayOldPointStillProvesAnUnpushedCleanAndIsNotExpired() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    let point = try await cleanedLocally(f, e)
+    try age(point, days: 30)
+    _ = try await e.checkForcePushSafe(f.repo)   // not refused as "the remote already has a cleaned copy"
+    _ = try await e.saveUndo(f.repo)             // runs the expiry
+    #expect(FileManager.default.fileExists(atPath: point))
+    #expect(await e.undoPoint(f.repo)?.path != point, "Undo itself still offers only the last 7 days")
+}
+
+@Test func anOldPointIsExpiredOnceItsCleanHasBeenPushed() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    let point = try await cleanedLocally(f, e)
+    #expect(try await e.push(f.repo) == .ok)
+    try age(point, days: 30)
+    _ = try await e.saveUndo(f.repo)
+    #expect(!FileManager.default.fileExists(atPath: point))
+}
+
+@Test func anOldPointIsExpiredOnceTheBranchHasMovedOnToUnrelatedHistory() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    let point = try await cleanedLocally(f, e)
+    try await Fixture.git(["checkout", "-q", "--orphan", "other"], in: f.repo)
+    try await Fixture.git(["rm", "-rfq", "."], in: f.repo)
+    try await f.commit("Sole Owner", "owner@example.com", "unrelated")
+    try await Fixture.git(["branch", "-f", "main", "other"], in: f.repo)
+    try age(point, days: 30)
+    _ = try await e.saveUndo(f.repo)
+    #expect(!FileManager.default.fileExists(atPath: point))
+}
+
+@Test func theOneHundredEightyDayCapExpiresEvenAnUnpushedPoint() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    let point = try await cleanedLocally(f, e)
+    try age(point, days: 200)
+    await #expect(throws: RemoteAhead.self) { _ = try await e.checkForcePushSafe(f.repo) }
+    _ = try await e.saveUndo(f.repo)
+    #expect(!FileManager.default.fileExists(atPath: point))
+    #expect(!FileManager.default.fileExists(atPath: point + ".tips"))
+}
+
+// MARK: duplicate copies
+
+private final class Model: @unchecked Sendable {
+    private let lock = NSLock()
+    private var marks: [String: String] = ["B": "A"]   // B is already known to be behind A
+    private var saw = true
+    func read() -> [String: String] { lock.lock(); defer { lock.unlock() }; return marks }
+    func replace(_ new: [String: String]) { lock.lock(); marks = new; lock.unlock() }
+    func observe() { lock.lock(); if marks["B"] != "A" { saw = false }; lock.unlock() }   // the interim state must still say B is older
+    var sawMarkThroughout: Bool { lock.lock(); defer { lock.unlock() }; return saw }
+}
+
+private func checkCopies(slow: Bool, model: Model) async -> [String: String] {
+    let copies: [(id: String, origin: String)] = [("A", "https://example.com/x.git"), ("B", "git@example.com:x.git"), ("C", "https://example.com/other.git")]
+    return await behindCopies(copies) { id in
+        if slow { try? await Task.sleep(for: .milliseconds(200)) }
+        model.observe()
+        return id == "B"
+    }
+}
+
+@Test func theOlderMarksStayInPlaceWhileTheNetworkChecksRunAndOnlyTheNewestRunApplies() async throws {
+    let model = Model()
+    var runs = LatestWins()
+    let first = runs.begin()
+    let slowTask = Task { await checkCopies(slow: true, model: model) }
+    let second = runs.begin()
+    let fastResult = await checkCopies(slow: false, model: model)
+    #expect(fastResult == ["B": "A"], "same remote in two spellings is one group; C stands alone")
+    if runs.isCurrent(second) { model.replace(fastResult) }
+    let late = await slowTask.value
+    if runs.isCurrent(first) { model.replace([:]) }   // superseded: never applied
+    #expect(late == ["B": "A"])
+    #expect(model.sawMarkThroughout, "no interim state with the mark cleared")
+    #expect(model.read() == ["B": "A"])
+    #expect(!runs.isCurrent(first) && runs.isCurrent(second))
+}
+
+@Test func aGroupWithNoLiveCopyMarksNothing() async {
+    let result = await behindCopies([("A", "https://example.com/x.git"), ("B", "https://example.com/x.git")]) { _ in true }
+    #expect(result.isEmpty)
+}
+
+// MARK: what a run says about safety follows each repository's method
+
+@Test func aMailmapOnlyRunPromisesNoBackupUndoPointOrForcePush() {
+    let s = RunSafety([.init(step: .clean, mailmap: true), .init(step: .clean, mailmap: true)])
+    #expect(s.summary == .mailmapOnly)
+    #expect(s.forcePushes == 0 && s.plainPushes == 2 && s.backedUp == 0 && s.safetyCopies == 0 && s.pushes && s.cleans)
+}
+
+@Test func aRewriteOnlyRunKeepsTheSafetyCopyAndForcePushWording() {
+    let s = RunSafety([.init(step: .clean, mailmap: false), .init(step: .asIs, mailmap: false)])
+    #expect(s.summary == .rewrite)
+    #expect(s.forcePushes == 2 && s.backedUp == 1)
+}
+
+@Test func aMixedRunCountsEachKindAndOnlyRewritesBackUp() {
+    let s = RunSafety([.init(step: .clean, mailmap: false), .init(step: .clean, mailmap: true), .init(step: .push, mailmap: true), .init(step: .combine, mailmap: false)])
+    #expect(s.summary == .mixed)
+    #expect(s.rewrites == 1 && s.mailmapCleans == 1 && s.forcePushes == 1 && s.plainPushes == 2 && s.backedUp == 1 && s.safetyCopies == 2)
+}
+
+@Test func pullOnlyAndMailmapPushOnlyRunsAreClassified() {
+    #expect(RunSafety([.init(step: .takeRemote, mailmap: false), .init(step: .combine, mailmap: true)]).summary == .noPush)
+    #expect(RunSafety([.init(step: .asIs, mailmap: true)]).summary == .plainPushOnly)
+    #expect(RunSafety.forces(.init(step: .clean, mailmap: true)) == false)
+    #expect(RunSafety.forces(.init(step: .clean, mailmap: false)))
+}

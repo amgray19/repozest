@@ -160,6 +160,7 @@
 "Clean Up Your Git History" = "Ruim je Git-geschiedenis op";
 "Clean Without Pushing" = "Schoon op zonder te pushen";
 "Clean and Force-Push" = "Schoon op en force-push";
+"Clean and Push" = "Schoon op en push";
 "Clean on GitHub" = "Schoon op op GitHub";
 "Clean on GitHub…" = "Schoon op op GitHub…";
 "Clean unpushed commits on a schedule" = "Schoon niet-gepushte commits volgens schema op";
@@ -243,8 +244,10 @@
 "Done" = "Gereed";
 "Drop repository folders here." = "Sleep repositorymappen hierheen.";
 "Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps a 7-day undo point inside the repository." = "Elke reservekopie wordt gecontroleerd met git fsck en een telling van de commits voordat de geschiedenis verandert. Elke opschoning bewaart bovendien 7 dagen lang een herstelpunt in de repository.";
+"Each one gets a .mailmap file that credits your addresses, committed and pushed normally. History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed. Nothing asks again until the run ends." = "Elke repository krijgt een .mailmap-bestand dat jouw adressen erkent, en dat wordt normaal gecommit en gepusht. De geschiedenis wordt niet herschreven, dus er is geen reservekopie of herstelpunt, en er wordt niets geforce-pusht. Tot het einde van de uitvoering wordt er niet opnieuw om bevestiging gevraagd.";
 "Each one gets a safety copy before it changes (a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "Elke repository krijgt een veiligheidskopie voordat die wordt gewijzigd (een herstelpunt van 7 dagen). De force-push vervangt de branches en tags op de remote, en tot het einde van de uitvoering wordt er niet opnieuw om bevestiging gevraagd.";
 "Each one gets a safety copy before it changes (a backup and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "Elke repository krijgt een veiligheidskopie voordat die wordt gewijzigd (een reservekopie en een herstelpunt van 7 dagen). De force-push vervangt de branches en tags op de remote, en tot het einde van de uitvoering wordt er niet opnieuw om bevestiging gevraagd.";
+"Each one is pushed normally. Nothing is force-pushed, and nothing asks again until the run ends." = "Elke repository wordt normaal gepusht. Er wordt niets geforce-pusht, en tot het einde van de uitvoering wordt er niet opnieuw om bevestiging gevraagd.";
 "Edit" = "Wijzig";
 "Edit Profiles" = "Wijzig profielen";
 "Email" = "E-mail";
@@ -509,6 +512,8 @@
 "RepoZest turns on \"Allow force pushes\" for its protected branches and lifts only the force-push rule from repository rulesets, pushes, then puts every setting back the way it was." = "RepoZest zet \"Allow force pushes\" aan voor de beschermde branches en heft in rulesets van de repository alleen de force-push-regel op, pusht en zet daarna elke instelling terug zoals die was.";
 "RepoZest works with tools already on your Mac. Here's what it found." = "RepoZest werkt met tools die al op je Mac staan. Dit is er gevonden.";
 "Repositories inside these folders use this profile. The closest folder wins, and you can pick a profile for any one repository." = "Repository's in deze mappen gebruiken dit profiel. De dichtstbijzijnde map wint, en je kunt voor elke afzonderlijke repository een profiel kiezen.";
+"Repositories set to rewrite history get a safety copy first (a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no undo point or force-push. Nothing asks again until the run ends." = "Repositories die de geschiedenis herschrijven, krijgen eerst een veiligheidskopie (een herstelpunt van 7 dagen), en de force-push vervangt hun branches en tags op de remote. Repositories waaraan een .mailmap wordt toegevoegd, krijgen dat bestand normaal gecommit en gepusht, zonder herstelpunt of force-push. Tot het einde van de uitvoering wordt er niet opnieuw om bevestiging gevraagd.";
+"Repositories set to rewrite history get a safety copy first (a backup and a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no backup, undo point, or force-push. Nothing asks again until the run ends." = "Repositories die de geschiedenis herschrijven, krijgen eerst een veiligheidskopie (een reservekopie en een herstelpunt van 7 dagen), en de force-push vervangt hun branches en tags op de remote. Repositories waaraan een .mailmap wordt toegevoegd, krijgen dat bestand normaal gecommit en gepusht, zonder reservekopie, herstelpunt of force-push. Tot het einde van de uitvoering wordt er niet opnieuw om bevestiging gevraagd.";
 "Repository" = "Repository";
 "Restore" = "Zet terug";
 "Restore from Backup" = "Zet terug uit reservekopie";

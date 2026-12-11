@@ -160,6 +160,7 @@
 "Clean Up Your Git History" = "Städa upp din Git-historik";
 "Clean Without Pushing" = "Rensa utan att pusha";
 "Clean and Force-Push" = "Rensa och force-pusha";
+"Clean and Push" = "Rensa och pusha";
 "Clean on GitHub" = "Rensa på GitHub";
 "Clean on GitHub…" = "Rensa på GitHub…";
 "Clean unpushed commits on a schedule" = "Rensa opushade commits enligt ett schema";
@@ -243,8 +244,10 @@
 "Done" = "Klar";
 "Drop repository folders here." = "Släpp repomappar här.";
 "Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps a 7-day undo point inside the repository." = "Varje säkerhetskopia kontrolleras med git fsck och en räkning av commits innan historiken ändras. Varje rensning sparar också en ångringspunkt i 7 dagar inuti repot.";
+"Each one gets a .mailmap file that credits your addresses, committed and pushed normally. History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed. Nothing asks again until the run ends." = "Varje repo får en .mailmap-fil som ger dina adresser erkännande, och den committas och pushas som vanligt. Historiken skrivs inte om, så det finns ingen säkerhetskopia eller ångringspunkt, och inget force-pushas. Inget frågar igen förrän körningen är klar.";
 "Each one gets a safety copy before it changes (a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "Varje repo får en skyddskopia innan det ändras (en ångringspunkt i 7 dagar). En force-push ersätter dess grenar och taggar på fjärr-repot, och inget frågar igen förrän körningen är klar.";
 "Each one gets a safety copy before it changes (a backup and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "Varje repo får en skyddskopia innan det ändras (en säkerhetskopia och en ångringspunkt i 7 dagar). En force-push ersätter dess grenar och taggar på fjärr-repot, och inget frågar igen förrän körningen är klar.";
+"Each one is pushed normally. Nothing is force-pushed, and nothing asks again until the run ends." = "Varje repo pushas som vanligt. Inget force-pushas, och inget frågar igen förrän körningen är klar.";
 "Edit" = "Redigera";
 "Edit Profiles" = "Redigera profiler";
 "Email" = "E-post";
@@ -509,6 +512,8 @@
 "RepoZest turns on \"Allow force pushes\" for its protected branches and lifts only the force-push rule from repository rulesets, pushes, then puts every setting back the way it was." = "RepoZest slår på \"Allow force pushes\" för sina skyddade grenar och lyfter bara regeln mot force-push i repots rulesets, pushar och återställer sedan alla inställningar som de var.";
 "RepoZest works with tools already on your Mac. Here's what it found." = "RepoZest arbetar med verktyg som redan finns på din Mac. Det här hittades.";
 "Repositories inside these folders use this profile. The closest folder wins, and you can pick a profile for any one repository." = "Repon i de här mapparna använder den här profilen. Den närmaste mappen gäller, och du kan välja profil för ett enskilt repo.";
+"Repositories set to rewrite history get a safety copy first (a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no undo point or force-push. Nothing asks again until the run ends." = "Repon som är inställda på att skriva om historiken får först en skyddskopia (en ångringspunkt i 7 dagar), och force-push ersätter deras grenar och taggar på fjärr-repot. Repon som är inställda på att lägga till en .mailmap får den filen committad och pushad som vanligt, utan ångringspunkt eller force-push. Inget frågar igen förrän körningen är klar.";
+"Repositories set to rewrite history get a safety copy first (a backup and a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no backup, undo point, or force-push. Nothing asks again until the run ends." = "Repon som är inställda på att skriva om historiken får först en skyddskopia (en säkerhetskopia och en ångringspunkt i 7 dagar), och force-push ersätter deras grenar och taggar på fjärr-repot. Repon som är inställda på att lägga till en .mailmap får den filen committad och pushad som vanligt, utan säkerhetskopia, ångringspunkt eller force-push. Inget frågar igen förrän körningen är klar.";
 "Repository" = "Repo";
 "Restore" = "Återställ";
 "Restore from Backup" = "Återställ från säkerhetskopia";

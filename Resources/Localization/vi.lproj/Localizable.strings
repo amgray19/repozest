@@ -160,6 +160,7 @@
 "Clean Up Your Git History" = "Dọn dẹp lịch sử Git của bạn";
 "Clean Without Pushing" = "Dọn mà không push";
 "Clean and Force-Push" = "Dọn và force-push";
+"Clean and Push" = "Dọn và push";
 "Clean on GitHub" = "Dọn trên GitHub";
 "Clean on GitHub…" = "Dọn trên GitHub…";
 "Clean unpushed commits on a schedule" = "Dọn commit chưa push theo lịch";
@@ -243,8 +244,10 @@
 "Done" = "Xong";
 "Drop repository folders here." = "Thả các thư mục kho chứa vào đây.";
 "Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps a 7-day undo point inside the repository." = "Mỗi bản sao lưu được kiểm tra bằng git fsck và số lượng commit trước khi lịch sử thay đổi. Mỗi lần dọn cũng giữ một điểm hoàn tác 7 ngày bên trong kho chứa.";
+"Each one gets a .mailmap file that credits your addresses, committed and pushed normally. History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed. Nothing asks again until the run ends." = "Mỗi kho nhận một tệp .mailmap ghi công cho các địa chỉ của bạn, được commit và push bình thường. Lịch sử không bị viết lại, nên không có bản sao lưu hay điểm hoàn tác, và không có gì bị force-push. Sẽ không hỏi lại cho đến khi lần chạy kết thúc.";
 "Each one gets a safety copy before it changes (a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "Mỗi kho có một bản sao an toàn trước khi thay đổi (điểm hoàn tác 7 ngày). Force-push thay thế các nhánh và thẻ trên remote, và sẽ không hỏi lại cho đến khi lần chạy kết thúc.";
 "Each one gets a safety copy before it changes (a backup and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "Mỗi kho có một bản sao an toàn trước khi thay đổi (một bản sao lưu và điểm hoàn tác 7 ngày). Force-push thay thế các nhánh và thẻ trên remote, và sẽ không hỏi lại cho đến khi lần chạy kết thúc.";
+"Each one is pushed normally. Nothing is force-pushed, and nothing asks again until the run ends." = "Mỗi kho được push bình thường. Không có gì bị force-push, và sẽ không hỏi lại cho đến khi lần chạy kết thúc.";
 "Edit" = "Sửa";
 "Edit Profiles" = "Sửa hồ sơ";
 "Email" = "Email";
@@ -509,6 +512,8 @@
 "RepoZest turns on \"Allow force pushes\" for its protected branches and lifts only the force-push rule from repository rulesets, pushes, then puts every setting back the way it was." = "RepoZest bật \"Allow force pushes\" cho các nhánh được bảo vệ và chỉ gỡ quy tắc force-push khỏi các ruleset của kho chứa, push, rồi đưa mọi cài đặt về như cũ.";
 "RepoZest works with tools already on your Mac. Here's what it found." = "RepoZest làm việc với các công cụ đã có trên máy Mac của bạn. Đây là những gì tìm thấy.";
 "Repositories inside these folders use this profile. The closest folder wins, and you can pick a profile for any one repository." = "Kho chứa nằm trong các thư mục này dùng hồ sơ này. Thư mục gần nhất được ưu tiên, và bạn có thể chọn hồ sơ cho từng kho chứa.";
+"Repositories set to rewrite history get a safety copy first (a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no undo point or force-push. Nothing asks again until the run ends." = "Các kho được đặt để viết lại lịch sử sẽ có một bản sao an toàn trước (điểm hoàn tác 7 ngày), và force-push thay thế các nhánh và thẻ của chúng trên remote. Các kho được đặt để thêm .mailmap sẽ được commit và push tệp đó bình thường, không có điểm hoàn tác hay force-push. Sẽ không hỏi lại cho đến khi lần chạy kết thúc.";
+"Repositories set to rewrite history get a safety copy first (a backup and a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no backup, undo point, or force-push. Nothing asks again until the run ends." = "Các kho được đặt để viết lại lịch sử sẽ có một bản sao an toàn trước (một bản sao lưu và điểm hoàn tác 7 ngày), và force-push thay thế các nhánh và thẻ của chúng trên remote. Các kho được đặt để thêm .mailmap sẽ được commit và push tệp đó bình thường, không có bản sao lưu, điểm hoàn tác hay force-push. Sẽ không hỏi lại cho đến khi lần chạy kết thúc.";
 "Repository" = "Kho chứa";
 "Restore" = "Khôi phục";
 "Restore from Backup" = "Khôi phục từ bản sao lưu";

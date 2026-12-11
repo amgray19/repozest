@@ -160,6 +160,7 @@
 "Clean Up Your Git History" = "Siivoa Git-historiasi";
 "Clean Without Pushing" = "Siivoa pushaamatta";
 "Clean and Force-Push" = "Siivoa ja pakkopushaa";
+"Clean and Push" = "Siivoa ja pushaa";
 "Clean on GitHub" = "Siivoa GitHubissa";
 "Clean on GitHub…" = "Siivoa GitHubissa…";
 "Clean unpushed commits on a schedule" = "Siivoa pushaamattomat commitit aikataulun mukaan";
@@ -243,8 +244,10 @@
 "Done" = "Valmis";
 "Drop repository folders here." = "Pudota repokansiot tähän.";
 "Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps a 7-day undo point inside the repository." = "Jokainen varmuuskopio tarkistetaan git fsck -komennolla ja commitien määrällä ennen kuin historiaa muutetaan. Jokainen siivous säilyttää lisäksi repon sisällä 7 päivän perumispisteen.";
+"Each one gets a .mailmap file that credits your addresses, committed and pushed normally. History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed. Nothing asks again until the run ends." = "Jokaiseen lisätään .mailmap-tiedosto, joka antaa tunnustuksen osoitteillesi, ja se commitoidaan ja pushataan tavallisesti. Historiaa ei kirjoiteta uudelleen, joten varmuuskopiota tai perumispistettä ei ole, eikä mitään pakkopushata. Mitään ei kysytä uudelleen ennen kuin ajo päättyy.";
 "Each one gets a safety copy before it changes (a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "Jokaisesta tehdään turvakopio ennen muuttamista (7 päivän perumispiste). Pakkopush korvaa sen haarat ja tagit etärepossa, eikä mitään kysytä uudelleen ennen kuin ajo päättyy.";
 "Each one gets a safety copy before it changes (a backup and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "Jokaisesta tehdään turvakopio ennen muuttamista (varmuuskopio ja 7 päivän perumispiste). Pakkopush korvaa sen haarat ja tagit etärepossa, eikä mitään kysytä uudelleen ennen kuin ajo päättyy.";
+"Each one is pushed normally. Nothing is force-pushed, and nothing asks again until the run ends." = "Jokainen pushataan tavallisesti. Mitään ei pakkopushata, eikä mitään kysytä uudelleen ennen kuin ajo päättyy.";
 "Edit" = "Muokkaa";
 "Edit Profiles" = "Muokkaa profiileja";
 "Email" = "Sähköposti";
@@ -509,6 +512,8 @@
 "RepoZest turns on \"Allow force pushes\" for its protected branches and lifts only the force-push rule from repository rulesets, pushes, then puts every setting back the way it was." = "RepoZest ottaa suojatuilla haaroilla käyttöön asetuksen \"Allow force pushes\" ja poistaa repon ruleseteistä vain pakkopushin estävän säännön, pushaa ja palauttaa sitten jokaisen asetuksen ennalleen.";
 "RepoZest works with tools already on your Mac. Here's what it found." = "RepoZest käyttää Macillasi jo olevia työkaluja. Tässä on, mitä löytyi.";
 "Repositories inside these folders use this profile. The closest folder wins, and you can pick a profile for any one repository." = "Näissä kansioissa olevat repot käyttävät tätä profiilia. Lähin kansio voittaa, ja voit valita profiilin yksittäiselle repolle.";
+"Repositories set to rewrite history get a safety copy first (a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no undo point or force-push. Nothing asks again until the run ends." = "Repoista, joiden historia kirjoitetaan uudelleen, tehdään ensin turvakopio (7 päivän perumispiste), ja pakkopush korvaa niiden haarat ja tagit etärepossa. Repoihin, joihin lisätään .mailmap, tiedosto commitoidaan ja pushataan tavallisesti, ilman perumispistettä tai pakkopushia. Mitään ei kysytä uudelleen ennen kuin ajo päättyy.";
+"Repositories set to rewrite history get a safety copy first (a backup and a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no backup, undo point, or force-push. Nothing asks again until the run ends." = "Repoista, joiden historia kirjoitetaan uudelleen, tehdään ensin turvakopio (varmuuskopio ja 7 päivän perumispiste), ja pakkopush korvaa niiden haarat ja tagit etärepossa. Repoihin, joihin lisätään .mailmap, tiedosto commitoidaan ja pushataan tavallisesti, ilman varmuuskopiota, perumispistettä tai pakkopushia. Mitään ei kysytä uudelleen ennen kuin ajo päättyy.";
 "Repository" = "Repo";
 "Restore" = "Palauta";
 "Restore from Backup" = "Palauta varmuuskopiosta";

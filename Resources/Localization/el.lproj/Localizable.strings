@@ -160,6 +160,7 @@
 "Clean Up Your Git History" = "Καθαρίστε το ιστορικό Git σας";
 "Clean Without Pushing" = "Καθαρισμός χωρίς push";
 "Clean and Force-Push" = "Καθαρισμός και force-push";
+"Clean and Push" = "Καθαρισμός και push";
 "Clean on GitHub" = "Καθαρισμός στο GitHub";
 "Clean on GitHub…" = "Καθαρισμός στο GitHub…";
 "Clean unpushed commits on a schedule" = "Καθαρισμός των commit χωρίς push βάσει προγράμματος";
@@ -243,8 +244,10 @@
 "Done" = "Τέλος";
 "Drop repository folders here." = "Αποθέστε εδώ φακέλους αποθετηρίων.";
 "Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps a 7-day undo point inside the repository." = "Κάθε αντίγραφο ασφαλείας ελέγχεται με git fsck και καταμέτρηση commit πριν αλλάξει το ιστορικό. Κάθε καθαρισμός διατηρεί επίσης ένα σημείο αναίρεσης 7 ημερών μέσα στο αποθετήριο.";
+"Each one gets a .mailmap file that credits your addresses, committed and pushed normally. History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed. Nothing asks again until the run ends." = "Το καθένα παίρνει ένα αρχείο .mailmap που αποδίδει τα εύσημα στις διευθύνσεις σας, με commit και push με κανονικό τρόπο. Το ιστορικό δεν ξαναγράφεται, επομένως δεν υπάρχει αντίγραφο ασφαλείας ή σημείο αναίρεσης, και τίποτα δεν γίνεται force-push. Δεν γίνεται άλλη ερώτηση μέχρι να τελειώσει η εκτέλεση.";
 "Each one gets a safety copy before it changes (a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "Το καθένα παίρνει ένα αντίγραφο προστασίας πριν αλλάξει (ένα σημείο αναίρεσης 7 ημερών). Το force-push αντικαθιστά τους κλάδους και τις ετικέτες του στο απομακρυσμένο, και δεν γίνεται άλλη ερώτηση μέχρι να τελειώσει η εκτέλεση.";
 "Each one gets a safety copy before it changes (a backup and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "Το καθένα παίρνει ένα αντίγραφο προστασίας πριν αλλάξει (αντίγραφο ασφαλείας και σημείο αναίρεσης 7 ημερών). Το force-push αντικαθιστά τους κλάδους και τις ετικέτες του στο απομακρυσμένο, και δεν γίνεται άλλη ερώτηση μέχρι να τελειώσει η εκτέλεση.";
+"Each one is pushed normally. Nothing is force-pushed, and nothing asks again until the run ends." = "Το καθένα γίνεται push κανονικά. Τίποτα δεν γίνεται force-push και δεν γίνεται άλλη ερώτηση μέχρι να τελειώσει η εκτέλεση.";
 "Edit" = "Επεξεργασία";
 "Edit Profiles" = "Επεξεργασία προφίλ";
 "Email" = "Email";
@@ -509,6 +512,8 @@
 "RepoZest turns on \"Allow force pushes\" for its protected branches and lifts only the force-push rule from repository rulesets, pushes, then puts every setting back the way it was." = "Το RepoZest ενεργοποιεί το \"Allow force pushes\" για τους προστατευμένους κλάδους του και αίρει μόνο τον κανόνα force-push από τα σύνολα κανόνων του αποθετηρίου, κάνει push και μετά επαναφέρει κάθε ρύθμιση όπως ήταν.";
 "RepoZest works with tools already on your Mac. Here's what it found." = "Το RepoZest λειτουργεί με εργαλεία που υπάρχουν ήδη στο Mac σας. Να τι βρήκε.";
 "Repositories inside these folders use this profile. The closest folder wins, and you can pick a profile for any one repository." = "Τα αποθετήρια μέσα σε αυτούς τους φακέλους χρησιμοποιούν αυτό το προφίλ. Υπερισχύει ο πλησιέστερος φάκελος, και μπορείτε να επιλέξετε προφίλ για οποιοδήποτε αποθετήριο.";
+"Repositories set to rewrite history get a safety copy first (a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no undo point or force-push. Nothing asks again until the run ends." = "Τα αποθετήρια που έχουν οριστεί για επανεγγραφή ιστορικού παίρνουν πρώτα ένα αντίγραφο προστασίας (σημείο αναίρεσης 7 ημερών), και το force-push αντικαθιστά τους κλάδους και τις ετικέτες τους στο απομακρυσμένο. Τα αποθετήρια που έχουν οριστεί να προσθέσουν .mailmap παίρνουν αυτό το αρχείο με commit και push κανονικά, χωρίς σημείο αναίρεσης ή force-push. Δεν γίνεται άλλη ερώτηση μέχρι να τελειώσει η εκτέλεση.";
+"Repositories set to rewrite history get a safety copy first (a backup and a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no backup, undo point, or force-push. Nothing asks again until the run ends." = "Τα αποθετήρια που έχουν οριστεί για επανεγγραφή ιστορικού παίρνουν πρώτα ένα αντίγραφο προστασίας (αντίγραφο ασφαλείας και σημείο αναίρεσης 7 ημερών), και το force-push αντικαθιστά τους κλάδους και τις ετικέτες τους στο απομακρυσμένο. Τα αποθετήρια που έχουν οριστεί να προσθέσουν .mailmap παίρνουν αυτό το αρχείο με commit και push κανονικά, χωρίς αντίγραφο ασφαλείας, σημείο αναίρεσης ή force-push. Δεν γίνεται άλλη ερώτηση μέχρι να τελειώσει η εκτέλεση.";
 "Repository" = "Αποθετήριο";
 "Restore" = "Επαναφορά";
 "Restore from Backup" = "Επαναφορά από αντίγραφο ασφαλείας";
