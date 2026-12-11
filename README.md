@@ -4,10 +4,20 @@ A Mac app that cleans up Git history after working with AI coding tools. For eac
 
 1. Backs the repository up to a folder you pick.
 2. Credits commits from you (any of your email addresses) and from AI coding agents (Claude Code, GitHub Copilot, Cursor, Aider, Jules, Gemini Code Assist, Devin) to your Git identity.
-3. Removes `Co-authored-by` trailers that name an AI tool or you.
+3. Removes `Co-authored-by` trailers that name an AI tool or you, and footers like "Generated with Claude Code".
 4. Verifies the result, then force-pushes every branch and tag.
 
 Commits and co-author trailers from other people are never changed.
+
+## What else it does
+
+- **Preview and test.** See every commit a clean would change, or run the whole clean on a temporary copy first.
+- **Undo.** Every clean saves an undo point for 7 days, besides the backup.
+- **Combine with Remote.** When your copy and the remote have both moved on, your commits are replayed on top of the remote's.
+- **Keep it clean.** A commit hook, or a schedule that cleans only unpushed commits, so history doesn't need rewriting again.
+- **Secrets and large files.** Finds keys and credential files anywhere in history and removes the ones you choose, and strips files too large for GitHub.
+- **GitHub.** Removes AI footers from your pull request, issue, and comment text, and lifts branch protection for a push, then puts it back.
+- **No force-push option.** Add a `.mailmap` instead, when other people share the repository.
 
 ## Download
 
