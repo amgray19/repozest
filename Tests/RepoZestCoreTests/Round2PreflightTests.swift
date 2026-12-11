@@ -292,3 +292,92 @@ import Testing
     #expect(ref.code != 0, "the set-aside ref is dropped")
     #expect(try String(contentsOfFile: "\(f.repo)/.git/info/exclude", encoding: .utf8).contains("/.env"))
 }
+
+// MARK: putBack's held files
+
+/// Untracked secrets (committed once, untracked since) edited on disk, plus a tracked edit; set aside, then removed from history in a
+/// scoped run, which leaves the set-aside ref alone and writes each secret back to disk. Returns the tracked file's name.
+private func heldSetup(_ f: Fixture, _ e: inout Engine, paths: [String], executable: Set<String> = []) async throws -> String {
+    let fm = FileManager.default
+    func commit(_ message: String) async throws {
+        try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-qm", message], in: f.repo)
+    }
+    for p in paths {
+        try fm.createDirectory(atPath: ("\(f.repo)/\(p)" as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try Tool.exclusive { try "KEY=1".write(toFile: "\(f.repo)/\(p)", atomically: true, encoding: .utf8) }
+        try await Fixture.git(["add", "--", p], in: f.repo)
+    }
+    try await commit("secrets")
+    for p in paths { try await Fixture.git(["rm", "-q", "--cached", "--", p], in: f.repo) }
+    try await commit("untrack")
+    let tracked = try await Fixture.git(["ls-files"], in: f.repo).split(separator: "\n").map(String.init).first!
+    for p in paths {
+        try Tool.exclusive { try "KEY=2".write(toFile: "\(f.repo)/\(p)", atomically: true, encoding: .utf8) }
+        try fm.setAttributes([.posixPermissions: executable.contains(p) ? 0o755 : 0o600], ofItemAtPath: "\(f.repo)/\(p)")
+    }
+    try Tool.exclusive { try "real edit".write(toFile: "\(f.repo)/\(tracked)", atomically: true, encoding: .utf8) }
+    e.scope = Scope(branches: ["main"])
+    #expect(try await e.setAside(f.repo) != nil)
+    try await e.removeSecrets(f.repo, paths.map { SecretFinding(kind: .file, label: "Key or certificate", path: $0, preview: "whole file", value: nil) })
+    return tracked
+}
+
+private func mode(_ path: String) throws -> Int {
+    try #require(FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int)
+}
+
+private func asideKept(_ f: Fixture) async throws -> Bool {
+    try await Tool.run("git", ["rev-parse", "--verify", "--quiet", Engine.asideRef], in: f.repo).code == 0
+}
+
+@Test func aThrowAfterTheHoldStillPutsTheNestedSecretBackAtItsMode() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    var e = f.engine()
+    let path = "dir one/ключ.env"   // a space and non-ASCII letters
+    _ = try await heldSetup(f, &e, paths: [path], executable: [path])
+    struct Boom: Error {}
+    let repo = f.repo
+    e.afterHoldForTests = { try? FileManager.default.removeItem(atPath: "\(repo)/dir one"); throw Boom() }   // the folder is gone too
+    await #expect(throws: Boom.self) { try await e.putBack(f.repo) }
+    #expect(try String(contentsOfFile: "\(f.repo)/\(path)", encoding: .utf8) == "KEY=2")
+    #expect(try mode("\(f.repo)/\(path)") == 0o755)
+    #expect(try await asideKept(f), "the set-aside ref is kept")
+}
+
+@Test func aFailedApplyKeepsTheHeldSecretOwnerOnlyAndLeavesADifferingFileAlone() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    var e = f.engine()
+    _ = try await heldSetup(f, &e, paths: [".env", "other.txt"])
+    try Tool.exclusive { try "someone else's".write(toFile: "\(f.repo)/other.txt", atomically: true, encoding: .utf8) }   // differs from the stash
+    await #expect(throws: Failure.self) { try await e.putBack(f.repo) }
+    #expect(try String(contentsOfFile: "\(f.repo)/.env", encoding: .utf8) == "KEY=2")
+    #expect(try mode("\(f.repo)/.env") == 0o600)
+    #expect(try String(contentsOfFile: "\(f.repo)/other.txt", encoding: .utf8) == "someone else's")
+    #expect(try await asideKept(f))
+}
+
+@Test func aHeldExecutableSecretKeepsItsExecuteBitThroughPutBack() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    var e = f.engine()
+    _ = try await heldSetup(f, &e, paths: ["run.key"], executable: ["run.key"])
+    try await e.putBack(f.repo)
+    #expect(try mode("\(f.repo)/run.key") == 0o755)
+    #expect(try String(contentsOfFile: "\(f.repo)/run.key", encoding: .utf8) == "KEY=2")
+    #expect(try await !asideKept(f))
+}
+
+@Test func aSymlinkOnDiskIsNeverRemovedOrRecreatedByPutBack() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    try Tool.exclusive { try "KEY=2".write(toFile: "\(f.repo)/.env", atomically: true, encoding: .utf8) }
+    let tracked = try await Fixture.git(["ls-files"], in: f.repo).split(separator: "\n").map(String.init).first!
+    try Tool.exclusive { try "real edit".write(toFile: "\(f.repo)/\(tracked)", atomically: true, encoding: .utf8) }
+    #expect(try await e.setAside(f.repo) != nil)   // .env is untracked: the stash holds it and takes it off the disk
+    let target = "\(f.tmp)/elsewhere"
+    try Tool.exclusive { try "KEY=2".write(toFile: target, atomically: true, encoding: .utf8) }
+    try FileManager.default.createSymbolicLink(atPath: "\(f.repo)/.env", withDestinationPath: target)
+    await #expect(throws: Failure.self) { try await e.putBack(f.repo) }   // git refuses over the link; the link itself is untouched
+    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: "\(f.repo)/.env") == target)
+    #expect(try String(contentsOfFile: target, encoding: .utf8) == "KEY=2")
+    #expect(try await asideKept(f))
+}

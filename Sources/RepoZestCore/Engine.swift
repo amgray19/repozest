@@ -118,6 +118,8 @@ public struct Engine: Sendable {
     var scanBatchBlobs = 500, scanBatchBytes = 67_108_864
     /// Test seam: runs after filter-repo succeeds inside removeSecrets, to exercise the restore-on-failure path.
     var afterFilterForTests: (@Sendable () throws -> Void)?
+    /// Test seam: runs in putBack once held files are off the disk, to exercise the restore-on-failure path.
+    var afterHoldForTests: (@Sendable () throws -> Void)?
     /// Test seam: runs between the remote check and a force-push, where someone else's push can land.
     var beforePushForTests: (@Sendable () async throws -> Void)?
 

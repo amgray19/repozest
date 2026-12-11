@@ -113,26 +113,67 @@ extension Engine {
         // An untracked file the stash holds may already be back on disk, byte for byte (removeSecrets restores a kept secret): git
         // refuses to restore over it. Move those aside for the apply and put each back after with its own mode, which a stash can't keep.
         var held: [(path: String, data: Data, mode: NSNumber)] = []
-        let untracked = (try? await git(repo, ["ls-tree", "-r", "-z", "--name-only", "\(sha)^3"])) ?? ""
-        for path in untracked.split(separator: "\0").map(String.init) {
-            let disk = "\(repo)/\(path)"
-            guard let saved = await asideCopy(repo, path), let now = FileManager.default.contents(atPath: disk), now == saved.data,
-                  let mode = (try? FileManager.default.attributesOfItem(atPath: disk))?[.posixPermissions] as? NSNumber else { continue }
-            try FileManager.default.removeItem(atPath: disk)
-            held.append((path, now, mode))
-        }
-        func restoreHeld() {
+        var restored = false
+        /// Writes each held file back, created at its final mode (never wider, even for an instant). Runs once.
+        func restoreHeld() throws {
+            guard !restored else { return }
+            restored = true
+            var firstError: Error?
             for h in held {
-                let disk = "\(repo)/\(h.path)"
-                if !FileManager.default.fileExists(atPath: disk) {
-                    try? FileManager.default.createDirectory(atPath: (disk as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-                    FileManager.default.createFile(atPath: disk, contents: h.data)
+                do {
+                    let disk = "\(repo)/\(h.path)"
+                    if FileManager.default.fileExists(atPath: disk) {
+                        try FileManager.default.setAttributes([.posixPermissions: h.mode], ofItemAtPath: disk)   // git wrote it
+                        continue
+                    }
+                    try FileManager.default.createDirectory(atPath: (disk as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+                    let fd = open(disk, O_WRONLY | O_CREAT | O_EXCL, mode_t(h.mode.uint16Value))
+                    guard fd >= 0 else { throw Failure("\(disk): \(String(cString: strerror(errno)))") }
+                    let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+                    try handle.write(contentsOf: h.data)
+                    try handle.close()
+                    try FileManager.default.setAttributes([.posixPermissions: h.mode], ofItemAtPath: disk)   // exact bits, past the umask
+                } catch {
+                    firstError = firstError ?? error
+                    log("Could not put \(h.path) back on disk: \(error.localizedDescription). It is saved under \(Self.asideRef).\n")
                 }
-                try? FileManager.default.setAttributes([.posixPermissions: h.mode], ofItemAtPath: disk)
             }
+            if let firstError { throw firstError }
         }
-        let r = try await Tool.run("git", ["stash", "apply", "--index", sha], in: repo, log: log)
-        var applied = r.code == 0
+        // Every way out puts held files back; the normal path does it first, so a failure there still stops before the ref is dropped.
+        defer { try? restoreHeld() }
+        let untracked = (try? await git(repo, ["ls-tree", "-r", "-z", "\(sha)^3"])) ?? ""
+        do {
+            for entry in untracked.split(separator: "\0") {
+                // "<mode> blob <sha>\t<path>": only plain files; a symlink or a submodule entry is never recreated as a file.
+                let parts = entry.split(separator: "\t", maxSplits: 1).map(String.init)
+                let head = parts.first?.split(separator: " ").map(String.init) ?? []
+                guard parts.count == 2, head.count == 3, head[1] == "blob", ["100644", "100755"].contains(head[0]) else { continue }
+                let path = parts[1], disk = "\(repo)/\(path)"
+                // A symlink or folder on disk is left alone; the stat comes before any git process.
+                guard let attrs = try? FileManager.default.attributesOfItem(atPath: disk), attrs[.type] as? FileAttributeType == .typeRegular,
+                      let mode = attrs[.posixPermissions] as? NSNumber,
+                      let now = FileManager.default.contents(atPath: disk),
+                      let saved = await asideCopy(repo, path), now == saved.data else { continue }
+                try FileManager.default.removeItem(atPath: disk)
+                held.append((path, now, mode))
+            }
+            try afterHoldForTests?()
+        } catch {
+            try? restoreHeld()
+            throw error
+        }
+        // The apply runs under a restrictive umask, in its own shell: a secret git writes (one that wasn't held) is never world-readable
+        // before anything can fix it. umask(2) in this process would change every other thread's new files, so it is not used.
+        func stashApply(_ args: [String]) async throws -> Int32 {
+            #if !os(Windows)
+            if !held.isEmpty {
+                return try await Tool.run("sh", ["-c", "umask 077; exec \"$@\"", "sh", "git"] + Tool.gitHardening + ["stash", "apply"] + args, in: repo, log: log).code
+            }
+            #endif
+            return try await Tool.run("git", ["stash", "apply"] + args, in: repo, log: log).code
+        }
+        var applied = try await stashApply(["--index", sha]) == 0
         if !applied {
             // A tracked file the clean deleted (a removed secret) conflicts as modify/delete. The edited copy is already on disk:
             // drop it from the index so it stays there, untracked like the copy removeSecrets keeps.
@@ -143,10 +184,10 @@ extension Engine {
                 try await must("git", ["rm", "--cached", "--quiet", "--"] + gone, in: repo)
                 applied = true
             } else if unmerged.isEmpty {
-                applied = (try await Tool.run("git", ["stash", "apply", sha], in: repo, log: log)).code == 0
+                applied = try await stashApply([sha]) == 0
             }
         }
-        restoreHeld()
+        try restoreHeld()
         guard applied else {
             throw Failure(String(localized: "Your uncommitted changes couldn't be put back cleanly. They are saved: run \("git stash apply \(Self.asideRef)") in the repository."))
         }
