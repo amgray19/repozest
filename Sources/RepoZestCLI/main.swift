@@ -44,6 +44,8 @@ let suite = ProcessInfo.processInfo.environment["REPOZEST_DEFAULTS_SUITE"] ?? "c
 let suite = "com.leftwardlabs.repozest"
 #endif
 let defaults = UserDefaults(suiteName: suite) ?? .standard
+// Earlier versions cached GitHub requests, token included. A test process leaves the real caches alone.
+if suite == "com.leftwardlabs.repozest" { GitHub.purgeOldCaches() }
 let filterRepo: String = {
     // The executable's real path, never argv[0]: run from PATH that is a bare name, which would resolve against the
     // current folder and could pick up a Resources/git-filter-repo inside the repository being cleaned.

@@ -345,6 +345,7 @@
 "Leave tags out to keep release tags pointing at the history they were made from" = "Leave tags out to keep release tags pointing at the history they were made from";
 "Left as is on this Mac" = "Left as is on this Mac";
 "Left as is, not pushed" = "Left as is, not pushed";
+"Left out of this run: %@. Run again when the check finishes." = "Left out of this run: %@. Run again when the check finishes.";
 "Leftward Labs" = "Leftward Labs";
 "Looking for copies already on this Mac…" = "Looking for copies already on this Mac…";
 "Made with RepoZest by Leftward Labs" = "Made with RepoZest by Leftward Labs";
@@ -583,6 +584,7 @@
 "Slack token" = "Slack token";
 "Sole author of your commits: %@" = "Sole author of your commits: %@";
 "Some of these look like you. Mark them and their commits become yours too, in every repository." = "Some of these look like you. Mark them and their commits become yours too, in every repository.";
+"Some repositories are still being checked" = "Some repositories are still being checked";
 "Sort" = "Sort";
 "Space" = "Space";
 "Start" = "Start";

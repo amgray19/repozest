@@ -889,7 +889,14 @@ struct SavedProfiles: Codable {
 
     func run(only ids: [String]? = nil, job forcedJob: Job? = nil, confirm: Bool? = nil) {
         guard !running else { return }
-        let targets = (ids.map { ids in repos.filter { ids.contains($0.id) } } ?? repos).filter { $0.status != .inspecting }
+        let asked = ids.map { ids in repos.filter { ids.contains($0.id) } } ?? repos
+        let targets = asked.filter { $0.status != .inspecting }
+        // Still being checked, so not run: say which, rather than finishing as if they were done.
+        let left = asked.filter { $0.status == .inspecting && !$0.notYours && (ids != nil || $0.includeOverride ?? ($0.olderThan == nil)) }
+        if !left.isEmpty {
+            alert(String(localized: "Some repositories are still being checked"),
+                  String(localized: "Left out of this run: \(Self.firstFew(left.map(\.name))). Run again when the check finishes."))
+        }
         let jobs = targets.compactMap { r in (forcedJob ?? job(for: r, forced: ids != nil)).map { (r.id, $0) } }
         guard !jobs.isEmpty else { return }
         let run = PendingRun(jobs: jobs.map { (repo: $0.0, job: $0.1) })

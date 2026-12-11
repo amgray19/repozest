@@ -869,13 +869,14 @@ public struct Engine: Sendable {
 
     /// Runs the bundled filter-repo unmodified, changing two things from outside:
     /// - Its last step is `git reset --hard`, which would destroy edits saved while the rewrite ran. A two-way merge from
-    ///   the old HEAD updates the same files but keeps those edits; if one is in a file the rewrite changed, only the index
-    ///   is reset and every file on disk is left as it is.
+    ///   the old HEAD updates the same files but keeps those edits. If an edit is in a file the rewrite changed, the index
+    ///   is reset and every other rewritten file is still updated, so nothing removed from history stays on disk to be
+    ///   committed again; only the edited files are left as they were, and named.
     /// - On Windows, filter-repo starts git by bare name, and Windows looks in the current folder (the untrusted
     ///   repository) before PATH, so a git.exe committed there would run. Every program is pinned to the git RepoZest
     ///   resolved, and anything else is refused.
     static let filterRepoLauncher = """
-    import platform, runpy, subprocess, sys
+    import os, platform, runpy, subprocess, sys
     git, script = sys.argv[1], sys.argv[2]
     windows = sys.platform == "win32"
     if windows:
@@ -892,9 +893,32 @@ public struct Engine: Sendable {
             if run("status", "--porcelain", "--untracked-files=no", stdout=subprocess.PIPE).stdout:
                 print("RepoZest: tracked files changed while history was rewritten. Your edits are kept as uncommitted changes.", flush=True)
             return ["git", "update-index", "-q", "--refresh"]
-        print("RepoZest: a file you edited during the rewrite was also changed by it. No file on disk was touched: "
-              "review git status before you commit.", flush=True)
-        return ["git", "reset", "--quiet"]
+        def paths(*a):
+            return run("diff", "--name-only", "--no-renames", "-z", *a, stdout=subprocess.PIPE, check=True).stdout.split(b"\\0")[:-1]
+        # Asked before the reset, while the index still lists what the old HEAD held.
+        edited = set(paths(old))
+        changed, added = paths(old, "HEAD"), set(paths("--diff-filter=A", old, "HEAD"))
+        run("reset", "--quiet", check=True)
+        base = os.fsencode(cwd or ".")
+        stale, kept = [], []
+        for path in changed:
+            file = os.path.join(base, path)
+            if path in edited or (path in added and os.path.lexists(file)):
+                kept.append(path)
+                continue
+            stale.append(path)
+            if os.path.lexists(file) and (os.path.islink(file) or not os.path.isdir(file)):
+                os.remove(file)
+                try:
+                    os.removedirs(os.path.dirname(file))   # only folders left empty, as reset --hard would
+                except OSError:
+                    pass
+        present = set(run("ls-files", "-z", stdout=subprocess.PIPE, check=True).stdout.split(b"\\0"))
+        run("checkout-index", "-f", "-z", "--stdin", input=b"".join(p + b"\\0" for p in stale if p in present), check=True)
+        sys.stdout.buffer.write(b"RepoZest: files you edited during the rewrite were also changed by it, so they were left as you "
+                                b"saved them. Review them before you commit: " + b", ".join(kept) + b"\\n")
+        sys.stdout.flush()
+        return ["git", "update-index", "-q", "--refresh"]
     def pinned(self, args, *rest, **kw):
         listed = not isinstance(args, (str, bytes)) and args
         if old and listed and list(args)[:2] == ["git", "reset"] and "--hard" in args:

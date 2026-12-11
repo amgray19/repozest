@@ -154,6 +154,16 @@ public struct GitHub: Sendable {
         return URLSession(configuration: c)
     }()
 
+    /// Deletes the disk caches earlier versions wrote, by the app and by the command line, which hold the token. Only the
+    /// URL cache's own files.
+    public static func purgeOldCaches(in caches: URL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]) {
+        for folder in ["repozest", "RepoZest", "com.leftwardlabs.repozest"] {
+            for name in ["Cache.db", "Cache.db-wal", "Cache.db-shm", "fsCachedData"] {
+                try? FileManager.default.removeItem(at: caches.appendingPathComponent(folder).appendingPathComponent(name))
+            }
+        }
+    }
+
     static let decoder: JSONDecoder = {
         let d = JSONDecoder()
         d.keyDecodingStrategy = .convertFromSnakeCase

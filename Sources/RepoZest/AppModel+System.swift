@@ -25,7 +25,7 @@ extension AppModel {
     }
 
     /// "a, b, c, d and more": the names a notification has room for.
-    private static func firstFew(_ names: [String]) -> String {
+    static func firstFew(_ names: [String]) -> String {
         let list = names.prefix(4).joined(separator: ", ")
         return names.count > 4 ? String(localized: "\(list) and more") : list
     }

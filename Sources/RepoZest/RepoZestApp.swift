@@ -42,7 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { !AppModel.shared.running && !AppModel.shared.menuBar }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        URLCache.shared.removeAllCachedResponses()   // earlier versions cached GitHub requests, token included
+        GitHub.purgeOldCaches()   // earlier versions cached GitHub requests, token included
         NSApp.servicesProvider = self
         NSUpdateDynamicServices()
     }
