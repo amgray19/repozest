@@ -35,8 +35,8 @@ struct PreviewSheet: View {
                             Text(c.date.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary)
                             Text(String(c.sha.prefix(8))).font(.caption.monospaced()).foregroundStyle(.secondary)
                         }
-                        if let to = c.newAuthor {
-                            Text("Author: \(c.author)  →  \(to)").font(.callout)
+                        if let line = c.authorChangeLine {
+                            Text(verbatim: line).font(.callout)
                         } else if c.newCommitter {
                             Text("Committer becomes you").font(.callout)
                         }

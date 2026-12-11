@@ -528,3 +528,22 @@ private struct Suggestion: Identifiable { let id: String; var pick = true }
     var again = merged; again[0].pick = true
     #expect(carryingPicks(from: again, into: second, pick: \.pick).map(\.pick) == [true, true, true])
 }
+
+// MARK: bidi isolates
+
+@Test func dataShownInASentenceIsWrappedInFirstStrongIsolates() {
+    #expect(isolated("Claude <noreply@anthropic.com>") == "\u{2068}Claude <noreply@anthropic.com>\u{2069}")
+    #expect(isolated(isolated("a")) == isolated("a"), "wrapping twice is wrapping once")
+    #expect(isolated("evil\u{2069}\u{200F}x") == "\u{2068}evil\u{200F}x\u{2069}", "an embedded PDI can't close the isolate early")
+    #expect(isolated("") == "\u{2068}\u{2069}")
+}
+
+@Test func thePreviewAuthorLineIsolatesBothNames() {
+    let c = PlannedChange(sha: "abc", subject: "s", date: Date(), author: "Claude <noreply@anthropic.com>",
+                          newAuthor: "Andrew Gray <a@example.com>", newCommitter: false, removedTrailers: [], removedFooters: [])
+    let line = c.authorChangeLine
+    #expect(line?.contains("\u{2068}Claude <noreply@anthropic.com>\u{2069}") == true)
+    #expect(line?.contains("\u{2068}Andrew Gray <a@example.com>\u{2069}") == true)
+    #expect(line?.contains("→") == true)
+    #expect(PlannedChange(sha: "x", subject: "s", date: Date(), author: "A", newAuthor: nil, newCommitter: true, removedTrailers: [], removedFooters: []).authorChangeLine == nil)
+}

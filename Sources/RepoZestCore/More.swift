@@ -41,7 +41,7 @@ extension Engine {
             for c in after {
                 let k = Self.key(c)
                 if let i = expected[k]?.firstIndex(of: c.authorEmail.lowercased()) { expected[k]?.remove(at: i) }
-                else { mismatches.append(String(localized: "\(c.subject): author \(c.authorName) <\(c.authorEmail)>")) }
+                else { mismatches.append(String(localized: "\(isolated(c.subject)): author \(isolated(c.authorName)) <\(isolated(c.authorEmail))>")) }
             }
             return TrialResult(planned: plan.count, left: rules.analyze(after), mismatches: mismatches)
         }
