@@ -2,6 +2,8 @@
 
 Owner direction, 2026-12-07: "Feature parity, same repo. I want it a full match." Owner direction, 2026-12-10: the brief covers **all** functionality, and the Windows app **looks like the Mac app** (colors, styling, icons, fonts) as far as Windows allows. This replaces the earlier "looks native on Windows 11" goal: where native Windows styling and the Mac look disagree, the Mac look wins. Windows keeps its own window buttons, keyboard keys, file dialogs, and system names.
 
+**Start here, then `windows-help.md`** (the user guide, ready to paste).
+
 The Mac source is the specification. When this file and the Swift disagree, the Swift is right. Copy wording from the Swift word for word, apart from the substitutions in "Words".
 
 ## How it is built
@@ -228,7 +230,7 @@ Ctrl+O Add · Ctrl+Shift+F Scan · Ctrl+Shift+O Add from GitHub · Ctrl+R Run ·
 | Command line | App execution alias for `repozest` | n/a |
 | Export Diagnostics, rotating log | Help menu | no |
 | About | Glyph, name, version, one line, LL mark, wordmark, license, link | n/a |
-| Help | The 15 topics in `HelpView.swift`, searchable, with Windows words | n/a |
+| Help and user guide | `windows-help.md`: the full text and how to build the window. Needs no engine work | n/a |
 
 ## Decisions already made (owner, 2026-12-07)
 
@@ -239,6 +241,7 @@ Ctrl+O Add · Ctrl+Shift+F Scan · Ctrl+Shift+O Add from GitHub · Ctrl+R Run ·
 ## Order of work
 
 1. **Look** (Windows session, no engine work): backdrop, fonts, colors and accent override, cards, pills, icons, title bar, toolbar, sidebar, status card, stats.
+   Then the Help window from `windows-help.md`.
 2. **Screens the bridge already supports** (Windows session): header, How to Clean, Preview, Undo, Authors list, worktrees, backup settings, first-look findings.
 3. **Bridge methods** (Mac session, with tests), in this order: dirty choices, push and auto-push, failure statuses and verification; run plan and report; profiles write and claim; restore, hook, secrets, large files, AI share, trial run; GitHub; watching and settings.
 4. Screens for step 3, then MSIX, Store listing, and the Windows QC pass.

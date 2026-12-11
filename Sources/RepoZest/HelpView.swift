@@ -304,6 +304,8 @@ extension HelpTopic {
         HelpTopic(id: "trouble", title: "Troubleshooting", symbol: "wrench.and.screwdriver", body: """
         **Copying an error.** Every message in RepoZest can be selected and copied. Alerts have **Copy Message**, a repository that needs attention has **Copy Message** in its status card, and right-clicking a repository offers **Copy Status**. The **Console** (⌥⌘L) shows every Git command RepoZest ran and its output; **Copy Log** copies all of it.
 
+        **Extra worktrees.** A repository with extra worktrees (git worktree list) can't be backed up, so it isn't cleaned. **Remove Extra Worktrees…** in its status card moves the clean, unlocked ones to the Trash and keeps their branches. A worktree with uncommitted work, a lock, or commits on no branch stays, and the message says which.
+
         **The remote has newer commits.** RepoZest never force-pushes over them. If the remote only has new commits on top, **Update from Remote** catches your copy up. If the remote was already cleaned from another copy, **Use Remote Version…** replaces this older copy with it. If both sides have changes the other lacks, merge them yourself, then clean again.
 
         **The push was refused by branch protection.** See **GitHub > Branch protection**, or choose **Open Branch Settings** to change it on GitHub.
