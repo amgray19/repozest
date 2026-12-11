@@ -21,8 +21,9 @@ extension Engine {
             func value(_ key: String) -> String? { lines.first { $0 == key || $0.hasPrefix(key + " ") }.map { String($0.dropFirst(key.count + 1)) } }
             // Added as a linked worktree itself, this repository's own folder is in the list too: never offered.
             guard let path = value("worktree"), Self.real(path) != Self.real(repo) else { continue }
-            found.append(Worktree(path: path, keep: await keepReason(repo, common: common, path: path, head: value("HEAD"), locked: value("locked"),
-                                                                     detached: value("detached") != nil)))
+            let keep = await keepReason(repo, common: common, path: path, head: value("HEAD"), locked: value("locked"),
+                                        detached: value("detached") != nil)
+            found.append(Worktree(path: path, keep: keep))
         }
         return found
     }
