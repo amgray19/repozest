@@ -19,13 +19,14 @@ public struct RunSafety: Sendable, Equatable {
     public let plainPushes: Int
     /// Repositories that get a safety copy: rewriting cleans and combines.
     public let safetyCopies: Int
-    /// Repositories whose clean takes a backup, sized for the time estimate.
-    public let backedUp: Int
+    public let total: Int
 
     /// The per-repository rules, the one place both the sheet and the run read.
     public static func pushes(_ e: Entry) -> Bool { e.step == .push || e.step == .asIs || e.step == .clean }
     public static func forces(_ e: Entry) -> Bool { pushes(e) && !e.mailmap }
     public static func rewrites(_ e: Entry) -> Bool { e.step == .clean && !e.mailmap }
+    /// Takes a safety copy (a backup when on, and an undo point) before anything changes; a push alone does not.
+    public static func copies(_ e: Entry) -> Bool { rewrites(e) || e.step == .combine }
 
     public init(_ entries: [Entry]) {
         func count(_ test: (Entry) -> Bool) -> Int { entries.filter(test).count }
@@ -33,18 +34,21 @@ public struct RunSafety: Sendable, Equatable {
         mailmapCleans = count { $0.step == .clean && $0.mailmap }
         forcePushes = count(Self.forces)
         plainPushes = count { Self.pushes($0) && $0.mailmap }
-        safetyCopies = rewrites + count { $0.step == .combine }
-        backedUp = rewrites
+        safetyCopies = count(Self.copies)
+        total = entries.count
     }
 
     public var pushes: Bool { forcePushes + plainPushes > 0 }
     public var cleans: Bool { rewrites + mailmapCleans > 0 }
 
+    /// `rewrite`, `mailmapOnly` and `plainPushOnly` say "each one" and are used only when that is true of every repository.
     public enum Summary: Sendable { case noPush, rewrite, mailmapOnly, plainPushOnly, mixed }
     /// Which wording the confirmation uses.
     public var summary: Summary {
         if !pushes { return .noPush }
-        if forcePushes == 0 { return mailmapCleans > 0 ? .mailmapOnly : .plainPushOnly }
-        return plainPushes == 0 && mailmapCleans == 0 ? .rewrite : .mixed
+        if safetyCopies == total && rewrites == forcePushes && plainPushes + mailmapCleans == 0 { return .rewrite }
+        if mailmapCleans == total { return .mailmapOnly }
+        if plainPushes == total { return .plainPushOnly }
+        return .mixed
     }
 }

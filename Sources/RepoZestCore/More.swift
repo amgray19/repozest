@@ -295,19 +295,15 @@ public func checkIsDue(last: Date?, now: Date = Date(), interval: TimeInterval =
     return age > interval || age < 0
 }
 
-/// Creates a new file that must not exist yet and opens it for writing. On Mac and Linux it is born at `mode` (open(2) takes the
-/// mode at creation, so it is never wider, even for an instant; the umask can only clear more bits). Windows has no POSIX modes:
-/// the file is created plainly and `mode` is ignored there.
+/// Creates a new file that must not exist yet and opens it for writing, born at `mode`: open(2) takes the mode at creation, so
+/// it is never wider, even for an instant (the umask can only clear more bits). Windows has no POSIX modes and ignores it.
 func createExclusive(_ path: String, mode: UInt16) throws -> FileHandle {
     #if os(Windows)
-    guard !FileManager.default.fileExists(atPath: path), FileManager.default.createFile(atPath: path, contents: nil),
-          let handle = FileHandle(forWritingAtPath: path) else {
-        throw Failure("\(path) could not be created.")
-    }
-    return handle
+    let fd = open(path, O_WRONLY | O_CREAT | O_EXCL, Int32(mode))   // the CRT's open takes an int, and has no mode_t
+    guard fd >= 0 else { throw Failure("\(path): \(NSError(domain: NSPOSIXErrorDomain, code: Int(errno)).localizedDescription)") }
     #else
     let fd = open(path, O_WRONLY | O_CREAT | O_EXCL, mode_t(mode))
     guard fd >= 0 else { throw Failure("\(path): \(String(cString: strerror(errno)))") }
-    return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
     #endif
+    return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
 }

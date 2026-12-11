@@ -964,19 +964,19 @@ private func checkCopies(slow: Bool, model: Model) async -> [String: String] {
 @Test func aMailmapOnlyRunPromisesNoBackupUndoPointOrForcePush() {
     let s = RunSafety([.init(step: .clean, mailmap: true), .init(step: .clean, mailmap: true)])
     #expect(s.summary == .mailmapOnly)
-    #expect(s.forcePushes == 0 && s.plainPushes == 2 && s.backedUp == 0 && s.safetyCopies == 0 && s.pushes && s.cleans)
+    #expect(s.forcePushes == 0 && s.plainPushes == 2 && s.safetyCopies == 0 && s.pushes && s.cleans)
 }
 
 @Test func aRewriteOnlyRunKeepsTheSafetyCopyAndForcePushWording() {
-    let s = RunSafety([.init(step: .clean, mailmap: false), .init(step: .asIs, mailmap: false)])
+    let s = RunSafety([.init(step: .clean, mailmap: false), .init(step: .clean, mailmap: false)])
     #expect(s.summary == .rewrite)
-    #expect(s.forcePushes == 2 && s.backedUp == 1)
+    #expect(s.forcePushes == 2 && s.safetyCopies == 2)
 }
 
 @Test func aMixedRunCountsEachKindAndOnlyRewritesBackUp() {
     let s = RunSafety([.init(step: .clean, mailmap: false), .init(step: .clean, mailmap: true), .init(step: .push, mailmap: true), .init(step: .combine, mailmap: false)])
     #expect(s.summary == .mixed)
-    #expect(s.rewrites == 1 && s.mailmapCleans == 1 && s.forcePushes == 1 && s.plainPushes == 2 && s.backedUp == 1 && s.safetyCopies == 2)
+    #expect(s.rewrites == 1 && s.mailmapCleans == 1 && s.forcePushes == 1 && s.plainPushes == 2 && s.safetyCopies == 2)
 }
 
 @Test func pullOnlyAndMailmapPushOnlyRunsAreClassified() {
@@ -984,4 +984,51 @@ private func checkCopies(slow: Bool, model: Model) async -> [String: String] {
     #expect(RunSafety([.init(step: .asIs, mailmap: true)]).summary == .plainPushOnly)
     #expect(RunSafety.forces(.init(step: .clean, mailmap: true)) == false)
     #expect(RunSafety.forces(.init(step: .clean, mailmap: false)))
+}
+
+@Test func aRunOfOnlyPushesNeverPromisesASafetyCopy() {
+    for step in [RunSafety.Step.push, .asIs] {
+        let s = RunSafety([.init(step: step, mailmap: false), .init(step: step, mailmap: false)])
+        #expect(s.forcePushes == 2 && s.rewrites == 0 && s.safetyCopies == 0)
+        #expect(s.summary == .mixed, "the 'each one gets a safety copy' wording is only for runs where every repository does")
+    }
+}
+
+@Test func aCombineBacksUpAndABareRewriteRunKeepsTheUniformWording() {
+    #expect(RunSafety.copies(.init(step: .combine, mailmap: false)))
+    #expect(!RunSafety.copies(.init(step: .asIs, mailmap: false)) && !RunSafety.copies(.init(step: .clean, mailmap: true)))
+    #expect(RunSafety([.init(step: .clean, mailmap: false), .init(step: .combine, mailmap: false)]).summary == .rewrite)
+    #expect(RunSafety([.init(step: .clean, mailmap: false), .init(step: .asIs, mailmap: false)]).summary == .mixed)
+    #expect(RunSafety([.init(step: .clean, mailmap: false), .init(step: .takeRemote, mailmap: false)]).summary == .mixed)
+}
+
+@Test func danglingMarksAreDropped() {
+    let marks = ["B": "A", "C": "gone", "D": "A"]
+    #expect(marksWithLiveCopy(marks, existing: ["A", "B", "C"]) == ["B": "A"])
+}
+
+@Test func anEarlierCleanThatALaterOneRewroteStillProvesTheLatePush() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let first = Engine(backupBase: nil, filterRepo: Fixture.filterRepo, rules: Rules(identity: f.me), retryDelay: .zero) { _ in }   // does not claim the old address
+    let second = f.engine()                                                                                                          // does, so it rewrites older commits too
+    try await first.checkRemoteNotAhead(f.repo)
+    let p1 = try await first.saveUndo(f.repo)
+    try await first.rewrite(f.repo)
+    let p2 = try await second.saveUndo(f.repo)
+    try await second.rewrite(f.repo)
+    try age(p1, days: 8)
+    try age(p2, days: 3)
+    _ = try await second.saveUndo(f.repo)   // the expiry runs
+    #expect(FileManager.default.fileExists(atPath: p1), "the first clean's point links the chain, so it stays")
+    _ = try await second.checkForcePushSafe(f.repo)
+}
+
+@Test func withNoOriginAnOldPointExpiresAtSevenDays() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    let point = try await cleanedLocally(f, e)
+    try await Fixture.git(["remote", "remove", "origin"], in: f.repo)
+    try age(point, days: 30)
+    _ = try await e.saveUndo(f.repo)
+    #expect(!FileManager.default.fileExists(atPath: point))
 }

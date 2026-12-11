@@ -642,7 +642,8 @@ public struct Engine: Sendable {
             points.append((parse(list), parse(try? String(contentsOfFile: point.path + ".tips", encoding: .utf8))))
         }
         func isAncestor(_ a: String, _ d: String) async throws -> Bool {
-            try await Tool.run("git", Tool.gitHardening + ["merge-base", "--is-ancestor", a, d], in: repo).code == 0
+            if a == d { return true }   // equal tips need no objects: a later clean deletes the earlier result's commits
+            return try await Tool.run("git", Tool.gitHardening + ["merge-base", "--is-ancestor", a, d], in: repo).code == 0
         }
         var own = Set<String>()
         for (b, gap) in gaps where gap != .behind {

@@ -153,7 +153,7 @@ struct RunConfirmSheet: View {
                 .padding(.vertical, 2)
             }
             .brandList()
-            if safety.backedUp > 0 && model.backupsEnabled {
+            if safety.safetyCopies > 0 && model.backupsEnabled {
                 if let bytes = backupBytes {
                     let e = model.backupEstimate(bytes: bytes, remote: backupRemote)
                     Label(e.text, systemImage: e.slow ? "exclamationmark.triangle.fill" : "clock")
@@ -179,8 +179,8 @@ struct RunConfirmSheet: View {
         .frame(width: 620, height: min(580, 290 + CGFloat(run.jobs.count) * 44))
         .task {
             var total: Int64 = 0
-            // Only a rewriting clean takes a backup; a .mailmap clean takes none.
-            for (repo, job) in run.jobs { if case .clean = job, model.repo(repo)?.method != .mailmap { total += await Engine.backupSize(repo) } }
+            // Only the jobs that take a safety copy back up (a rewriting clean, a combine), by the same rule `process` follows.
+            for (repo, entry) in zip(run.jobs.map(\.repo), run.entries(model)) where RunSafety.copies(entry) { total += await Engine.backupSize(repo) }
             backupRemote = await model.engine.backupIsRemoteOffMain()
             backupBytes = total
         }
@@ -200,9 +200,14 @@ struct RunConfirmSheet: View {
         case .plainPushOnly:
             String(localized: "Each one is pushed normally. Nothing is force-pushed, and nothing asks again until the run ends.")
         case .mixed:
-            model.backupsEnabled
-            ? String(localized: "Repositories set to rewrite history get a safety copy first (a backup and a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no backup, undo point, or force-push. Nothing asks again until the run ends.")
-            : String(localized: "Repositories set to rewrite history get a safety copy first (a 7-day undo point), and force-pushing replaces their branches and tags on the remote. Repositories set to add a .mailmap get that file committed and pushed normally, with no undo point or force-push. Nothing asks again until the run ends.")
+            // Only what this run does: a sentence is added for each kind of work it holds.
+            [safety.safetyCopies > 0 ? (model.backupsEnabled
+                ? String(localized: "Repositories whose history changes get a safety copy first (a backup and a 7-day undo point).")
+                : String(localized: "Repositories whose history changes get a safety copy first (a 7-day undo point).")) : nil,
+             safety.forcePushes > 0 ? String(localized: "Force-pushing replaces branches and tags on the remote.") : nil,
+             safety.forcePushes > safety.rewrites ? String(localized: "A push on its own takes no safety copy.") : nil,
+             safety.mailmapCleans + safety.plainPushes > 0 ? String(localized: "Repositories set to add a .mailmap are pushed normally, with no backup, undo point, or force-push.") : nil,
+             String(localized: "Nothing asks again until the run ends.")].compactMap { $0 }.joined(separator: " ")
         }
     }
 

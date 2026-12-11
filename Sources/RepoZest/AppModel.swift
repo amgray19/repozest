@@ -98,12 +98,13 @@ struct PendingRun: Identifiable {
     var pushes: Bool { jobs.contains { switch $0.job { case .takeRemote, .combine: false; default: true } } }
     var cleans: Bool { jobs.contains { if case .clean = $0.job { true } else { false } } }
     /// What the run does for safety, by each repository's method; the sheet and `process` read the same rules.
-    @MainActor func safety(_ model: AppModel) -> RunSafety {
-        RunSafety(jobs.map { item -> RunSafety.Entry in
+    @MainActor func safety(_ model: AppModel) -> RunSafety { RunSafety(entries(model)) }
+    @MainActor func entries(_ model: AppModel) -> [RunSafety.Entry] {
+        jobs.map { item in
             let step: RunSafety.Step
             switch item.job { case .push: step = .push; case .asIs: step = .asIs; case .clean: step = .clean; case .takeRemote: step = .takeRemote; case .combine: step = .combine }
             return .init(step: step, mailmap: model.repo(item.repo)?.method == .mailmap)
-        })
+        }
     }
 }
 
@@ -660,7 +661,13 @@ struct SavedProfiles: Codable {
         let older = await behindCopies(repos.map { ($0.id, $0.info.origin) }) { id in await engines[id]?.staleness(id, online: true) != nil }
         guard duplicateRuns.isCurrent(run) else { return }   // a newer check supersedes this one
         // One step, no await: the whole new assignment replaces the old.
-        for id in repos.map(\.id) where repo(id)?.olderThan != older[id] { update(id) { $0.olderThan = older[id] } }
+        let marks = marksWithLiveCopy(older, existing: Set(repos.map(\.id)))
+        for id in repos.map(\.id) where repo(id)?.olderThan != marks[id] { update(id) { $0.olderThan = marks[id] } }
+    }
+
+    /// A copy that was marked older than `id` is no longer behind anything once `id` leaves the list.
+    private func forgetMarks(pointingTo id: String) {
+        for i in repos.indices where repos[i].olderThan == id { repos[i].olderThan = nil }
     }
     private var duplicateRuns = LatestWins()
 
@@ -678,7 +685,7 @@ struct SavedProfiles: Codable {
     func checkSetup(showIfNeeded: Bool = false) async {
         setupItems = await engine.setup().map { item in
             guard item.kind == .backups, !backupsEnabled else { return item }
-            return SetupItem(id: item.id, kind: item.kind, title: item.title, detail: String(localized: "Off. Each clean keeps a local undo point for 7 days instead."), ok: true)
+            return SetupItem(id: item.id, kind: item.kind, title: item.title, detail: String(localized: "Off. Each clean keeps a local undo point for 7 days (longer while it has not been pushed) instead."), ok: true)
         }
         if showIfNeeded, setupItems.contains(where: { !$0.ok }) { showSetup = true }
     }
@@ -795,6 +802,7 @@ struct SavedProfiles: Codable {
             do {
                 try FileManager.default.trashItem(at: URL(fileURLWithPath: id), resultingItemURL: nil)
                 repos.removeAll { $0.id == id }
+                forgetMarks(pointingTo: id)
                 if selection == id { selection = repos.first?.id }
                 append("\(r.name): cleaned and pushed, so the local copy was moved to the Trash.\n")
             } catch { append("\(r.name): couldn't move the local copy to the Trash: \(message(error))\n") }
@@ -804,6 +812,7 @@ struct SavedProfiles: Codable {
     func remove(_ id: String) {
         guard !running else { return }
         repos.removeAll { $0.id == id }
+        forgetMarks(pointingTo: id)
         offline.removeAll { $0.path == id }
         if selection == id { selection = repos.first?.id }
     }
@@ -1229,7 +1238,7 @@ struct SavedProfiles: Codable {
         guard alert(String(localized: "Strip large files from \(r.name)?"),
                     backupsEnabled
                         ? String(localized: "RepoZest backs it up first, then removes every file over 95 MB from its entire history and pushes again. Only the backup can bring those files back.")
-                        : String(localized: "Backups are off, so only an undo point is saved first. RepoZest then removes every file over 95 MB from its entire history and pushes again. Undo Last Clean can bring those files back for 7 days. After that they are gone."),
+                        : String(localized: "Backups are off, so only an undo point is saved first. RepoZest then removes every file over 95 MB from its entire history and pushes again. Undo Last Clean can bring those files back for 7 days, or longer while the clean has not been pushed (at most 180 days). After that they are gone."),
                     confirm: String(localized: "Strip and Push"), destructive: true) else { return }
         // The alert spins the run loop, so a scheduled clean may have started while it was open.
         guard !running else { alert(String(localized: "RepoZest is busy"), String(localized: "Another task is running. Try again when it finishes.")); return }

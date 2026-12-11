@@ -156,8 +156,8 @@ struct BackupSettings: View {
                 Toggle("Back up to a folder before each clean", isOn: $model.backupsEnabled)
             } footer: {
                 Text(model.backupsEnabled
-                     ? "Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps a 7-day undo point inside the repository."
-                     : "Off: a clean keeps only a 7-day undo point inside the repository. If the folder itself is lost, so is the old history.")
+                     ? "Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps an undo point inside the repository for 7 days, or longer while it has not been pushed (at most 180)."
+                     : "Off: a clean keeps only an undo point inside the repository, for 7 days or longer while it has not been pushed (at most 180). If the folder itself is lost, so is the old history.")
             }
             Section {
                 LabeledContent("Folder") {

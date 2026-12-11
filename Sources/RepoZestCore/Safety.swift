@@ -53,7 +53,8 @@ extension Engine {
     }
 
     /// Every branch and tag, with the history they reach, in one verified bundle inside `.git`. The rewrite deletes
-    /// the old objects, so this file is what "Undo Last Clean" restores from. Older than 7 days, it is deleted.
+    /// the old objects, so this file is what "Undo Last Clean" restores from. Older than 7 days, it is deleted, unless the clean
+    /// has not been pushed yet (see `retainedUndoPoints`; then at most `proofDays`).
     @discardableResult
     public func saveUndo(_ repo: String) async throws -> String {
         let dir = try await undoFolder(repo)
@@ -84,32 +85,70 @@ extension Engine {
     }
 
     /// Undo points older than `undoDays` that are kept because they still prove something: the clean they hold has not reached the
-    /// remote, and a local branch still descends from its result. Without them, a clean left unpushed for a week would later be
-    /// refused as someone else's work. Never older than `proofDays`, and only the newest `proofMaxOld` count, so storage stays bounded.
+    /// remote, and either a local branch still descends from its result or a point that is itself kept (or under 7 days old) began
+    /// from it (a second clean rewrote the first one's result). Without them, a clean left unpushed for a week would later be
+    /// refused as someone else's work. Needs an origin (with none, nothing is waiting to be pushed). Never older than `proofDays`,
+    /// and only the newest `proofMaxOld` count, so storage stays bounded.
     func retainedUndoPoints(_ repo: String, in dir: String) async -> Set<String> {
         let fm = FileManager.default
-        let old = ((try? fm.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasPrefix("undo-") && $0.hasSuffix(".bundle") }
-            .compactMap { n -> (path: String, date: Date)? in
-                let p = "\(dir)/\(n)"
-                guard let d = (try? fm.attributesOfItem(atPath: p))?[.modificationDate] as? Date, Self.undoPointExpired(d),
-                      Date().timeIntervalSince(d) <= Double(Self.proofDays) * 86_400 else { return nil }
-                return (p, d)
-            }.sorted { $0.date > $1.date }
-        var kept = Set<String>()
-        for point in old where kept.count < Self.proofMaxOld {
-            guard let text = try? String(contentsOfFile: point.path + ".tips", encoding: .utf8) else { continue }
-            for line in text.split(separator: "\n") {
+        guard !(await origin(repo)).isEmpty else { return [] }
+        var old: [(path: String, date: Date)] = [], young: [String] = []
+        for n in ((try? fm.contentsOfDirectory(atPath: dir)) ?? []) where n.hasPrefix("undo-") && n.hasSuffix(".bundle") {
+            let p = "\(dir)/\(n)"
+            guard let d = (try? fm.attributesOfItem(atPath: p))?[.modificationDate] as? Date else { continue }
+            if !Self.undoPointExpired(d) { young.append(p) }
+            else if Date().timeIntervalSince(d) <= Double(Self.proofDays) * 86_400 { old.append((p, d)) }
+        }
+        old.sort { $0.date > $1.date }
+        // Equal tips need no objects: a later clean deletes the earlier result's commits, so only the bundle still names them.
+        func ancestor(_ a: String, _ d: String) async -> Bool {
+            if a == d { return true }
+            return (try? await Tool.run("git", Tool.gitHardening + ["merge-base", "--is-ancestor", a, d], in: repo))?.code == 0
+        }
+        func lines(_ text: String?) -> [(sha: String, ref: String)] {
+            (text ?? "").split(separator: "\n").compactMap { line in
                 let f = line.split(separator: " ", maxSplits: 1).map(String.init)
-                guard f.count == 2, f[1].hasPrefix("refs/heads/") else { continue }
-                let branch = String(f[1].dropFirst("refs/heads/".count))
-                func ancestor(_ a: String, _ d: String) async -> Bool {
-                    (try? await Tool.run("git", Tool.gitHardening + ["merge-base", "--is-ancestor", a, d], in: repo))?.code == 0
-                }
-                // Derived from the clean's result here, and not yet part of what origin has.
-                guard await ancestor(f[0], f[1]) else { continue }
+                return f.count == 2 && f[1].hasPrefix("refs/heads/") ? (f[0], f[1]) : nil
+            }
+        }
+        /// Results this point's clean left that origin does not have yet.
+        func unpushed(_ path: String) async -> [(sha: String, ref: String)] {
+            var out: [(sha: String, ref: String)] = []
+            for (sha, ref) in lines(try? String(contentsOfFile: path + ".tips", encoding: .utf8)) {
+                let branch = String(ref.dropFirst("refs/heads/".count))
                 if let remote = try? await git(repo, ["rev-parse", "--verify", "--quiet", "refs/remotes/origin/\(branch)"]), !remote.isEmpty,
-                   await ancestor(f[0], remote) { continue }
-                kept.insert(point.path); break
+                   await ancestor(sha, remote) { continue }
+                out.append((sha, ref))
+            }
+            return out
+        }
+        func heads(_ path: String) async -> [String: String] {
+            var m: [String: String] = [:]
+            for line in ((try? await git(repo, ["bundle", "list-heads", path])) ?? "").split(separator: "\n") {
+                let f = line.split(separator: " ", maxSplits: 1).map(String.init)
+                if f.count == 2 { m[f[1]] = f[0] }
+            }
+            return m
+        }
+        var anchors: [[String: String]] = []   // before-heads of points that keep proof alive
+        for p in young { anchors.append(await heads(p)) }
+        var kept = Set<String>()
+        var candidates = old
+        var changed = true
+        while changed, kept.count < Self.proofMaxOld {
+            changed = false
+            for (i, point) in candidates.enumerated() where kept.count < Self.proofMaxOld {
+                let results = await unpushed(point.path)
+                var live = false
+                for (sha, ref) in results {
+                    // Derived from the clean's result here, or a kept / recent point began from it.
+                    if let now = try? await git(repo, ["rev-parse", "--verify", "--quiet", ref]), await ancestor(sha, now) { live = true; break }
+                    for a in anchors { if let before = a[ref], await ancestor(sha, before) { live = true; break } }
+                    if live { break }
+                }
+                guard live else { continue }
+                kept.insert(point.path); anchors.append(await heads(point.path))
+                candidates.remove(at: i); changed = true; break
             }
         }
         return kept
