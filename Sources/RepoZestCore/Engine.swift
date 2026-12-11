@@ -501,6 +501,7 @@ public struct Engine: Sendable {
         dest += ext
         let partial = dest + ".partial"   // renamed only after the copy succeeds
         let skip = try await skippedFolders(repo)
+        let undoSkips = await undoFolderPaths(repo)
         do {
             switch backupMode {
             case .archive:
@@ -521,17 +522,17 @@ public struct Engine: Sendable {
                 // Uncompressed: Git objects are already compressed, and one sequential file is what makes it fast.
                 // The undo bundles are a second copy of the history: leave them out.
                 let member = Self.tarLiteral(name)
-                try await archive(repo, skip.flatMap { ["--exclude", "./\(member)/\(Self.tarLiteral($0))"] } + ["--exclude", "./\(member)/.git/repocleaner"]
+                try await archive(repo, skip.flatMap { ["--exclude", "./\(member)/\(Self.tarLiteral($0))"] } + undoSkips.flatMap { ["--exclude", "./\(member)/\(Self.tarLiteral($0))"] }
                                   + ["-C", (repo as NSString).deletingLastPathComponent, "./" + name], to: partial)   // "./": a folder named -x or @x is never an option
             case .files:
                 try FileManager.default.createDirectory(atPath: partial, withIntermediateDirectories: true)
                 #if os(Windows)
                 log("$ copy \(repo) to \(partial)\n")
-                try Self.copyFolder(repo, to: partial, skippingFromRoot: Set(skip + [".git/repocleaner"]))   // no rsync on Windows
+                try Self.copyFolder(repo, to: partial, skippingFromRoot: Set(skip + undoSkips))   // no rsync on Windows
                 #else
                 // rsync reads a backslash as an escape only in a pattern that has a wildcard.
                 let literal = skip.map { $0.contains(where: { "*?[".contains($0) }) ? Self.tarLiteral($0) : $0 }
-                try await must("rsync", ["-a"] + literal.map { "--exclude=/\($0)" } + ["--exclude=/.git/repocleaner", repo + "/", partial + "/"])
+                try await must("rsync", ["-a"] + (literal + undoSkips.map { $0.contains(where: { "*?[".contains($0) }) ? Self.tarLiteral($0) : $0 }).map { "--exclude=/\($0)" } + [repo + "/", partial + "/"])
                 #endif
             }
             try FileManager.default.moveItem(atPath: partial, toPath: dest)
@@ -937,6 +938,15 @@ public struct Engine: Sendable {
             if r?.code != 0 { failed.append(s.key) }
         }
         if !failed.isEmpty { throw Failure("Could not put back these settings: \(failed.joined(separator: ", ")).") }
+    }
+
+    /// Where undo points and saved copies live inside this repository, relative to its root: the main one, each linked worktree's, and
+    /// a bare repository's own. A backup never copies them (a stranded saved copy holds a secret, and the bundles repeat the history).
+    func undoFolderPaths(_ repo: String) async -> [String] {
+        let bare = (try? await git(repo, ["rev-parse", "--is-bare-repository"])) == "true"
+        let base = bare ? "" : ".git/"
+        let worktrees = ((try? FileManager.default.contentsOfDirectory(atPath: "\(repo)/\(base)worktrees")) ?? []).sorted()
+        return [bare ? "repocleaner" : ".git/repocleaner"] + worktrees.map { "\(base)worktrees/\($0)/repocleaner" }
     }
 
     /// `env` plus core.fsmonitor=false for every git filter-repo starts, added after any GIT_CONFIG_* entries already set.

@@ -1128,7 +1128,8 @@ struct SavedProfiles: Codable {
                     if let r = repo(id), let found = r.secrets {
                         let chosen = found.filter { r.removeSecrets.contains($0.id) }
                         if !chosen.isEmpty {
-                            setStatus(id, String(localized: "Removing secrets")); try await engine.removeSecrets(id, chosen)
+                            setStatus(id, String(localized: "Removing secrets"))
+                            if let warning = try await engine.removeSecrets(id, chosen) { append("WARNING: \(warning)\n") }
                             report[id]?.secretsRemoved = chosen.count
                             update(id) { $0.secrets = nil; $0.removeSecrets = [] }
                         }

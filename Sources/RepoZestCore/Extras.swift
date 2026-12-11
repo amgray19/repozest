@@ -153,7 +153,7 @@ extension Engine {
     }
 
     /// The file mode comes from that commit's entry, so an executable keeps its bit even though the stash removed it from disk.
-    func asideCopy(_ repo: String, _ path: String) async -> (data: Data, executable: Bool)? {
+    func asideCopy(_ repo: String, _ path: String) async -> (data: Data, executable: Bool, isLink: Bool)? {
         guard await asideExists(repo) else { return nil }
         for spec in ["\(Self.asideRef):\(path)", "\(Self.asideRef)^3:\(path)"] {
             guard let data = try? await Self.catFileBatch(repo, Data((spec + "\n").utf8)),
@@ -162,25 +162,32 @@ extension Engine {
             guard header.count == 3, header[1] == "blob", let size = Int(header[2]),
                   data.distance(from: data.index(after: nl), to: data.endIndex) >= size else { continue }
             let entry = (try? await git(repo, ["ls-tree", String(spec.split(separator: ":", maxSplits: 1)[0]), "--", path])) ?? ""
-            return (data[data.index(after: nl)..<data.index(data.index(after: nl), offsetBy: size)], entry.hasPrefix("100755"))
+            return (data[data.index(after: nl)..<data.index(data.index(after: nl), offsetBy: size)], entry.hasPrefix("100755"), entry.hasPrefix("120000"))
         }
         return nil
     }
 
     /// Removes the chosen files from every commit and replaces the chosen tokens with ***REMOVED***. A removed file's
     /// current copy on this Mac is put back afterward and ignored locally, so a working .env keeps working.
-    public func removeSecrets(_ repo: String, _ findings: [SecretFinding]) async throws {
-        guard !findings.isEmpty else { return }
+    /// Returns a warning to show when a saved copy of an edited file had to be kept (it names the folder), else nil.
+    @discardableResult
+    public func removeSecrets(_ repo: String, _ findings: [SecretFinding]) async throws -> String? {
+        guard !findings.isEmpty else { return nil }
+        await logLeftoverKeeps(repo)
         let files = Array(Set(findings.filter { $0.kind == .file }.map(\.path))).sorted()
         let tokens = Array(Set(findings.compactMap(\.value)))
         // The saved copies live in the repository's own git folder, owner-only, not in the scratch folder that is deleted on exit:
         // for an edit set aside this run they are the only copy once filter-repo rewrites the set-aside ref. The folder is removed
         // only after every file is confirmed back on disk, and kept (with its path in the error) when a write-back fails.
         let keepRoot = try await undoFolder(repo) + "/keep-\(UUID().uuidString)"
-        try await scratch { dir in
+        let warning: String? = try await scratch { dir in
             let fm = FileManager.default
             var kept: [String] = []
-            var modes: [String: NSNumber] = [:]
+            var verified = Set<String>()   // checked byte for byte right after the write, before the final mode can make it unreadable
+            /// What each kept path is. A link is never followed: its text is saved as data and restored with createSymbolicLink, and
+            /// nothing but a regular file is ever chmod'ed (chmod follows links, so it would change the file the link points at).
+            enum Kind { case file(mode: NSNumber), link(destination: String) }
+            var kinds: [String: Kind] = [:]
             func discardKeep() { try? fm.removeItem(atPath: keepRoot) }
             do {
                 try fm.createDirectory(atPath: keepRoot, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -193,17 +200,31 @@ extension Engine {
                     // Set aside, a tracked file that is in neither commit was deleted by the user: it stays deleted (and still leaves history).
                     // Without it, the disk copy is the committed one and would bring the file back.
                     if saved == nil, await asideExists(repo), (try? await Tool.run("git", Tool.gitHardening + ["cat-file", "-e", "HEAD:\(path)"], in: repo))?.code == 0 { continue }
-                    guard saved != nil || fm.fileExists(atPath: disk) else { continue }
+                    // lstat: the type of the entry itself, not of what a link points at.
+                    let onDisk = try? fm.attributesOfItem(atPath: disk)
+                    let type = onDisk?[.type] as? FileAttributeType
+                    guard saved != nil || onDisk != nil else { continue }
+                    // A socket, device, or fifo can't be kept; it still leaves history, and the run goes on.
+                    if saved == nil, type != .typeRegular, type != .typeSymbolicLink { continue }
                     try fm.createDirectory(atPath: (copy as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-                    if let saved {
+                    if let saved, saved.isLink {
+                        try saved.data.write(to: URL(fileURLWithPath: copy))
+                        kinds[path] = .link(destination: String(decoding: saved.data, as: UTF8.self))
+                    } else if let saved {
                         try saved.data.write(to: URL(fileURLWithPath: copy))
                         // Disk mode first (a secret kept at 0600 must not widen); the stash's entry only when stash -u removed the file.
-                        modes[path] = ((try? fm.attributesOfItem(atPath: disk))?[.posixPermissions] as? NSNumber) ?? NSNumber(value: saved.executable ? 0o755 : 0o600)
+                        // A link on disk has no mode of its own to keep: its target's is never read here.
+                        let diskMode = type == .typeRegular ? onDisk?[.posixPermissions] as? NSNumber : nil
+                        kinds[path] = .file(mode: diskMode ?? NSNumber(value: saved.executable ? 0o755 : 0o600))
+                    } else if type == .typeSymbolicLink {
+                        let destination = try fm.destinationOfSymbolicLink(atPath: disk)
+                        try Data(destination.utf8).write(to: URL(fileURLWithPath: copy))
+                        kinds[path] = .link(destination: destination)
                     } else {
                         try fm.copyItem(atPath: disk, toPath: copy)
-                        modes[path] = (try? fm.attributesOfItem(atPath: copy))?[.posixPermissions] as? NSNumber ?? NSNumber(value: 0o600)
+                        kinds[path] = .file(mode: onDisk?[.posixPermissions] as? NSNumber ?? NSNumber(value: 0o600))
                     }
-                    try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: copy)   // owner-only here; the original mode is applied on restore
+                    try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: copy)   // our own regular file, owner-only; the original mode is applied on restore
                     kept.append(path)
                 }
             } catch {
@@ -222,18 +243,41 @@ extension Engine {
                 args += ["--replace-text", list]
             }
             func putBack() throws {
-                for path in kept where !fm.fileExists(atPath: "\(repo)/\(path)") {
-                    try fm.createDirectory(atPath: ("\(repo)/\(path)" as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-                    try fm.copyItem(atPath: "\(keepRoot)/\(path)", toPath: "\(repo)/\(path)")
-                    if let mode = modes[path] { try fm.setAttributes([.posixPermissions: mode], ofItemAtPath: "\(repo)/\(path)") }
+                // Absent means nothing at all at the path, a dangling link included (fileExists would follow it and say no).
+                for path in kept where (try? fm.attributesOfItem(atPath: "\(repo)/\(path)")) == nil {
+                    let disk = "\(repo)/\(path)"
+                    try fm.createDirectory(atPath: (disk as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+                    switch kinds[path] {
+                    case .link(let destination)?:
+                        try fm.createSymbolicLink(atPath: disk, withDestinationPath: destination)
+                        if (try? fm.destinationOfSymbolicLink(atPath: disk)) == destination { verified.insert(path) }
+                    case .file(let mode)?:
+                        try fm.copyItem(atPath: "\(keepRoot)/\(path)", toPath: disk)
+                        // Compared now: a mode like 0000 or 0200 makes the file unreadable for the check once it is applied.
+                        if let now = fm.contents(atPath: disk), now == fm.contents(atPath: "\(keepRoot)/\(path)") { verified.insert(path) }
+                        try fm.setAttributes([.posixPermissions: mode], ofItemAtPath: disk)   // the file just made here, never a link
+                    case nil: break
+                    }
                 }
             }
-            /// True when every kept file is on disk with the saved bytes: only then is the saved copy not the only one.
-            func restoredEverything() -> Bool {
-                kept.allSatisfy { fm.contents(atPath: "\(repo)/\($0)") == fm.contents(atPath: "\(keepRoot)/\($0)") }
+            /// True when no kept file depends on the saved copy any more: it is on disk with the saved bytes (checked as it was
+            /// written, or now), or the set-aside changes still hold the same bytes (the rewrite failed before they were rewritten).
+            func settled() async -> Bool {
+                for path in kept where !verified.contains(path) {
+                    let disk = "\(repo)/\(path)", type = (try? fm.attributesOfItem(atPath: disk))?[.type] as? FileAttributeType
+                    guard let mine = fm.contents(atPath: "\(keepRoot)/\(path)") else { return false }
+                    switch kinds[path] {
+                    case .link(let destination)?: if type == .typeSymbolicLink, (try? fm.destinationOfSymbolicLink(atPath: disk)) == destination { continue }
+                    case .file?: if type == .typeRegular, let now = fm.contents(atPath: disk), now == mine { continue }
+                    case nil: return false
+                    }
+                    if let held = await asideCopy(repo, path), held.data == mine { continue }
+                    return false
+                }
+                return true
             }
-            func savedAt(_ cause: Error) -> Failure {
-                let text = (cause as? Failure)?.message ?? cause.localizedDescription
+            func savedAt(_ cause: Error?) -> Failure {
+                let text = cause.map { ($0 as? Failure)?.message ?? $0.localizedDescription } ?? "a different file is there"
                 log("Could not restore \(kept.joined(separator: ", ")): \(text). The saved copy is in \(keepRoot).\n")
                 return Failure(String(localized: "Couldn't put \(kept.joined(separator: ", ")) back on disk, so your copy is saved in \(keepRoot). Only you can read it. Copy it back, then delete that folder.") )
             }
@@ -242,13 +286,14 @@ extension Engine {
                 try afterFilterForTests?()
             } catch {
                 // Put the files back even though the rewrite failed. Only a confirmed restore removes the saved copy.
-                do { try putBack() } catch let e { throw Failure(((error as? Failure)?.message ?? error.localizedDescription) + "\n" + savedAt(e).message) }
-                if restoredEverything() { discardKeep() }
+                let first = (error as? Failure)?.message ?? error.localizedDescription
+                do { try putBack() } catch let e { throw Failure(first + "\n" + savedAt(e).message) }
+                if await settled() { discardKeep() } else { throw Failure(first + "\n" + savedAt(nil).message) }
                 throw error
             }
             do { try putBack() } catch { throw savedAt(error) }
-            if restoredEverything() { discardKeep() }
-            else { log("A file with other contents is already at \(kept.joined(separator: ", ")), so it was left. Your saved copy is in \(keepRoot).\n") }
+            var warning: String?
+            if await settled() { discardKeep() } else { warning = savedAt(nil).message }
             if !kept.isEmpty {
                 let exclude = try await git(repo, ["rev-parse", "--path-format=absolute", "--git-path", "info/exclude"])
                 let current = (try? String(contentsOfFile: exclude, encoding: .utf8)) ?? ""
@@ -259,8 +304,18 @@ extension Engine {
                     try Tool.exclusive { try text.write(toFile: exclude, atomically: true, encoding: .utf8) }
                 }
             }
+            return warning
         }
         log("Removed from history. Removing a key from history doesn't make it safe: revoke or rotate every key that was committed.\n")
+        return warning
+    }
+
+    /// Names, never deletes, any saved copy an earlier run left in the git folder: path only, no contents.
+    func logLeftoverKeeps(_ repo: String) async {
+        guard let dir = try? await undoFolder(repo) else { return }
+        for name in ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).sorted() where name.hasPrefix("keep-") {
+            log("A saved copy of an edited file from an earlier run is still in \(dir)/\(name). Copy what you need back, then delete that folder.\n")
+        }
     }
 
     // MARK: Signing

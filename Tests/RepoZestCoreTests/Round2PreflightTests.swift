@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import Synchronization
 @testable import RepoZestCore
 
 @Test func aCleanedButUnpushedCopyPassesTheRemoteCheckAgain() async throws {
@@ -593,4 +594,173 @@ private func dirtyEnv(_ f: Fixture) async throws {
     try await e.putBack(f.repo)
     #expect(keepFolders(f).isEmpty)
     #expect(try String(contentsOfFile: "\(f.repo)/.env", encoding: .utf8) == "KEY=2")
+}
+
+// MARK: secrets that are links
+
+private func commitLink(_ f: Fixture, name: String, to destination: String) async throws {
+    try FileManager.default.createSymbolicLink(atPath: "\(f.repo)/\(name)", withDestinationPath: destination)
+    try await Fixture.git(["add", "--", name], in: f.repo)
+    try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-qm", "link"], in: f.repo)
+}
+
+@Test func aSecretThatIsALinkComesBackAsALinkAndItsTargetIsNeverChmoded() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let target = "\(f.tmp)/real.env"
+    try Tool.exclusive { try "KEY=9".write(toFile: target, atomically: true, encoding: .utf8) }
+    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target)
+    try await commitLink(f, name: ".env", to: target)
+    let e = f.engine()
+    try await e.removeSecrets(f.repo, [SecretFinding(kind: .file, label: "Environment file", path: ".env", preview: "whole file", value: nil)])
+    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: "\(f.repo)/.env") == target)
+    #expect(try mode(target) == 0o600, "the real file keeps its mode")
+    #expect(try String(contentsOfFile: target, encoding: .utf8) == "KEY=9")
+    #expect(keepFolders(f).isEmpty)
+    #expect(try await Fixture.git(["log", "--all", "--format=%H", "--", ".env"], in: f.repo).isEmpty, "still gone from history")
+}
+
+@Test func aDanglingSecretLinkIsRestoredAsALink() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try await commitLink(f, name: "id_rsa", to: "../not-there/id_rsa")
+    let e = f.engine()
+    try await e.removeSecrets(f.repo, [SecretFinding(kind: .file, label: "SSH private key", path: "id_rsa", preview: "whole file", value: nil)])
+    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: "\(f.repo)/id_rsa") == "../not-there/id_rsa")
+    #expect(keepFolders(f).isEmpty)
+}
+
+// MARK: saved copies: which ones are kept, and that the error says where
+
+private func envFinding(_ path: String = ".env") -> SecretFinding {
+    SecretFinding(kind: .file, label: "Environment file", path: path, preview: "whole file", value: nil)
+}
+
+@Test func aRewriteThatFailsBeforeChangingAnythingDropsTheSavedCopyBecauseTheStashStillHoldsTheEdit() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try await dirtyEnv(f)
+    var e = f.engine()
+    #expect(try await e.setAside(f.repo) != nil)
+    e.filterRepo = try stubFilterRepo(f, runsRewrite: false)
+    await #expect(throws: Failure.self) { try await e.removeSecrets(f.repo, [envFinding()]) }
+    #expect(keepFolders(f).isEmpty, "the set-aside ref is intact, so the folder is not the only copy")
+    #expect(try await Fixture.git(["show", "\(Engine.asideRef):.env"], in: f.repo) == "KEY=2")
+}
+
+@Test func aRewriteThatFailsWithNothingSetAsideLeavesNoSavedCopyEither() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try Tool.exclusive { try "KEY=1".write(toFile: "\(f.repo)/.env", atomically: true, encoding: .utf8) }
+    try await Fixture.git(["add", ".env"], in: f.repo)
+    try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-qm", "env"], in: f.repo)
+    var e = f.engine()
+    e.filterRepo = try stubFilterRepo(f, runsRewrite: false)
+    await #expect(throws: Failure.self) { try await e.removeSecrets(f.repo, [envFinding()]) }
+    #expect(keepFolders(f).isEmpty)
+    #expect(try String(contentsOfFile: "\(f.repo)/.env", encoding: .utf8) == "KEY=1")
+}
+
+@Test func aRewriteThatFailsAfterRewritingTheStashPutsTheEditBackAndDropsTheCopy() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try await dirtyEnv(f)
+    var e = f.engine()
+    #expect(try await e.setAside(f.repo) != nil)
+    e.filterRepo = try stubFilterRepo(f, runsRewrite: true)   // unscoped: the stash loses .env, and the tree loses the file
+    await #expect(throws: Failure.self) { try await e.removeSecrets(f.repo, [envFinding()]) }
+    #expect(try String(contentsOfFile: "\(f.repo)/.env", encoding: .utf8) == "KEY=2")
+    #expect(keepFolders(f).isEmpty)
+}
+
+@Test func nestedAndSeveralSecretsAreAllRestoredAndNothingIsLeftBehind() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let paths = ["cfg/deep/.env", "z.key", ".env"]
+    for p in paths {
+        try FileManager.default.createDirectory(atPath: ("\(f.repo)/\(p)" as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try Tool.exclusive { try "KEY=1".write(toFile: "\(f.repo)/\(p)", atomically: true, encoding: .utf8) }
+        try await Fixture.git(["add", "--", p], in: f.repo)
+    }
+    try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-qm", "secrets"], in: f.repo)
+    let tracked = try await Fixture.git(["ls-files"], in: f.repo).split(separator: "\n").map(String.init).first { !paths.contains($0) }!
+    try Tool.exclusive { try "real edit".write(toFile: "\(f.repo)/\(tracked)", atomically: true, encoding: .utf8) }
+    for p in paths { try Tool.exclusive { try "KEY=2".write(toFile: "\(f.repo)/\(p)", atomically: true, encoding: .utf8) } }
+    let e = f.engine()
+    #expect(try await e.setAside(f.repo) != nil)
+    let warning = try await e.removeSecrets(f.repo, paths.map { envFinding($0) })
+    try await e.putBack(f.repo)
+    #expect(warning == nil)
+    for p in paths { #expect(try String(contentsOfFile: "\(f.repo)/\(p)", encoding: .utf8) == "KEY=2") }
+    #expect(keepFolders(f).isEmpty)
+}
+
+@Test func aDifferentFileAtThePathKeepsTheSavedCopyAndTheWarningNamesIt() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try await dirtyEnv(f)
+    var e = f.engine()
+    #expect(try await e.setAside(f.repo) != nil)
+    let repo = f.repo
+    e.afterFilterForTests = { try "someone else's".write(toFile: "\(repo)/.env", atomically: true, encoding: .utf8) }   // appears before the write-back
+    let warning = try await e.removeSecrets(f.repo, [envFinding()])
+    let folders = keepFolders(f)
+    #expect(folders.count == 1)
+    let dir = "\(f.repo)/.git/repocleaner/\(folders.first ?? "")"
+    #expect(warning?.contains(dir) == true, "the result names the folder")
+    #expect(try String(contentsOfFile: "\(dir)/.env", encoding: .utf8) == "KEY=2")
+    #expect(try mode("\(dir)/.env") & 0o077 == 0)
+    #expect(try String(contentsOfFile: "\(f.repo)/.env", encoding: .utf8) == "someone else's", "the file there is not overwritten")
+}
+
+@Test func aScopedRunDropsTheSavedCopyWhenTheStashStillHoldsTheSameEdit() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try await dirtyEnv(f)
+    var e = f.engine()
+    e.scope = Scope(branches: ["main"])
+    #expect(try await e.setAside(f.repo) != nil)
+    let repo = f.repo
+    e.afterFilterForTests = { try "someone else's".write(toFile: "\(repo)/.env", atomically: true, encoding: .utf8) }
+    let warning = try await e.removeSecrets(f.repo, [envFinding()])
+    #expect(warning == nil)
+    #expect(keepFolders(f).isEmpty, "the set-aside ref was not rewritten and still holds KEY=2")
+}
+
+@Test func aRestoredFileWithAnUnreadableModeIsStillVerifiedAndCleanedUp() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try Tool.exclusive { try "KEY=1".write(toFile: "\(f.repo)/.env", atomically: true, encoding: .utf8) }
+    try await Fixture.git(["add", ".env"], in: f.repo)
+    try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-qm", "env"], in: f.repo)
+    try await Fixture.git(["config", "core.trustctime", "false"], in: f.repo)
+    let tracked = try await Fixture.git(["ls-files"], in: f.repo).split(separator: "\n").map(String.init).first { $0 != ".env" }!
+    try Tool.exclusive { try "real edit".write(toFile: "\(f.repo)/\(tracked)", atomically: true, encoding: .utf8) }
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: "\(f.repo)/.env")
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: "\(f.repo)/.env") }
+    let e = f.engine()
+    #expect(try await e.setAside(f.repo) != nil)
+    let warning = try await e.removeSecrets(f.repo, [envFinding()])
+    #expect(warning == nil)
+    #expect(try mode("\(f.repo)/.env") == 0)
+    #expect(keepFolders(f).isEmpty, "verified before the mode made it unreadable")
+}
+
+@Test func leftoverSavedCopiesAreNamedInTheLogAtTheStartOfASecretRemoval() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let dir = "\(f.repo)/.git/repocleaner/keep-old"
+    try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    let said = Mutex("")
+    let e = Engine(backupBase: nil, filterRepo: Fixture.filterRepo, rules: f.rules, retryDelay: .zero) { t in said.withLock { $0 += t } }
+    try Tool.exclusive { try "KEY=1".write(toFile: "\(f.repo)/.env", atomically: true, encoding: .utf8) }
+    try await Fixture.git(["add", ".env"], in: f.repo)
+    try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-qm", "env"], in: f.repo)
+    try await e.removeSecrets(f.repo, [envFinding()])
+    #expect(said.withLock { $0 }.contains(dir))
+    #expect(FileManager.default.fileExists(atPath: dir), "never deleted automatically")
+}
+
+@Test func aBackupLeavesOutEveryUndoFolderIncludingWorktreesAndABareRepo() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try FileManager.default.createDirectory(atPath: "\(f.repo)/.git/worktrees/wt1", withIntermediateDirectories: true)
+    let e = f.engine()
+    #expect(await e.undoFolderPaths(f.repo) == [".git/repocleaner", ".git/worktrees/wt1/repocleaner"])
+    #expect(await e.undoFolderPaths(f.bare) == ["repocleaner"])
+    try FileManager.default.createDirectory(atPath: "\(f.repo)/.git/repocleaner/keep-x", withIntermediateDirectories: true)
+    try Tool.exclusive { try "KEY=2".write(toFile: "\(f.repo)/.git/repocleaner/keep-x/.env", atomically: true, encoding: .utf8) }
+    try Tool.exclusive { try "x".write(toFile: "\(f.repo)/.git/worktrees/wt1/repocleaner", atomically: true, encoding: .utf8) }
+    let dest = try await e.backup(f.repo)
+    let listing = try await Tool.run("tar", ["-tf", dest]).out
+    #expect(!listing.contains("keep-x") && !listing.contains("repocleaner"))
 }
