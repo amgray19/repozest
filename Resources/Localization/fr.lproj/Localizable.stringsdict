@@ -67,11 +67,11 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>many</key>
-			<string>Il reste %lld lignes de pied de message \"Generated with\"</string>
+			<string>Il reste %lld lignes de pied de message « Generated with »</string>
 			<key>one</key>
-			<string>Il reste %lld ligne de pied de message \"Generated with\"</string>
+			<string>Il reste %lld ligne de pied de message « Generated with »</string>
 			<key>other</key>
-			<string>Il reste %lld lignes de pied de message \"Generated with\"</string>
+			<string>Il reste %lld lignes de pied de message « Generated with »</string>
 		</dict>
 	</dict>
 	<key>%lld AI co-author lines</key>

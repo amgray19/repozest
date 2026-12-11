@@ -146,6 +146,7 @@ def check_plural(language, key, english, entry):
             used.get(i) != kind for i, kind in specifiers(english_other).items()):
         problems.append("format specifiers differ")
     problems += [f"stray % in {text!r}" for text in texts if stray_percent(text)]
+    problems += [f"stray backslash in {text!r}" for text in texts if "\\" in text]
     return problems
 
 
