@@ -110,6 +110,27 @@ extension Engine {
     /// Puts set-aside changes back. On a conflict the changes stay saved under the ref, and the error says how to get them.
     public func putBack(_ repo: String) async throws {
         guard let sha = try? await git(repo, ["rev-parse", "--verify", "--quiet", Self.asideRef]), !sha.isEmpty else { return }
+        // An untracked file the stash holds may already be back on disk, byte for byte (removeSecrets restores a kept secret): git
+        // refuses to restore over it. Move those aside for the apply and put each back after with its own mode, which a stash can't keep.
+        var held: [(path: String, data: Data, mode: NSNumber)] = []
+        let untracked = (try? await git(repo, ["ls-tree", "-r", "-z", "--name-only", "\(sha)^3"])) ?? ""
+        for path in untracked.split(separator: "\0").map(String.init) {
+            let disk = "\(repo)/\(path)"
+            guard let saved = await asideCopy(repo, path), let now = FileManager.default.contents(atPath: disk), now == saved.data,
+                  let mode = (try? FileManager.default.attributesOfItem(atPath: disk))?[.posixPermissions] as? NSNumber else { continue }
+            try FileManager.default.removeItem(atPath: disk)
+            held.append((path, now, mode))
+        }
+        func restoreHeld() {
+            for h in held {
+                let disk = "\(repo)/\(h.path)"
+                if !FileManager.default.fileExists(atPath: disk) {
+                    try? FileManager.default.createDirectory(atPath: (disk as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+                    FileManager.default.createFile(atPath: disk, contents: h.data)
+                }
+                try? FileManager.default.setAttributes([.posixPermissions: h.mode], ofItemAtPath: disk)
+            }
+        }
         let r = try await Tool.run("git", ["stash", "apply", "--index", sha], in: repo, log: log)
         var applied = r.code == 0
         if !applied {
@@ -125,6 +146,7 @@ extension Engine {
                 applied = (try await Tool.run("git", ["stash", "apply", sha], in: repo, log: log)).code == 0
             }
         }
+        restoreHeld()
         guard applied else {
             throw Failure(String(localized: "Your uncommitted changes couldn't be put back cleanly. They are saved: run \("git stash apply \(Self.asideRef)") in the repository."))
         }

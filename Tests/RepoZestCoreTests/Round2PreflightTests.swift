@@ -174,6 +174,8 @@ import Testing
     let st = try await Fixture.git(["status", "--short"], in: f.repo)
     #expect(env == "KEY=2", "\(env) \(st)")
     #expect(!(try await Fixture.git(["status", "--porcelain"], in: f.repo)).contains("U"))
+    #expect(try await Tool.run("git", ["rev-parse", "--verify", "--quiet", Engine.asideRef], in: f.repo).code != 0, "the set-aside ref is dropped")
+    #expect(try String(contentsOfFile: "\(f.repo)/.git/info/exclude", encoding: .utf8).contains("/.env"))
 }
 
 @Test func aDefaultScopeSecretRemovalKeepsTheEditedCopyOfTheFile() async throws {
@@ -264,4 +266,29 @@ import Testing
     let mode = try #require(FileManager.default.attributesOfItem(atPath: "\(f.repo)/.env")[.posixPermissions] as? Int)
     #expect(mode & 0o077 == 0)
     #expect(try String(contentsOfFile: "\(f.repo)/.env", encoding: .utf8) == "KEY=2")
+}
+
+@Test func aScopedCleanBringsAnUntrackedSecretBackOwnerOnlyAndDropsTheAsideRef() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try Tool.exclusive { try "KEY=1".write(toFile: "\(f.repo)/.env", atomically: true, encoding: .utf8) }
+    try await Fixture.git(["add", ".env"], in: f.repo)
+    try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-qm", "env"], in: f.repo)
+    try await Fixture.git(["rm", "-q", "--cached", ".env"], in: f.repo)
+    try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-qm", "untrack"], in: f.repo)
+    let tracked = try await Fixture.git(["ls-files"], in: f.repo).split(separator: "\n").map(String.init).first { $0 != ".env" }!
+    try Tool.exclusive { try "KEY=2".write(toFile: "\(f.repo)/.env", atomically: true, encoding: .utf8) }
+    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: "\(f.repo)/.env")
+    try Tool.exclusive { try "real edit".write(toFile: "\(f.repo)/\(tracked)", atomically: true, encoding: .utf8) }
+    var e = f.engine()
+    e.scope = Scope(branches: ["main"])   // the set-aside ref is not rewritten, so the stash still holds .env
+    #expect(try await e.setAside(f.repo) != nil)
+    try await e.removeSecrets(f.repo, [SecretFinding(kind: .file, label: "Environment file", path: ".env", preview: "whole file", value: nil)])
+    try await e.putBack(f.repo)
+    let mode = try #require(FileManager.default.attributesOfItem(atPath: "\(f.repo)/.env")[.posixPermissions] as? Int)
+    #expect(mode & 0o077 == 0)
+    #expect(try String(contentsOfFile: "\(f.repo)/.env", encoding: .utf8) == "KEY=2")
+    #expect(try String(contentsOfFile: "\(f.repo)/\(tracked)", encoding: .utf8) == "real edit")
+    let ref = try await Tool.run("git", ["rev-parse", "--verify", "--quiet", Engine.asideRef], in: f.repo)
+    #expect(ref.code != 0, "the set-aside ref is dropped")
+    #expect(try String(contentsOfFile: "\(f.repo)/.git/info/exclude", encoding: .utf8).contains("/.env"))
 }
