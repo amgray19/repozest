@@ -1,0 +1,5 @@
+"NSDesktopFolderUsageDescription" = "RepoZest siivoaa valitsemiasi repoja.";
+"NSDocumentsFolderUsageDescription" = "RepoZest siivoaa valitsemiasi repoja.";
+"NSDownloadsFolderUsageDescription" = "RepoZest siivoaa valitsemiasi repoja.";
+"NSNetworkVolumesUsageDescription" = "RepoZest varmuuskopioi repot NAS-palvelimellesi.";
+"NSRemovableVolumesUsageDescription" = "RepoZest siivoaa valitsemiasi repoja.";

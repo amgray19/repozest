@@ -1,0 +1,5 @@
+"NSDesktopFolderUsageDescription" = "RepoZest curăță depozitele pe care le selectezi.";
+"NSDocumentsFolderUsageDescription" = "RepoZest curăță depozitele pe care le selectezi.";
+"NSDownloadsFolderUsageDescription" = "RepoZest curăță depozitele pe care le selectezi.";
+"NSNetworkVolumesUsageDescription" = "RepoZest face copii de rezervă ale depozitelor pe NAS-ul tău.";
+"NSRemovableVolumesUsageDescription" = "RepoZest curăță depozitele pe care le selectezi.";

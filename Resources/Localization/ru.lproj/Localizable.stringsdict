@@ -1,0 +1,1426 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>%@ and %lld more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%1$@ и еще %2$lld</string>
+			<key>many</key>
+			<string>%1$@ и еще %2$lld</string>
+			<key>one</key>
+			<string>%1$@ и еще %2$lld</string>
+			<key>other</key>
+			<string>%1$@ и еще %2$lld</string>
+		</dict>
+	</dict>
+	<key>%@ isn't a verified address on your GitHub account, so %lld commits on %@ won't show on your contribution graph. Add it in GitHub's email settings.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Адрес %1$@ не подтвержден в вашей учетной записи GitHub, поэтому %2$lld коммита в %3$@ не появятся в графе вашего вклада. Добавьте адрес в настройках эл. почты GitHub.</string>
+			<key>many</key>
+			<string>Адрес %1$@ не подтвержден в вашей учетной записи GitHub, поэтому %2$lld коммитов в %3$@ не появятся в графе вашего вклада. Добавьте адрес в настройках эл. почты GitHub.</string>
+			<key>one</key>
+			<string>Адрес %1$@ не подтвержден в вашей учетной записи GitHub, поэтому %2$lld коммит в %3$@ не появится в графе вашего вклада. Добавьте адрес в настройках эл. почты GitHub.</string>
+			<key>other</key>
+			<string>Адрес %1$@ не подтвержден в вашей учетной записи GitHub, поэтому %2$lld коммита в %3$@ не появятся в графе вашего вклада. Добавьте адрес в настройках эл. почты GitHub.</string>
+		</dict>
+	</dict>
+	<key>%@, %lld ready</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%1$@, готово: %2$lld</string>
+			<key>many</key>
+			<string>%1$@, готово: %2$lld</string>
+			<key>one</key>
+			<string>%1$@, готово: %2$lld</string>
+			<key>other</key>
+			<string>%1$@, готово: %2$lld</string>
+		</dict>
+	</dict>
+	<key>%lld "Generated with" footer lines remain</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Осталось %lld строки футера «Generated with»</string>
+			<key>many</key>
+			<string>Осталось %lld строк футера «Generated with»</string>
+			<key>one</key>
+			<string>Осталась %lld строка футера «Generated with»</string>
+			<key>other</key>
+			<string>Осталось %lld строки футера «Generated with»</string>
+		</dict>
+	</dict>
+	<key>%lld AI co-author lines</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld строки соавтора-ИИ</string>
+			<key>many</key>
+			<string>%lld строк соавтора-ИИ</string>
+			<key>one</key>
+			<string>%lld строка соавтора-ИИ</string>
+			<key>other</key>
+			<string>%lld строки соавтора-ИИ</string>
+		</dict>
+	</dict>
+	<key>%lld AI co-author trailers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld строки соавтора-ИИ</string>
+			<key>many</key>
+			<string>%lld строк соавтора-ИИ</string>
+			<key>one</key>
+			<string>%lld строка соавтора-ИИ</string>
+			<key>other</key>
+			<string>%lld строки соавтора-ИИ</string>
+		</dict>
+	</dict>
+	<key>%lld AI footers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld футера ИИ</string>
+			<key>many</key>
+			<string>%lld футеров ИИ</string>
+			<key>one</key>
+			<string>%lld футер ИИ</string>
+			<key>other</key>
+			<string>%lld футера ИИ</string>
+		</dict>
+	</dict>
+	<key>%lld AI lines left</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Осталось %lld строки ИИ</string>
+			<key>many</key>
+			<string>Осталось %lld строк ИИ</string>
+			<key>one</key>
+			<string>Осталась %lld строка ИИ</string>
+			<key>other</key>
+			<string>Осталось %lld строки ИИ</string>
+		</dict>
+	</dict>
+	<key>%lld AI trailers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld трейлера ИИ</string>
+			<key>many</key>
+			<string>%lld трейлеров ИИ</string>
+			<key>one</key>
+			<string>%lld трейлер ИИ</string>
+			<key>other</key>
+			<string>%lld трейлера ИИ</string>
+		</dict>
+	</dict>
+	<key>%lld Co-Authored-By trailers remain from AI tools or you</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Осталось %lld трейлера Co-Authored-By от ИИ-инструментов или от вас</string>
+			<key>many</key>
+			<string>Осталось %lld трейлеров Co-Authored-By от ИИ-инструментов или от вас</string>
+			<key>one</key>
+			<string>Остался %lld трейлер Co-Authored-By от ИИ-инструментов или от вас</string>
+			<key>other</key>
+			<string>Осталось %lld трейлера Co-Authored-By от ИИ-инструментов или от вас</string>
+		</dict>
+	</dict>
+	<key>%lld Failed Pushes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld неудачные отправки</string>
+			<key>many</key>
+			<string>%lld неудачных отправок</string>
+			<key>one</key>
+			<string>%lld неудачная отправка</string>
+			<key>other</key>
+			<string>%lld неудачной отправки</string>
+		</dict>
+	</dict>
+	<key>%lld Finder .DS_Store files</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld файла .DS_Store от Finder</string>
+			<key>many</key>
+			<string>%lld файлов .DS_Store от Finder</string>
+			<key>one</key>
+			<string>%lld файл .DS_Store от Finder</string>
+			<key>other</key>
+			<string>%lld файла .DS_Store от Finder</string>
+		</dict>
+	</dict>
+	<key>%lld Repositories Need Cleaning</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld репозитория требуют очистки</string>
+			<key>many</key>
+			<string>%lld репозиториев требуют очистки</string>
+			<key>one</key>
+			<string>%lld репозиторий требует очистки</string>
+			<key>other</key>
+			<string>%lld репозитория требуют очистки</string>
+		</dict>
+	</dict>
+	<key>%lld backups</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld резервные копии</string>
+			<key>many</key>
+			<string>%lld резервных копий</string>
+			<key>one</key>
+			<string>%lld резервная копия</string>
+			<key>other</key>
+			<string>%lld резервной копии</string>
+		</dict>
+	</dict>
+	<key>%lld branches</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld ветки</string>
+			<key>many</key>
+			<string>%lld веток</string>
+			<key>one</key>
+			<string>%lld ветка</string>
+			<key>other</key>
+			<string>%lld ветки</string>
+		</dict>
+	</dict>
+	<key>%lld co-author lines to remove</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>строки соавтора к удалению</string>
+			<key>many</key>
+			<string>строк соавтора к удалению</string>
+			<key>one</key>
+			<string>строка соавтора к удалению</string>
+			<key>other</key>
+			<string>строки соавтора к удалению</string>
+		</dict>
+	</dict>
+	<key>%lld co-author, %lld footer lines to remove</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>К удалению: строк соавторов — %1$lld, строк футера — %2$lld</string>
+			<key>many</key>
+			<string>К удалению: строк соавторов — %1$lld, строк футера — %2$lld</string>
+			<key>one</key>
+			<string>К удалению: строк соавторов — %1$lld, строк футера — %2$lld</string>
+			<key>other</key>
+			<string>К удалению: строк соавторов — %1$lld, строк футера — %2$lld</string>
+		</dict>
+	</dict>
+	<key>%lld commits</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld коммита</string>
+			<key>many</key>
+			<string>%lld коммитов</string>
+			<key>one</key>
+			<string>%lld коммит</string>
+			<key>other</key>
+			<string>%lld коммита</string>
+		</dict>
+	</dict>
+	<key>%lld commits are still not yours</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld коммита все еще не ваши</string>
+			<key>many</key>
+			<string>%lld коммитов все еще не ваши</string>
+			<key>one</key>
+			<string>%lld коммит все еще не ваш</string>
+			<key>other</key>
+			<string>%lld коммита все еще не ваши</string>
+		</dict>
+	</dict>
+	<key>%lld commits change</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld коммита изменятся</string>
+			<key>many</key>
+			<string>%lld коммитов изменятся</string>
+			<key>one</key>
+			<string>%lld коммит изменится</string>
+			<key>other</key>
+			<string>%lld коммита изменятся</string>
+		</dict>
+	</dict>
+	<key>%lld commits change. Every commit after the first change also gets a new hash.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld коммита изменятся. Все коммиты после первого изменения также получат новый хеш.</string>
+			<key>many</key>
+			<string>%lld коммитов изменятся. Все коммиты после первого изменения также получат новый хеш.</string>
+			<key>one</key>
+			<string>%lld коммит изменится. Все коммиты после первого изменения также получат новый хеш.</string>
+			<key>other</key>
+			<string>%lld коммита изменятся. Все коммиты после первого изменения также получат новый хеш.</string>
+		</dict>
+	</dict>
+	<key>%lld commits on %@ will be yours. They count toward your contribution graph if %@ is a verified address on your GitHub account.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%1$lld коммита в %2$@ станут вашими. Они учитываются в графе вашего вклада, если %3$@ — подтвержденный адрес в вашей учетной записи GitHub.</string>
+			<key>many</key>
+			<string>%1$lld коммитов в %2$@ станут вашими. Они учитываются в графе вашего вклада, если %3$@ — подтвержденный адрес в вашей учетной записи GitHub.</string>
+			<key>one</key>
+			<string>%1$lld коммит в %2$@ станет вашим. Он учитывается в графе вашего вклада, если %3$@ — подтвержденный адрес в вашей учетной записи GitHub.</string>
+			<key>other</key>
+			<string>%1$lld коммита в %2$@ станут вашими. Они учитываются в графе вашего вклада, если %3$@ — подтвержденный адрес в вашей учетной записи GitHub.</string>
+		</dict>
+	</dict>
+	<key>%lld commits on %@ will count toward your contribution graph.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%1$lld коммита в %2$@ будут учтены в графе вашего вклада.</string>
+			<key>many</key>
+			<string>%1$lld коммитов в %2$@ будут учтены в графе вашего вклада.</string>
+			<key>one</key>
+			<string>%1$lld коммит в %2$@ будет учтен в графе вашего вклада.</string>
+			<key>other</key>
+			<string>%1$lld коммита в %2$@ будут учтены в графе вашего вклада.</string>
+		</dict>
+	</dict>
+	<key>%lld copies on this Mac: %@. Add the one you mean with Add Repositories.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%1$lld копии на этом Mac: %2$@. Добавьте нужную с помощью «Добавить репозитории».</string>
+			<key>many</key>
+			<string>%1$lld копий на этом Mac: %2$@. Добавьте нужную с помощью «Добавить репозитории».</string>
+			<key>one</key>
+			<string>%1$lld копия на этом Mac: %2$@. Добавьте нужную с помощью «Добавить репозитории».</string>
+			<key>other</key>
+			<string>%1$lld копии на этом Mac: %2$@. Добавьте нужную с помощью «Добавить репозитории».</string>
+		</dict>
+	</dict>
+	<key>%lld descriptions and comments</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld описания и комментария</string>
+			<key>many</key>
+			<string>%lld описаний и комментариев</string>
+			<key>one</key>
+			<string>%lld описание или комментарий</string>
+			<key>other</key>
+			<string>%lld описания и комментария</string>
+		</dict>
+	</dict>
+	<key>%lld done</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld готово</string>
+			<key>many</key>
+			<string>%lld готово</string>
+			<key>one</key>
+			<string>%lld готово</string>
+			<key>other</key>
+			<string>%lld готово</string>
+		</dict>
+	</dict>
+	<key>%lld entries</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld записи</string>
+			<key>many</key>
+			<string>%lld записей</string>
+			<key>one</key>
+			<string>%lld запись</string>
+			<key>other</key>
+			<string>%lld записи</string>
+		</dict>
+	</dict>
+	<key>%lld entries couldn't be read</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld записи не удалось прочитать</string>
+			<key>many</key>
+			<string>%lld записей не удалось прочитать</string>
+			<key>one</key>
+			<string>%lld запись не удалось прочитать</string>
+			<key>other</key>
+			<string>%lld записи не удалось прочитать</string>
+		</dict>
+	</dict>
+	<key>%lld extra worktrees</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld лишних рабочих дерева</string>
+			<key>many</key>
+			<string>%lld лишних рабочих деревьев</string>
+			<key>one</key>
+			<string>%lld лишнее рабочее дерево</string>
+			<key>other</key>
+			<string>%lld лишнего рабочего дерева</string>
+		</dict>
+	</dict>
+	<key>%lld files</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld файла</string>
+			<key>many</key>
+			<string>%lld файлов</string>
+			<key>one</key>
+			<string>%lld файл</string>
+			<key>other</key>
+			<string>%lld файла</string>
+		</dict>
+	</dict>
+	<key>%lld forks</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld форка</string>
+			<key>many</key>
+			<string>%lld форков</string>
+			<key>one</key>
+			<string>%lld форк</string>
+			<key>other</key>
+			<string>%lld форка</string>
+		</dict>
+	</dict>
+	<key>%lld keys</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld ключа</string>
+			<key>many</key>
+			<string>%lld ключей</string>
+			<key>one</key>
+			<string>%lld ключ</string>
+			<key>other</key>
+			<string>%lld ключа</string>
+		</dict>
+	</dict>
+	<key>%lld lines</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld строки</string>
+			<key>many</key>
+			<string>%lld строк</string>
+			<key>one</key>
+			<string>%lld строка</string>
+			<key>other</key>
+			<string>%lld строки</string>
+		</dict>
+	</dict>
+	<key>%lld need attention</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld требуют внимания</string>
+			<key>many</key>
+			<string>%lld требуют внимания</string>
+			<key>one</key>
+			<string>%lld требует внимания</string>
+			<key>other</key>
+			<string>%lld требуют внимания</string>
+		</dict>
+	</dict>
+	<key>%lld new commits</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld новых коммита</string>
+			<key>many</key>
+			<string>%lld новых коммитов</string>
+			<key>one</key>
+			<string>%lld новый коммит</string>
+			<key>other</key>
+			<string>%lld нового коммита</string>
+		</dict>
+	</dict>
+	<key>%lld other contributors</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld других участника</string>
+			<key>many</key>
+			<string>%lld других участников</string>
+			<key>one</key>
+			<string>%lld другой участник</string>
+			<key>other</key>
+			<string>%lld другого участника</string>
+		</dict>
+	</dict>
+	<key>%lld other people keep</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld других человека сохраняют</string>
+			<key>many</key>
+			<string>%lld других человек сохраняют</string>
+			<key>one</key>
+			<string>%lld другой человек сохраняет</string>
+			<key>other</key>
+			<string>%lld другого человека сохраняют</string>
+		</dict>
+	</dict>
+	<key>%lld other people keep their credit</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>других человека сохраняют свое авторство</string>
+			<key>many</key>
+			<string>других людей сохраняют свое авторство</string>
+			<key>one</key>
+			<string>другой человек сохраняет свое авторство</string>
+			<key>other</key>
+			<string>другого человека сохраняют свое авторство</string>
+		</dict>
+	</dict>
+	<key>%lld percent</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld процента</string>
+			<key>many</key>
+			<string>%lld процентов</string>
+			<key>one</key>
+			<string>%lld процент</string>
+			<key>other</key>
+			<string>%lld процента</string>
+		</dict>
+	</dict>
+	<key>%lld percent of commits involved AI tools: %@</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Доля коммитов с участием ИИ-инструментов — %1$lld процента: %2$@</string>
+			<key>many</key>
+			<string>Доля коммитов с участием ИИ-инструментов — %1$lld процентов: %2$@</string>
+			<key>one</key>
+			<string>Доля коммитов с участием ИИ-инструментов — %1$lld процент: %2$@</string>
+			<key>other</key>
+			<string>Доля коммитов с участием ИИ-инструментов — %1$lld процента: %2$@</string>
+		</dict>
+	</dict>
+	<key>%lld possible secrets</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld возможных секрета</string>
+			<key>many</key>
+			<string>%lld возможных секретов</string>
+			<key>one</key>
+			<string>%lld возможный секрет</string>
+			<key>other</key>
+			<string>%lld возможного секрета</string>
+		</dict>
+	</dict>
+	<key>%lld pushes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld отправки</string>
+			<key>many</key>
+			<string>%lld отправок</string>
+			<key>one</key>
+			<string>%lld отправка</string>
+			<key>other</key>
+			<string>%lld отправки</string>
+		</dict>
+	</dict>
+	<key>%lld pushes failed.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld отправки не удались.</string>
+			<key>many</key>
+			<string>%lld отправок не удались.</string>
+			<key>one</key>
+			<string>%lld отправка не удалась.</string>
+			<key>other</key>
+			<string>%lld отправки не удались.</string>
+		</dict>
+	</dict>
+	<key>%lld refs</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld ссылки</string>
+			<key>many</key>
+			<string>%lld ссылок</string>
+			<key>one</key>
+			<string>%lld ссылка</string>
+			<key>other</key>
+			<string>%lld ссылки</string>
+		</dict>
+	</dict>
+	<key>%lld repositories</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld репозитория</string>
+			<key>many</key>
+			<string>%lld репозиториев</string>
+			<key>one</key>
+			<string>%lld репозиторий</string>
+			<key>other</key>
+			<string>%lld репозитория</string>
+		</dict>
+	</dict>
+	<key>%lld repositories need cleaning</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld репозитория требуют очистки</string>
+			<key>many</key>
+			<string>%lld репозиториев требуют очистки</string>
+			<key>one</key>
+			<string>%lld репозиторий требует очистки</string>
+			<key>other</key>
+			<string>%lld репозитория требуют очистки</string>
+		</dict>
+	</dict>
+	<key>%lld repositories need cleaning again</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld репозитория снова требуют очистки</string>
+			<key>many</key>
+			<string>%lld репозиториев снова требуют очистки</string>
+			<key>one</key>
+			<string>%lld репозиторий снова требует очистки</string>
+			<key>other</key>
+			<string>%lld репозитория снова требуют очистки</string>
+		</dict>
+	</dict>
+	<key>%lld repositories need you.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld репозитория требуют вашего участия.</string>
+			<key>many</key>
+			<string>%lld репозиториев требуют вашего участия.</string>
+			<key>one</key>
+			<string>%lld репозиторий требует вашего участия.</string>
+			<key>other</key>
+			<string>%lld репозитория требуют вашего участия.</string>
+		</dict>
+	</dict>
+	<key>%lld repositories ran.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Обработано %lld репозитория.</string>
+			<key>many</key>
+			<string>Обработано %lld репозиториев.</string>
+			<key>one</key>
+			<string>Обработан %lld репозиторий.</string>
+			<key>other</key>
+			<string>Обработано %lld репозитория.</string>
+		</dict>
+	</dict>
+	<key>%lld stopped short of pushing</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld без отправки</string>
+			<key>many</key>
+			<string>%lld без отправки</string>
+			<key>one</key>
+			<string>%lld без отправки</string>
+			<key>other</key>
+			<string>%lld без отправки</string>
+		</dict>
+	</dict>
+	<key>%lld worktrees</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld рабочих дерева</string>
+			<key>many</key>
+			<string>%lld рабочих деревьев</string>
+			<key>one</key>
+			<string>%lld рабочее дерево</string>
+			<key>other</key>
+			<string>%lld рабочего дерева</string>
+		</dict>
+	</dict>
+	<key>%lld%% of %lld commits had an AI tool as author, co-author, or footer</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%1$lld%% из %2$lld коммитов — с ИИ-инструментом в качестве автора, соавтора или в футере</string>
+			<key>many</key>
+			<string>%1$lld%% из %2$lld коммитов — с ИИ-инструментом в качестве автора, соавтора или в футере</string>
+			<key>one</key>
+			<string>%1$lld%% из %2$lld коммита — с ИИ-инструментом в качестве автора, соавтора или в футере</string>
+			<key>other</key>
+			<string>%1$lld%% из %2$lld коммита — с ИИ-инструментом в качестве автора, соавтора или в футере</string>
+		</dict>
+	</dict>
+	<key>After a clean, Undo is available here for %lld days.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>После очистки отмена доступна здесь в течение %lld дней.</string>
+			<key>many</key>
+			<string>После очистки отмена доступна здесь в течение %lld дней.</string>
+			<key>one</key>
+			<string>После очистки отмена доступна здесь в течение %lld дня.</string>
+			<key>other</key>
+			<string>После очистки отмена доступна здесь в течение %lld дня.</string>
+		</dict>
+	</dict>
+	<key>Branch %@: created since the clean, %lld commits not in the undo point</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Ветка %1$@: создана после очистки, %2$lld коммита не входят в точку отмены</string>
+			<key>many</key>
+			<string>Ветка %1$@: создана после очистки, %2$lld коммитов не входят в точку отмены</string>
+			<key>one</key>
+			<string>Ветка %1$@: создана после очистки, %2$lld коммит не входит в точку отмены</string>
+			<key>other</key>
+			<string>Ветка %1$@: создана после очистки, %2$lld коммита не входят в точку отмены</string>
+		</dict>
+	</dict>
+	<key>Branch %@: moved since the clean, %lld commits not in the undo point</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Ветка %1$@: перемещена после очистки, %2$lld коммита не входят в точку отмены</string>
+			<key>many</key>
+			<string>Ветка %1$@: перемещена после очистки, %2$lld коммитов не входят в точку отмены</string>
+			<key>one</key>
+			<string>Ветка %1$@: перемещена после очистки, %2$lld коммит не входит в точку отмены</string>
+			<key>other</key>
+			<string>Ветка %1$@: перемещена после очистки, %2$lld коммита не входят в точку отмены</string>
+		</dict>
+	</dict>
+	<key>Newest %lld per repository</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Новейшие на репозиторий: %lld</string>
+			<key>many</key>
+			<string>Новейшие на репозиторий: %lld</string>
+			<key>one</key>
+			<string>Новейшие на репозиторий: %lld</string>
+			<key>other</key>
+			<string>Новейшие на репозиторий: %lld</string>
+		</dict>
+	</dict>
+	<key>None of your %lld descriptions and comments in %@ has an AI co-author line or footer.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Ни в одном из ваших описаний и комментариев в %2$@ (всего %1$lld) нет строки соавтора-ИИ или футера.</string>
+			<key>many</key>
+			<string>Ни в одном из ваших описаний и комментариев в %2$@ (всего %1$lld) нет строки соавтора-ИИ или футера.</string>
+			<key>one</key>
+			<string>Ни в одном из ваших описаний и комментариев в %2$@ (всего %1$lld) нет строки соавтора-ИИ или футера.</string>
+			<key>other</key>
+			<string>Ни в одном из ваших описаний и комментариев в %2$@ (всего %1$lld) нет строки соавтора-ИИ или футера.</string>
+		</dict>
+	</dict>
+	<key>Run %lld Repositories?</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Запустить %lld репозитория?</string>
+			<key>many</key>
+			<string>Запустить %lld репозиториев?</string>
+			<key>one</key>
+			<string>Запустить %lld репозиторий?</string>
+			<key>other</key>
+			<string>Запустить %lld репозитория?</string>
+		</dict>
+	</dict>
+	<key>Run Finished: %lld Repositories Need You</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Запуск завершен: %lld репозитория требуют вашего участия</string>
+			<key>many</key>
+			<string>Запуск завершен: %lld репозиториев требуют вашего участия</string>
+			<key>one</key>
+			<string>Запуск завершен: %lld репозиторий требует вашего участия</string>
+			<key>other</key>
+			<string>Запуск завершен: %lld репозитория требуют вашего участия</string>
+		</dict>
+	</dict>
+	<key>Showing the newest %lld.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Показаны новейшие: %lld.</string>
+			<key>many</key>
+			<string>Показаны новейшие: %lld.</string>
+			<key>one</key>
+			<string>Показаны новейшие: %lld.</string>
+			<key>other</key>
+			<string>Показаны новейшие: %lld.</string>
+		</dict>
+	</dict>
+	<key>Tag %@: created since the clean, %lld commits not in the undo point</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Тег %1$@: создан после очистки, %2$lld коммита не входят в точку отмены</string>
+			<key>many</key>
+			<string>Тег %1$@: создан после очистки, %2$lld коммитов не входят в точку отмены</string>
+			<key>one</key>
+			<string>Тег %1$@: создан после очистки, %2$lld коммит не входит в точку отмены</string>
+			<key>other</key>
+			<string>Тег %1$@: создан после очистки, %2$lld коммита не входят в точку отмены</string>
+		</dict>
+	</dict>
+	<key>Tag %@: moved since the clean, %lld commits not in the undo point</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Тег %1$@: перемещен после очистки, %2$lld коммита не входят в точку отмены</string>
+			<key>many</key>
+			<string>Тег %1$@: перемещен после очистки, %2$lld коммитов не входят в точку отмены</string>
+			<key>one</key>
+			<string>Тег %1$@: перемещен после очистки, %2$lld коммит не входит в точку отмены</string>
+			<key>other</key>
+			<string>Тег %1$@: перемещен после очистки, %2$lld коммита не входят в точку отмены</string>
+		</dict>
+	</dict>
+	<key>The test copy differs: %@ and %lld more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Тестовая копия отличается: %1$@ и еще %2$lld</string>
+			<key>many</key>
+			<string>Тестовая копия отличается: %1$@ и еще %2$lld</string>
+			<key>one</key>
+			<string>Тестовая копия отличается: %1$@ и еще %2$lld</string>
+			<key>other</key>
+			<string>Тестовая копия отличается: %1$@ и еще %2$lld</string>
+		</dict>
+	</dict>
+	<key>There's no undo point from the last %lld days.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Нет точки отмены за последние %lld дня.</string>
+			<key>many</key>
+			<string>Нет точки отмены за последние %lld дней.</string>
+			<key>one</key>
+			<string>Нет точки отмены за последний %lld день.</string>
+			<key>other</key>
+			<string>Нет точки отмены за последние %lld дня.</string>
+		</dict>
+	</dict>
+	<key>Undo puts every branch and tag back as they were before the clean on %@. It's kept for %lld days.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Отмена возвращает все ветки и теги в состояние до очистки %1$@. Точка отмены хранится %2$lld дня.</string>
+			<key>many</key>
+			<string>Отмена возвращает все ветки и теги в состояние до очистки %1$@. Точка отмены хранится %2$lld дней.</string>
+			<key>one</key>
+			<string>Отмена возвращает все ветки и теги в состояние до очистки %1$@. Точка отмены хранится %2$lld день.</string>
+			<key>other</key>
+			<string>Отмена возвращает все ветки и теги в состояние до очистки %1$@. Точка отмены хранится %2$lld дня.</string>
+		</dict>
+	</dict>
+	<key>about %lld hours</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>около %lld часов</string>
+			<key>many</key>
+			<string>около %lld часов</string>
+			<key>one</key>
+			<string>около %lld часа</string>
+			<key>other</key>
+			<string>около %lld часа</string>
+		</dict>
+	</dict>
+	<key>about %lld minutes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>около %lld минут</string>
+			<key>many</key>
+			<string>около %lld минут</string>
+			<key>one</key>
+			<string>около %lld минуты</string>
+			<key>other</key>
+			<string>около %lld минуты</string>
+		</dict>
+	</dict>
+	<key>and %lld more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>и еще %lld</string>
+			<key>many</key>
+			<string>и еще %lld</string>
+			<key>one</key>
+			<string>и еще %lld</string>
+			<key>other</key>
+			<string>и еще %lld</string>
+		</dict>
+	</dict>
+	<key>of %lld commits become yours</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>из %lld коммитов станут вашими</string>
+			<key>many</key>
+			<string>из %lld коммитов станут вашими</string>
+			<key>one</key>
+			<string>из %lld коммита станет вашим</string>
+			<key>other</key>
+			<string>из %lld коммита станут вашими</string>
+		</dict>
+	</dict>
+	<key>…and %lld more (see the console).</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>…и еще %lld (см. консоль).</string>
+			<key>many</key>
+			<string>…и еще %lld (см. консоль).</string>
+			<key>one</key>
+			<string>…и еще %lld (см. консоль).</string>
+			<key>other</key>
+			<string>…и еще %lld (см. консоль).</string>
+		</dict>
+	</dict>
+	<key>…and %lld more.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>…и еще %lld.</string>
+			<key>many</key>
+			<string>…и еще %lld.</string>
+			<key>one</key>
+			<string>…и еще %lld.</string>
+			<key>other</key>
+			<string>…и еще %lld.</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

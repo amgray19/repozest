@@ -1,0 +1,5 @@
+"NSDesktopFolderUsageDescription" = "RepoZest는 선택한 저장소를 정리합니다.";
+"NSDocumentsFolderUsageDescription" = "RepoZest는 선택한 저장소를 정리합니다.";
+"NSDownloadsFolderUsageDescription" = "RepoZest는 선택한 저장소를 정리합니다.";
+"NSNetworkVolumesUsageDescription" = "RepoZest는 저장소를 NAS에 백업합니다.";
+"NSRemovableVolumesUsageDescription" = "RepoZest는 선택한 저장소를 정리합니다.";

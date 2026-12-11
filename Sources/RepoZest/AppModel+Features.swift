@@ -186,9 +186,9 @@ enum RunReport {
         switch s {
         case .done(let m), .skipped(let m): m
         case .error(let m), .failed(let m): String(localized: "Stopped: \(m)")
-        case .remoteAhead(.behind, _): String(localized: "Stopped: remote ahead (behind)")
-        case .remoteAhead(.alreadyRewritten, _): String(localized: "Stopped: remote ahead (alreadyRewritten)")
-        case .remoteAhead(.diverged, _): String(localized: "Stopped: remote ahead (diverged)")
+        case .remoteAhead(.behind, _): String(localized: "Stopped: the remote has newer commits")
+        case .remoteAhead(.alreadyRewritten, _): String(localized: "Stopped: the remote was already cleaned")
+        case .remoteAhead(.diverged, _): String(localized: "Stopped: this copy and the remote both have new commits")
         case .tooLarge: String(localized: "Not pushed: file over 100 MB")
         case .protected: String(localized: "Not pushed: protected branch")
         case .auth: String(localized: "Not pushed: sign-in failed")

@@ -1,0 +1,1142 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>%@ and %lld more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$@ और %2$lld अन्य</string>
+			<key>other</key>
+			<string>%1$@ और %2$lld अन्य</string>
+		</dict>
+	</dict>
+	<key>%@ isn't a verified address on your GitHub account, so %lld commits on %@ won't show on your contribution graph. Add it in GitHub's email settings.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$@ आपके GitHub खाते पर सत्यापित पता नहीं है, इसलिए %3$@ पर %2$lld कमिट आपके योगदान ग्राफ़ में नहीं दिखेगा। इसे GitHub की ईमेल सेटिंग्ज़ में जोड़ें।</string>
+			<key>other</key>
+			<string>%1$@ आपके GitHub खाते पर सत्यापित पता नहीं है, इसलिए %3$@ पर %2$lld कमिट आपके योगदान ग्राफ़ में नहीं दिखेंगे। इसे GitHub की ईमेल सेटिंग्ज़ में जोड़ें।</string>
+		</dict>
+	</dict>
+	<key>%@, %lld ready</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$@, %2$lld तैयार</string>
+			<key>other</key>
+			<string>%1$@, %2$lld तैयार</string>
+		</dict>
+	</dict>
+	<key>%lld "Generated with" footer lines remain</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld "Generated with" फ़ुटर पंक्ति बाकी है</string>
+			<key>other</key>
+			<string>%lld "Generated with" फ़ुटर पंक्तियाँ बाकी हैं</string>
+		</dict>
+	</dict>
+	<key>%lld AI co-author lines</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld AI सह-लेखक पंक्ति</string>
+			<key>other</key>
+			<string>%lld AI सह-लेखक पंक्तियाँ</string>
+		</dict>
+	</dict>
+	<key>%lld AI co-author trailers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld AI सह-लेखक ट्रेलर</string>
+			<key>other</key>
+			<string>%lld AI सह-लेखक ट्रेलर</string>
+		</dict>
+	</dict>
+	<key>%lld AI footers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld AI फ़ुटर</string>
+			<key>other</key>
+			<string>%lld AI फ़ुटर</string>
+		</dict>
+	</dict>
+	<key>%lld AI lines left</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld AI पंक्ति बाकी</string>
+			<key>other</key>
+			<string>%lld AI पंक्तियाँ बाकी</string>
+		</dict>
+	</dict>
+	<key>%lld AI trailers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld AI ट्रेलर</string>
+			<key>other</key>
+			<string>%lld AI ट्रेलर</string>
+		</dict>
+	</dict>
+	<key>%lld Co-Authored-By trailers remain from AI tools or you</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>AI टूल या आपका %lld Co-Authored-By ट्रेलर बाकी है</string>
+			<key>other</key>
+			<string>AI टूल या आपके %lld Co-Authored-By ट्रेलर बाकी हैं</string>
+		</dict>
+	</dict>
+	<key>%lld Failed Pushes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld विफल पुश</string>
+			<key>other</key>
+			<string>%lld विफल पुश</string>
+		</dict>
+	</dict>
+	<key>%lld Finder .DS_Store files</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld Finder .DS_Store फ़ाइल</string>
+			<key>other</key>
+			<string>%lld Finder .DS_Store फ़ाइलें</string>
+		</dict>
+	</dict>
+	<key>%lld Repositories Need Cleaning</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld रिपॉज़िटरी को सफ़ाई चाहिए</string>
+			<key>other</key>
+			<string>%lld रिपॉज़िटरी को सफ़ाई चाहिए</string>
+		</dict>
+	</dict>
+	<key>%lld backups</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld बैकअप</string>
+			<key>other</key>
+			<string>%lld बैकअप</string>
+		</dict>
+	</dict>
+	<key>%lld branches</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld ब्रांच</string>
+			<key>other</key>
+			<string>%lld ब्रांच</string>
+		</dict>
+	</dict>
+	<key>%lld co-author lines to remove</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>हटाने वाली सह-लेखक पंक्ति</string>
+			<key>other</key>
+			<string>हटाने वाली सह-लेखक पंक्तियाँ</string>
+		</dict>
+	</dict>
+	<key>%lld co-author, %lld footer lines to remove</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>हटाने के लिए %1$lld सह-लेखक, %2$lld फ़ुटर पंक्ति</string>
+			<key>other</key>
+			<string>हटाने के लिए %1$lld सह-लेखक, %2$lld फ़ुटर पंक्तियाँ</string>
+		</dict>
+	</dict>
+	<key>%lld commits</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld कमिट</string>
+			<key>other</key>
+			<string>%lld कमिट</string>
+		</dict>
+	</dict>
+	<key>%lld commits are still not yours</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld कमिट अभी भी आपका नहीं है</string>
+			<key>other</key>
+			<string>%lld कमिट अभी भी आपके नहीं हैं</string>
+		</dict>
+	</dict>
+	<key>%lld commits change</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld कमिट बदलेगा</string>
+			<key>other</key>
+			<string>%lld कमिट बदलेंगे</string>
+		</dict>
+	</dict>
+	<key>%lld commits change. Every commit after the first change also gets a new hash.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld कमिट बदलेगा। पहले बदलाव के बाद के हर कमिट को भी नया hash मिलता है।</string>
+			<key>other</key>
+			<string>%lld कमिट बदलेंगे। पहले बदलाव के बाद के हर कमिट को भी नया hash मिलता है।</string>
+		</dict>
+	</dict>
+	<key>%lld commits on %@ will be yours. They count toward your contribution graph if %@ is a verified address on your GitHub account.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ पर %1$lld कमिट आपका होगा। अगर %3$@ आपके GitHub खाते पर सत्यापित पता है, तो यह आपके योगदान ग्राफ़ में गिना जाता है।</string>
+			<key>other</key>
+			<string>%2$@ पर %1$lld कमिट आपके होंगे। अगर %3$@ आपके GitHub खाते पर सत्यापित पता है, तो ये आपके योगदान ग्राफ़ में गिने जाते हैं।</string>
+		</dict>
+	</dict>
+	<key>%lld commits on %@ will count toward your contribution graph.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ पर %1$lld कमिट आपके योगदान ग्राफ़ में गिना जाएगा।</string>
+			<key>other</key>
+			<string>%2$@ पर %1$lld कमिट आपके योगदान ग्राफ़ में गिने जाएँगे।</string>
+		</dict>
+	</dict>
+	<key>%lld copies on this Mac: %@. Add the one you mean with Add Repositories.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>इस Mac पर %1$lld कॉपी: %2$@। जिसे आप जोड़ना चाहते हैं, उसे रिपॉज़िटरी जोड़ें से जोड़ें।</string>
+			<key>other</key>
+			<string>इस Mac पर %1$lld कॉपियाँ: %2$@। जिसे आप जोड़ना चाहते हैं, उसे रिपॉज़िटरी जोड़ें से जोड़ें।</string>
+		</dict>
+	</dict>
+	<key>%lld descriptions and comments</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld विवरण या टिप्पणी</string>
+			<key>other</key>
+			<string>%lld विवरण और टिप्पणियाँ</string>
+		</dict>
+	</dict>
+	<key>%lld done</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld पूरे</string>
+			<key>other</key>
+			<string>%lld पूरे</string>
+		</dict>
+	</dict>
+	<key>%lld entries</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld प्रविष्टि</string>
+			<key>other</key>
+			<string>%lld प्रविष्टियाँ</string>
+		</dict>
+	</dict>
+	<key>%lld entries couldn't be read</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld प्रविष्टि पढ़ी नहीं जा सकी</string>
+			<key>other</key>
+			<string>%lld प्रविष्टियाँ पढ़ी नहीं जा सकीं</string>
+		</dict>
+	</dict>
+	<key>%lld extra worktrees</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld अतिरिक्त वर्कट्री</string>
+			<key>other</key>
+			<string>%lld अतिरिक्त वर्कट्री</string>
+		</dict>
+	</dict>
+	<key>%lld files</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld फ़ाइल</string>
+			<key>other</key>
+			<string>%lld फ़ाइलें</string>
+		</dict>
+	</dict>
+	<key>%lld forks</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld fork</string>
+			<key>other</key>
+			<string>%lld fork</string>
+		</dict>
+	</dict>
+	<key>%lld keys</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld कुंजी</string>
+			<key>other</key>
+			<string>%lld कुंजियाँ</string>
+		</dict>
+	</dict>
+	<key>%lld lines</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld पंक्ति</string>
+			<key>other</key>
+			<string>%lld पंक्तियाँ</string>
+		</dict>
+	</dict>
+	<key>%lld need attention</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld को ध्यान चाहिए</string>
+			<key>other</key>
+			<string>%lld को ध्यान चाहिए</string>
+		</dict>
+	</dict>
+	<key>%lld new commits</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld नया कमिट</string>
+			<key>other</key>
+			<string>%lld नए कमिट</string>
+		</dict>
+	</dict>
+	<key>%lld other contributors</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld अन्य योगदानकर्ता</string>
+			<key>other</key>
+			<string>%lld अन्य योगदानकर्ता</string>
+		</dict>
+	</dict>
+	<key>%lld other people keep</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld अन्य व्यक्ति का श्रेय बना रहता है</string>
+			<key>other</key>
+			<string>%lld अन्य लोगों का श्रेय बना रहता है</string>
+		</dict>
+	</dict>
+	<key>%lld other people keep their credit</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>अन्य व्यक्ति का श्रेय बना रहता है</string>
+			<key>other</key>
+			<string>अन्य लोगों का श्रेय बना रहता है</string>
+		</dict>
+	</dict>
+	<key>%lld percent</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld प्रतिशत</string>
+			<key>other</key>
+			<string>%lld प्रतिशत</string>
+		</dict>
+	</dict>
+	<key>%lld percent of commits involved AI tools: %@</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld प्रतिशत कमिट में AI टूल शामिल थे: %2$@</string>
+			<key>other</key>
+			<string>%1$lld प्रतिशत कमिट में AI टूल शामिल थे: %2$@</string>
+		</dict>
+	</dict>
+	<key>%lld possible secrets</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld संभावित सीक्रेट</string>
+			<key>other</key>
+			<string>%lld संभावित सीक्रेट</string>
+		</dict>
+	</dict>
+	<key>%lld pushes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld पुश</string>
+			<key>other</key>
+			<string>%lld पुश</string>
+		</dict>
+	</dict>
+	<key>%lld pushes failed.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld पुश विफल रहा।</string>
+			<key>other</key>
+			<string>%lld पुश विफल रहे।</string>
+		</dict>
+	</dict>
+	<key>%lld refs</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld ref</string>
+			<key>other</key>
+			<string>%lld ref</string>
+		</dict>
+	</dict>
+	<key>%lld repositories</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld रिपॉज़िटरी</string>
+			<key>other</key>
+			<string>%lld रिपॉज़िटरी</string>
+		</dict>
+	</dict>
+	<key>%lld repositories need cleaning</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld रिपॉज़िटरी को सफ़ाई चाहिए</string>
+			<key>other</key>
+			<string>%lld रिपॉज़िटरी को सफ़ाई चाहिए</string>
+		</dict>
+	</dict>
+	<key>%lld repositories need cleaning again</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld रिपॉज़िटरी को फिर से सफ़ाई चाहिए</string>
+			<key>other</key>
+			<string>%lld रिपॉज़िटरी को फिर से सफ़ाई चाहिए</string>
+		</dict>
+	</dict>
+	<key>%lld repositories need you.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld रिपॉज़िटरी को आपकी ज़रूरत है।</string>
+			<key>other</key>
+			<string>%lld रिपॉज़िटरी को आपकी ज़रूरत है।</string>
+		</dict>
+	</dict>
+	<key>%lld repositories ran.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld रिपॉज़िटरी चली।</string>
+			<key>other</key>
+			<string>%lld रिपॉज़िटरी चलीं।</string>
+		</dict>
+	</dict>
+	<key>%lld stopped short of pushing</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld पुश से पहले रुक गई</string>
+			<key>other</key>
+			<string>%lld पुश से पहले रुक गईं</string>
+		</dict>
+	</dict>
+	<key>%lld worktrees</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld वर्कट्री</string>
+			<key>other</key>
+			<string>%lld वर्कट्री</string>
+		</dict>
+	</dict>
+	<key>%lld%% of %lld commits had an AI tool as author, co-author, or footer</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$lld कमिट में से %1$lld%% में कोई AI टूल लेखक, सह-लेखक या फ़ुटर के रूप में था</string>
+			<key>other</key>
+			<string>%2$lld कमिट में से %1$lld%% में कोई AI टूल लेखक, सह-लेखक या फ़ुटर के रूप में था</string>
+		</dict>
+	</dict>
+	<key>After a clean, Undo is available here for %lld days.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>सफ़ाई के बाद यहाँ %lld दिन तक अंडू उपलब्ध रहता है।</string>
+			<key>other</key>
+			<string>सफ़ाई के बाद यहाँ %lld दिन तक अंडू उपलब्ध रहता है।</string>
+		</dict>
+	</dict>
+	<key>Branch %@: created since the clean, %lld commits not in the undo point</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>ब्रांच %1$@: सफ़ाई के बाद बनी, %2$lld कमिट अंडू पॉइंट में नहीं</string>
+			<key>other</key>
+			<string>ब्रांच %1$@: सफ़ाई के बाद बनी, %2$lld कमिट अंडू पॉइंट में नहीं</string>
+		</dict>
+	</dict>
+	<key>Branch %@: moved since the clean, %lld commits not in the undo point</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>ब्रांच %1$@: सफ़ाई के बाद आगे बढ़ी, %2$lld कमिट अंडू पॉइंट में नहीं</string>
+			<key>other</key>
+			<string>ब्रांच %1$@: सफ़ाई के बाद आगे बढ़ी, %2$lld कमिट अंडू पॉइंट में नहीं</string>
+		</dict>
+	</dict>
+	<key>Newest %lld per repository</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>हर रिपॉज़िटरी के सबसे नए %lld</string>
+			<key>other</key>
+			<string>हर रिपॉज़िटरी के सबसे नए %lld</string>
+		</dict>
+	</dict>
+	<key>None of your %lld descriptions and comments in %@ has an AI co-author line or footer.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ में आपके %1$lld विवरण या टिप्पणी में कोई AI सह-लेखक पंक्ति या फ़ुटर नहीं है।</string>
+			<key>other</key>
+			<string>%2$@ में आपके %1$lld विवरण और टिप्पणियों में से किसी में कोई AI सह-लेखक पंक्ति या फ़ुटर नहीं है।</string>
+		</dict>
+	</dict>
+	<key>Run %lld Repositories?</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>क्या %lld रिपॉज़िटरी चलाएँ?</string>
+			<key>other</key>
+			<string>क्या %lld रिपॉज़िटरी चलाएँ?</string>
+		</dict>
+	</dict>
+	<key>Run Finished: %lld Repositories Need You</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>रन पूरा हुआ: %lld रिपॉज़िटरी को आपकी ज़रूरत है</string>
+			<key>other</key>
+			<string>रन पूरा हुआ: %lld रिपॉज़िटरी को आपकी ज़रूरत है</string>
+		</dict>
+	</dict>
+	<key>Showing the newest %lld.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>सबसे नए %lld दिखाए जा रहे हैं।</string>
+			<key>other</key>
+			<string>सबसे नए %lld दिखाए जा रहे हैं।</string>
+		</dict>
+	</dict>
+	<key>Tag %@: created since the clean, %lld commits not in the undo point</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>टैग %1$@: सफ़ाई के बाद बना, %2$lld कमिट अंडू पॉइंट में नहीं</string>
+			<key>other</key>
+			<string>टैग %1$@: सफ़ाई के बाद बना, %2$lld कमिट अंडू पॉइंट में नहीं</string>
+		</dict>
+	</dict>
+	<key>Tag %@: moved since the clean, %lld commits not in the undo point</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>टैग %1$@: सफ़ाई के बाद आगे बढ़ा, %2$lld कमिट अंडू पॉइंट में नहीं</string>
+			<key>other</key>
+			<string>टैग %1$@: सफ़ाई के बाद आगे बढ़ा, %2$lld कमिट अंडू पॉइंट में नहीं</string>
+		</dict>
+	</dict>
+	<key>The test copy differs: %@ and %lld more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>टेस्ट कॉपी अलग है: %1$@ और %2$lld अन्य</string>
+			<key>other</key>
+			<string>टेस्ट कॉपी अलग है: %1$@ और %2$lld अन्य</string>
+		</dict>
+	</dict>
+	<key>There's no undo point from the last %lld days.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>पिछले %lld दिन का कोई अंडू पॉइंट नहीं है।</string>
+			<key>other</key>
+			<string>पिछले %lld दिन का कोई अंडू पॉइंट नहीं है।</string>
+		</dict>
+	</dict>
+	<key>Undo puts every branch and tag back as they were before the clean on %@. It's kept for %lld days.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>अंडू हर ब्रांच और टैग को %1$@ की सफ़ाई से पहले जैसा कर देता है। यह %2$lld दिन तक रखा जाता है।</string>
+			<key>other</key>
+			<string>अंडू हर ब्रांच और टैग को %1$@ की सफ़ाई से पहले जैसा कर देता है। यह %2$lld दिन तक रखा जाता है।</string>
+		</dict>
+	</dict>
+	<key>about %lld hours</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>लगभग %lld घंटा</string>
+			<key>other</key>
+			<string>लगभग %lld घंटे</string>
+		</dict>
+	</dict>
+	<key>about %lld minutes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>लगभग %lld मिनट</string>
+			<key>other</key>
+			<string>लगभग %lld मिनट</string>
+		</dict>
+	</dict>
+	<key>and %lld more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>और %lld अन्य</string>
+			<key>other</key>
+			<string>और %lld अन्य</string>
+		</dict>
+	</dict>
+	<key>of %lld commits become yours</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld में से कमिट आपका हो जाएगा</string>
+			<key>other</key>
+			<string>%lld में से कमिट आपके हो जाएँगे</string>
+		</dict>
+	</dict>
+	<key>…and %lld more (see the console).</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>…और %lld अन्य (कंसोल देखें)।</string>
+			<key>other</key>
+			<string>…और %lld अन्य (कंसोल देखें)।</string>
+		</dict>
+	</dict>
+	<key>…and %lld more.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>…और %lld अन्य।</string>
+			<key>other</key>
+			<string>…और %lld अन्य।</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

@@ -253,6 +253,9 @@ def check_language(folder, keys, plurals, tables):
             problems.append(f"{name}: stray % in {key!r}: {value!r}")
         if specifiers(value) != specifiers(key):
             problems.append(f"{name}: format specifiers differ in {key!r}: {value!r}")
+        # A doubly escaped quote or newline from a translator shows on screen as a backslash.
+        if value.count("\\") > key.count("\\"):
+            problems.append(f"{name}: stray backslash in {key!r}: {value!r}")
         if tokens(value) != tokens(key):
             problems.append(f"{name}: Markdown or command text differs in {key!r}: {value!r}")
     for key in sorted(set(plurals) & set(plural_entries)):

@@ -1,0 +1,5 @@
+"NSDesktopFolderUsageDescription" = "Το RepoZest καθαρίζει τα αποθετήρια που επιλέγετε.";
+"NSDocumentsFolderUsageDescription" = "Το RepoZest καθαρίζει τα αποθετήρια που επιλέγετε.";
+"NSDownloadsFolderUsageDescription" = "Το RepoZest καθαρίζει τα αποθετήρια που επιλέγετε.";
+"NSNetworkVolumesUsageDescription" = "Το RepoZest δημιουργεί αντίγραφα ασφαλείας αποθετηρίων στο NAS σας.";
+"NSRemovableVolumesUsageDescription" = "Το RepoZest καθαρίζει τα αποθετήρια που επιλέγετε.";

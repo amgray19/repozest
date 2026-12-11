@@ -1,0 +1,1284 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>%@ and %lld more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%1$@ et %2$lld autres</string>
+			<key>one</key>
+			<string>%1$@ et %2$lld autre</string>
+			<key>other</key>
+			<string>%1$@ et %2$lld autres</string>
+		</dict>
+	</dict>
+	<key>%@ isn't a verified address on your GitHub account, so %lld commits on %@ won't show on your contribution graph. Add it in GitHub's email settings.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%1$@ n’est pas une adresse vérifiée de votre compte GitHub ; %2$lld commits sur %3$@ n’apparaîtront donc pas dans votre graphique de contributions. Ajoutez-la dans les réglages d’e-mail de GitHub.</string>
+			<key>one</key>
+			<string>%1$@ n’est pas une adresse vérifiée de votre compte GitHub ; %2$lld commit sur %3$@ n’apparaîtra donc pas dans votre graphique de contributions. Ajoutez-la dans les réglages d’e-mail de GitHub.</string>
+			<key>other</key>
+			<string>%1$@ n’est pas une adresse vérifiée de votre compte GitHub ; %2$lld commits sur %3$@ n’apparaîtront donc pas dans votre graphique de contributions. Ajoutez-la dans les réglages d’e-mail de GitHub.</string>
+		</dict>
+	</dict>
+	<key>%@, %lld ready</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%1$@, %2$lld prêts</string>
+			<key>one</key>
+			<string>%1$@, %2$lld prêt</string>
+			<key>other</key>
+			<string>%1$@, %2$lld prêts</string>
+		</dict>
+	</dict>
+	<key>%lld "Generated with" footer lines remain</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>Il reste %lld lignes de pied de message \"Generated with\"</string>
+			<key>one</key>
+			<string>Il reste %lld ligne de pied de message \"Generated with\"</string>
+			<key>other</key>
+			<string>Il reste %lld lignes de pied de message \"Generated with\"</string>
+		</dict>
+	</dict>
+	<key>%lld AI co-author lines</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld lignes de co-auteur d’IA</string>
+			<key>one</key>
+			<string>%lld ligne de co-auteur d’IA</string>
+			<key>other</key>
+			<string>%lld lignes de co-auteur d’IA</string>
+		</dict>
+	</dict>
+	<key>%lld AI co-author trailers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld lignes de co-auteur d’IA</string>
+			<key>one</key>
+			<string>%lld ligne de co-auteur d’IA</string>
+			<key>other</key>
+			<string>%lld lignes de co-auteur d’IA</string>
+		</dict>
+	</dict>
+	<key>%lld AI footers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld pieds de message d’IA</string>
+			<key>one</key>
+			<string>%lld pied de message d’IA</string>
+			<key>other</key>
+			<string>%lld pieds de message d’IA</string>
+		</dict>
+	</dict>
+	<key>%lld AI lines left</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>Il reste %lld lignes d’IA</string>
+			<key>one</key>
+			<string>Il reste %lld ligne d’IA</string>
+			<key>other</key>
+			<string>Il reste %lld lignes d’IA</string>
+		</dict>
+	</dict>
+	<key>%lld AI trailers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld lignes de co-auteur d’IA</string>
+			<key>one</key>
+			<string>%lld ligne de co-auteur d’IA</string>
+			<key>other</key>
+			<string>%lld lignes de co-auteur d’IA</string>
+		</dict>
+	</dict>
+	<key>%lld Co-Authored-By trailers remain from AI tools or you</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>Il reste %lld lignes Co-Authored-By d’outils d’IA ou de vous</string>
+			<key>one</key>
+			<string>Il reste %lld ligne Co-Authored-By d’outils d’IA ou de vous</string>
+			<key>other</key>
+			<string>Il reste %lld lignes Co-Authored-By d’outils d’IA ou de vous</string>
+		</dict>
+	</dict>
+	<key>%lld Failed Pushes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld push échoués</string>
+			<key>one</key>
+			<string>%lld push échoué</string>
+			<key>other</key>
+			<string>%lld push échoués</string>
+		</dict>
+	</dict>
+	<key>%lld Finder .DS_Store files</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld fichiers .DS_Store du Finder</string>
+			<key>one</key>
+			<string>%lld fichier .DS_Store du Finder</string>
+			<key>other</key>
+			<string>%lld fichiers .DS_Store du Finder</string>
+		</dict>
+	</dict>
+	<key>%lld Repositories Need Cleaning</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld dépôts à nettoyer</string>
+			<key>one</key>
+			<string>%lld dépôt à nettoyer</string>
+			<key>other</key>
+			<string>%lld dépôts à nettoyer</string>
+		</dict>
+	</dict>
+	<key>%lld backups</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld sauvegardes</string>
+			<key>one</key>
+			<string>%lld sauvegarde</string>
+			<key>other</key>
+			<string>%lld sauvegardes</string>
+		</dict>
+	</dict>
+	<key>%lld branches</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld branches</string>
+			<key>one</key>
+			<string>%lld branche</string>
+			<key>other</key>
+			<string>%lld branches</string>
+		</dict>
+	</dict>
+	<key>%lld co-author lines to remove</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>lignes de co-auteur à supprimer</string>
+			<key>one</key>
+			<string>ligne de co-auteur à supprimer</string>
+			<key>other</key>
+			<string>lignes de co-auteur à supprimer</string>
+		</dict>
+	</dict>
+	<key>%lld co-author, %lld footer lines to remove</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%1$lld de co-auteur, %2$lld lignes de pied de message à supprimer</string>
+			<key>one</key>
+			<string>%1$lld de co-auteur, %2$lld ligne de pied de message à supprimer</string>
+			<key>other</key>
+			<string>%1$lld de co-auteur, %2$lld lignes de pied de message à supprimer</string>
+		</dict>
+	</dict>
+	<key>%lld commits</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld commits</string>
+			<key>one</key>
+			<string>%lld commit</string>
+			<key>other</key>
+			<string>%lld commits</string>
+		</dict>
+	</dict>
+	<key>%lld commits are still not yours</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld commits ne sont toujours pas à vous</string>
+			<key>one</key>
+			<string>%lld commit n’est toujours pas à vous</string>
+			<key>other</key>
+			<string>%lld commits ne sont toujours pas à vous</string>
+		</dict>
+	</dict>
+	<key>%lld commits change</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld commits changent</string>
+			<key>one</key>
+			<string>%lld commit change</string>
+			<key>other</key>
+			<string>%lld commits changent</string>
+		</dict>
+	</dict>
+	<key>%lld commits change. Every commit after the first change also gets a new hash.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld commits changent. Chaque commit postérieur à la première modification reçoit aussi un nouveau hachage.</string>
+			<key>one</key>
+			<string>%lld commit change. Chaque commit postérieur à la première modification reçoit aussi un nouveau hachage.</string>
+			<key>other</key>
+			<string>%lld commits changent. Chaque commit postérieur à la première modification reçoit aussi un nouveau hachage.</string>
+		</dict>
+	</dict>
+	<key>%lld commits on %@ will be yours. They count toward your contribution graph if %@ is a verified address on your GitHub account.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%1$lld commits sur %2$@ seront à vous. Ils comptent dans votre graphique de contributions si %3$@ est une adresse vérifiée de votre compte GitHub.</string>
+			<key>one</key>
+			<string>%1$lld commit sur %2$@ sera à vous. Il compte dans votre graphique de contributions si %3$@ est une adresse vérifiée de votre compte GitHub.</string>
+			<key>other</key>
+			<string>%1$lld commits sur %2$@ seront à vous. Ils comptent dans votre graphique de contributions si %3$@ est une adresse vérifiée de votre compte GitHub.</string>
+		</dict>
+	</dict>
+	<key>%lld commits on %@ will count toward your contribution graph.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%1$lld commits sur %2$@ compteront dans votre graphique de contributions.</string>
+			<key>one</key>
+			<string>%1$lld commit sur %2$@ comptera dans votre graphique de contributions.</string>
+			<key>other</key>
+			<string>%1$lld commits sur %2$@ compteront dans votre graphique de contributions.</string>
+		</dict>
+	</dict>
+	<key>%lld copies on this Mac: %@. Add the one you mean with Add Repositories.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%1$lld copies sur ce Mac : %2$@. Ajoutez celle que vous voulez avec Ajouter des dépôts.</string>
+			<key>one</key>
+			<string>%1$lld copie sur ce Mac : %2$@. Ajoutez celle que vous voulez avec Ajouter des dépôts.</string>
+			<key>other</key>
+			<string>%1$lld copies sur ce Mac : %2$@. Ajoutez celle que vous voulez avec Ajouter des dépôts.</string>
+		</dict>
+	</dict>
+	<key>%lld descriptions and comments</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld descriptions et commentaires</string>
+			<key>one</key>
+			<string>%lld description ou commentaire</string>
+			<key>other</key>
+			<string>%lld descriptions et commentaires</string>
+		</dict>
+	</dict>
+	<key>%lld done</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld terminés</string>
+			<key>one</key>
+			<string>%lld terminé</string>
+			<key>other</key>
+			<string>%lld terminés</string>
+		</dict>
+	</dict>
+	<key>%lld entries</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld entrées</string>
+			<key>one</key>
+			<string>%lld entrée</string>
+			<key>other</key>
+			<string>%lld entrées</string>
+		</dict>
+	</dict>
+	<key>%lld entries couldn't be read</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld entrées n’ont pas pu être lues</string>
+			<key>one</key>
+			<string>%lld entrée n’a pas pu être lue</string>
+			<key>other</key>
+			<string>%lld entrées n’ont pas pu être lues</string>
+		</dict>
+	</dict>
+	<key>%lld extra worktrees</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld arbres de travail supplémentaires</string>
+			<key>one</key>
+			<string>%lld arbre de travail supplémentaire</string>
+			<key>other</key>
+			<string>%lld arbres de travail supplémentaires</string>
+		</dict>
+	</dict>
+	<key>%lld files</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld fichiers</string>
+			<key>one</key>
+			<string>%lld fichier</string>
+			<key>other</key>
+			<string>%lld fichiers</string>
+		</dict>
+	</dict>
+	<key>%lld forks</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld forks</string>
+			<key>one</key>
+			<string>%lld fork</string>
+			<key>other</key>
+			<string>%lld forks</string>
+		</dict>
+	</dict>
+	<key>%lld keys</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld clés</string>
+			<key>one</key>
+			<string>%lld clé</string>
+			<key>other</key>
+			<string>%lld clés</string>
+		</dict>
+	</dict>
+	<key>%lld lines</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld lignes</string>
+			<key>one</key>
+			<string>%lld ligne</string>
+			<key>other</key>
+			<string>%lld lignes</string>
+		</dict>
+	</dict>
+	<key>%lld need attention</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld demandent votre attention</string>
+			<key>one</key>
+			<string>%lld demande votre attention</string>
+			<key>other</key>
+			<string>%lld demandent votre attention</string>
+		</dict>
+	</dict>
+	<key>%lld new commits</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld nouveaux commits</string>
+			<key>one</key>
+			<string>%lld nouveau commit</string>
+			<key>other</key>
+			<string>%lld nouveaux commits</string>
+		</dict>
+	</dict>
+	<key>%lld other contributors</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld autres contributeurs</string>
+			<key>one</key>
+			<string>%lld autre contributeur</string>
+			<key>other</key>
+			<string>%lld autres contributeurs</string>
+		</dict>
+	</dict>
+	<key>%lld other people keep</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld autres personnes conservent</string>
+			<key>one</key>
+			<string>%lld autre personne conserve</string>
+			<key>other</key>
+			<string>%lld autres personnes conservent</string>
+		</dict>
+	</dict>
+	<key>%lld other people keep their credit</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>autres personnes conservent leur crédit</string>
+			<key>one</key>
+			<string>autre personne conserve son crédit</string>
+			<key>other</key>
+			<string>autres personnes conservent leur crédit</string>
+		</dict>
+	</dict>
+	<key>%lld percent</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld pour cent</string>
+			<key>one</key>
+			<string>%lld pour cent</string>
+			<key>other</key>
+			<string>%lld pour cent</string>
+		</dict>
+	</dict>
+	<key>%lld percent of commits involved AI tools: %@</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%1$lld pour cent des commits ont impliqué des outils d’IA : %2$@</string>
+			<key>one</key>
+			<string>%1$lld pour cent des commits ont impliqué des outils d’IA : %2$@</string>
+			<key>other</key>
+			<string>%1$lld pour cent des commits ont impliqué des outils d’IA : %2$@</string>
+		</dict>
+	</dict>
+	<key>%lld possible secrets</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld secrets potentiels</string>
+			<key>one</key>
+			<string>%lld secret potentiel</string>
+			<key>other</key>
+			<string>%lld secrets potentiels</string>
+		</dict>
+	</dict>
+	<key>%lld pushes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld push</string>
+			<key>one</key>
+			<string>%lld push</string>
+			<key>other</key>
+			<string>%lld push</string>
+		</dict>
+	</dict>
+	<key>%lld pushes failed.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld push ont échoué.</string>
+			<key>one</key>
+			<string>%lld push a échoué.</string>
+			<key>other</key>
+			<string>%lld push ont échoué.</string>
+		</dict>
+	</dict>
+	<key>%lld refs</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld références</string>
+			<key>one</key>
+			<string>%lld référence</string>
+			<key>other</key>
+			<string>%lld références</string>
+		</dict>
+	</dict>
+	<key>%lld repositories</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld dépôts</string>
+			<key>one</key>
+			<string>%lld dépôt</string>
+			<key>other</key>
+			<string>%lld dépôts</string>
+		</dict>
+	</dict>
+	<key>%lld repositories need cleaning</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld dépôts doivent être nettoyés</string>
+			<key>one</key>
+			<string>%lld dépôt doit être nettoyé</string>
+			<key>other</key>
+			<string>%lld dépôts doivent être nettoyés</string>
+		</dict>
+	</dict>
+	<key>%lld repositories need cleaning again</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld dépôts doivent de nouveau être nettoyés</string>
+			<key>one</key>
+			<string>%lld dépôt doit de nouveau être nettoyé</string>
+			<key>other</key>
+			<string>%lld dépôts doivent de nouveau être nettoyés</string>
+		</dict>
+	</dict>
+	<key>%lld repositories need you.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld dépôts attendent votre intervention.</string>
+			<key>one</key>
+			<string>%lld dépôt attend votre intervention.</string>
+			<key>other</key>
+			<string>%lld dépôts attendent votre intervention.</string>
+		</dict>
+	</dict>
+	<key>%lld repositories ran.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld dépôts traités.</string>
+			<key>one</key>
+			<string>%lld dépôt traité.</string>
+			<key>other</key>
+			<string>%lld dépôts traités.</string>
+		</dict>
+	</dict>
+	<key>%lld stopped short of pushing</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld arrêtés avant le push</string>
+			<key>one</key>
+			<string>%lld arrêté avant le push</string>
+			<key>other</key>
+			<string>%lld arrêtés avant le push</string>
+		</dict>
+	</dict>
+	<key>%lld worktrees</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%lld arbres de travail</string>
+			<key>one</key>
+			<string>%lld arbre de travail</string>
+			<key>other</key>
+			<string>%lld arbres de travail</string>
+		</dict>
+	</dict>
+	<key>%lld%% of %lld commits had an AI tool as author, co-author, or footer</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>%1$lld%% de %2$lld commits avaient un outil d’IA comme auteur, co-auteur ou en pied de message</string>
+			<key>one</key>
+			<string>%1$lld%% de %2$lld commit avait un outil d’IA comme auteur, co-auteur ou en pied de message</string>
+			<key>other</key>
+			<string>%1$lld%% de %2$lld commits avaient un outil d’IA comme auteur, co-auteur ou en pied de message</string>
+		</dict>
+	</dict>
+	<key>After a clean, Undo is available here for %lld days.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>Après un nettoyage, l’annulation est disponible ici pendant %lld jours.</string>
+			<key>one</key>
+			<string>Après un nettoyage, l’annulation est disponible ici pendant %lld jour.</string>
+			<key>other</key>
+			<string>Après un nettoyage, l’annulation est disponible ici pendant %lld jours.</string>
+		</dict>
+	</dict>
+	<key>Branch %@: created since the clean, %lld commits not in the undo point</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>Branche %1$@ : créée depuis le nettoyage, %2$lld commits absents du point d’annulation</string>
+			<key>one</key>
+			<string>Branche %1$@ : créée depuis le nettoyage, %2$lld commit absent du point d’annulation</string>
+			<key>other</key>
+			<string>Branche %1$@ : créée depuis le nettoyage, %2$lld commits absents du point d’annulation</string>
+		</dict>
+	</dict>
+	<key>Branch %@: moved since the clean, %lld commits not in the undo point</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>Branche %1$@ : déplacée depuis le nettoyage, %2$lld commits absents du point d’annulation</string>
+			<key>one</key>
+			<string>Branche %1$@ : déplacée depuis le nettoyage, %2$lld commit absent du point d’annulation</string>
+			<key>other</key>
+			<string>Branche %1$@ : déplacée depuis le nettoyage, %2$lld commits absents du point d’annulation</string>
+		</dict>
+	</dict>
+	<key>Newest %lld per repository</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>Les %lld plus récentes par dépôt</string>
+			<key>one</key>
+			<string>La %lld plus récente par dépôt</string>
+			<key>other</key>
+			<string>Les %lld plus récentes par dépôt</string>
+		</dict>
+	</dict>
+	<key>None of your %lld descriptions and comments in %@ has an AI co-author line or footer.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>Aucune de vos %1$lld descriptions ni aucun de vos commentaires dans %2$@ ne contient de ligne de co-auteur ou de pied de message d’IA.</string>
+			<key>one</key>
+			<string>Votre %1$lld description ou commentaire dans %2$@ ne contient ni ligne de co-auteur ni pied de message d’IA.</string>
+			<key>other</key>
+			<string>Aucune de vos %1$lld descriptions ni aucun de vos commentaires dans %2$@ ne contient de ligne de co-auteur ou de pied de message d’IA.</string>
+		</dict>
+	</dict>
+	<key>Run %lld Repositories?</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>Lancer %lld dépôts ?</string>
+			<key>one</key>
+			<string>Lancer %lld dépôt ?</string>
+			<key>other</key>
+			<string>Lancer %lld dépôts ?</string>
+		</dict>
+	</dict>
+	<key>Run Finished: %lld Repositories Need You</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>Exécution terminée : %lld dépôts attendent votre intervention</string>
+			<key>one</key>
+			<string>Exécution terminée : %lld dépôt attend votre intervention</string>
+			<key>other</key>
+			<string>Exécution terminée : %lld dépôts attendent votre intervention</string>
+		</dict>
+	</dict>
+	<key>Showing the newest %lld.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>Affichage des %lld plus récents.</string>
+			<key>one</key>
+			<string>Affichage du %lld plus récent.</string>
+			<key>other</key>
+			<string>Affichage des %lld plus récents.</string>
+		</dict>
+	</dict>
+	<key>Tag %@: created since the clean, %lld commits not in the undo point</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>Tag %1$@ : créé depuis le nettoyage, %2$lld commits absents du point d’annulation</string>
+			<key>one</key>
+			<string>Tag %1$@ : créé depuis le nettoyage, %2$lld commit absent du point d’annulation</string>
+			<key>other</key>
+			<string>Tag %1$@ : créé depuis le nettoyage, %2$lld commits absents du point d’annulation</string>
+		</dict>
+	</dict>
+	<key>Tag %@: moved since the clean, %lld commits not in the undo point</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>Tag %1$@ : déplacé depuis le nettoyage, %2$lld commits absents du point d’annulation</string>
+			<key>one</key>
+			<string>Tag %1$@ : déplacé depuis le nettoyage, %2$lld commit absent du point d’annulation</string>
+			<key>other</key>
+			<string>Tag %1$@ : déplacé depuis le nettoyage, %2$lld commits absents du point d’annulation</string>
+		</dict>
+	</dict>
+	<key>The test copy differs: %@ and %lld more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>La copie de test diffère : %1$@ et %2$lld autres</string>
+			<key>one</key>
+			<string>La copie de test diffère : %1$@ et %2$lld autre</string>
+			<key>other</key>
+			<string>La copie de test diffère : %1$@ et %2$lld autres</string>
+		</dict>
+	</dict>
+	<key>There's no undo point from the last %lld days.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>Il n’y a aucun point d’annulation datant des %lld derniers jours.</string>
+			<key>one</key>
+			<string>Il n’y a aucun point d’annulation datant du dernier %lld jour.</string>
+			<key>other</key>
+			<string>Il n’y a aucun point d’annulation datant des %lld derniers jours.</string>
+		</dict>
+	</dict>
+	<key>Undo puts every branch and tag back as they were before the clean on %@. It's kept for %lld days.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>L’annulation remet chaque branche et chaque tag tels qu’ils étaient avant le nettoyage du %1$@. Elle reste disponible %2$lld jours.</string>
+			<key>one</key>
+			<string>L’annulation remet chaque branche et chaque tag tels qu’ils étaient avant le nettoyage du %1$@. Elle reste disponible %2$lld jour.</string>
+			<key>other</key>
+			<string>L’annulation remet chaque branche et chaque tag tels qu’ils étaient avant le nettoyage du %1$@. Elle reste disponible %2$lld jours.</string>
+		</dict>
+	</dict>
+	<key>about %lld hours</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>environ %lld heures</string>
+			<key>one</key>
+			<string>environ %lld heure</string>
+			<key>other</key>
+			<string>environ %lld heures</string>
+		</dict>
+	</dict>
+	<key>about %lld minutes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>environ %lld minutes</string>
+			<key>one</key>
+			<string>environ %lld minute</string>
+			<key>other</key>
+			<string>environ %lld minutes</string>
+		</dict>
+	</dict>
+	<key>and %lld more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>et %lld autres</string>
+			<key>one</key>
+			<string>et %lld autre</string>
+			<key>other</key>
+			<string>et %lld autres</string>
+		</dict>
+	</dict>
+	<key>of %lld commits become yours</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>sur %lld commits deviennent les vôtres</string>
+			<key>one</key>
+			<string>sur %lld commit devient le vôtre</string>
+			<key>other</key>
+			<string>sur %lld commits deviennent les vôtres</string>
+		</dict>
+	</dict>
+	<key>…and %lld more (see the console).</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>…et %lld autres (voir la console).</string>
+			<key>one</key>
+			<string>…et %lld autre (voir la console).</string>
+			<key>other</key>
+			<string>…et %lld autres (voir la console).</string>
+		</dict>
+	</dict>
+	<key>…and %lld more.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>…et %lld autres.</string>
+			<key>one</key>
+			<string>…et %lld autre.</string>
+			<key>other</key>
+			<string>…et %lld autres.</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

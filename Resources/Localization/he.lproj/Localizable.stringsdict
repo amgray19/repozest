@@ -1,0 +1,1284 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>%@ and %lld more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$@ ועוד %2$lld</string>
+			<key>other</key>
+			<string>%1$@ ועוד %2$lld</string>
+			<key>two</key>
+			<string>%1$@ ועוד %2$lld</string>
+		</dict>
+	</dict>
+	<key>%@ isn't a verified address on your GitHub account, so %lld commits on %@ won't show on your contribution graph. Add it in GitHub's email settings.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$@ אינה כתובת מאומתת בחשבון ה-GitHub שלכם, ולכן קומיט אחד ב-%3$@ לא יופיע בגרף התרומות שלכם. הוסיפו אותה בהגדרות הדוא״ל של GitHub.</string>
+			<key>other</key>
+			<string>%1$@ אינה כתובת מאומתת בחשבון ה-GitHub שלכם, ולכן %2$lld קומיטים ב-%3$@ לא יופיעו בגרף התרומות שלכם. הוסיפו אותה בהגדרות הדוא״ל של GitHub.</string>
+			<key>two</key>
+			<string>%1$@ אינה כתובת מאומתת בחשבון ה-GitHub שלכם, ולכן שני קומיטים ב-%3$@ לא יופיעו בגרף התרומות שלכם. הוסיפו אותה בהגדרות הדוא״ל של GitHub.</string>
+		</dict>
+	</dict>
+	<key>%@, %lld ready</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$@, מוכנים: %2$lld</string>
+			<key>other</key>
+			<string>%1$@, מוכנים: %2$lld</string>
+			<key>two</key>
+			<string>%1$@, מוכנים: %2$lld</string>
+		</dict>
+	</dict>
+	<key>%lld "Generated with" footer lines remain</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>נותרה שורת “Generated with” אחת</string>
+			<key>other</key>
+			<string>נותרו %lld שורות “Generated with”</string>
+			<key>two</key>
+			<string>נותרו שתי שורות “Generated with”</string>
+		</dict>
+	</dict>
+	<key>%lld AI co-author lines</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>שורת מחבר שותף אחת של AI</string>
+			<key>other</key>
+			<string>%lld שורות מחבר שותף של AI</string>
+			<key>two</key>
+			<string>שתי שורות מחבר שותף של AI</string>
+		</dict>
+	</dict>
+	<key>%lld AI co-author trailers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>טריילר אחד של מחבר שותף AI</string>
+			<key>other</key>
+			<string>%lld טריילרים של מחבר שותף AI</string>
+			<key>two</key>
+			<string>שני טריילרים של מחבר שותף AI</string>
+		</dict>
+	</dict>
+	<key>%lld AI footers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>שורה תחתונה אחת של AI</string>
+			<key>other</key>
+			<string>%lld שורות תחתונות של AI</string>
+			<key>two</key>
+			<string>שתי שורות תחתונות של AI</string>
+		</dict>
+	</dict>
+	<key>%lld AI lines left</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>נותרה שורת AI אחת</string>
+			<key>other</key>
+			<string>נותרו %lld שורות AI</string>
+			<key>two</key>
+			<string>נותרו שתי שורות AI</string>
+		</dict>
+	</dict>
+	<key>%lld AI trailers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>טריילר AI אחד</string>
+			<key>other</key>
+			<string>%lld טריילרים של AI</string>
+			<key>two</key>
+			<string>שני טריילרים של AI</string>
+		</dict>
+	</dict>
+	<key>%lld Co-Authored-By trailers remain from AI tools or you</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>נותר טריילר Co-Authored-By אחד מכלי AI או מכם</string>
+			<key>other</key>
+			<string>נותרו %lld טריילרים של Co-Authored-By מכלי AI או מכם</string>
+			<key>two</key>
+			<string>נותרו שני טריילרים של Co-Authored-By מכלי AI או מכם</string>
+		</dict>
+	</dict>
+	<key>%lld Failed Pushes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>דחיפה אחת שנכשלה</string>
+			<key>other</key>
+			<string>%lld דחיפות שנכשלו</string>
+			<key>two</key>
+			<string>שתי דחיפות שנכשלו</string>
+		</dict>
+	</dict>
+	<key>%lld Finder .DS_Store files</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>קובץ .DS_Store אחד של Finder</string>
+			<key>other</key>
+			<string>%lld קובצי .DS_Store של Finder</string>
+			<key>two</key>
+			<string>שני קובצי .DS_Store של Finder</string>
+		</dict>
+	</dict>
+	<key>%lld Repositories Need Cleaning</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>מאגר אחד צריך ניקוי</string>
+			<key>other</key>
+			<string>%lld מאגרים צריכים ניקוי</string>
+			<key>two</key>
+			<string>שני מאגרים צריכים ניקוי</string>
+		</dict>
+	</dict>
+	<key>%lld backups</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>גיבוי אחד</string>
+			<key>other</key>
+			<string>%lld גיבויים</string>
+			<key>two</key>
+			<string>שני גיבויים</string>
+		</dict>
+	</dict>
+	<key>%lld branches</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>ענף אחד</string>
+			<key>other</key>
+			<string>%lld ענפים</string>
+			<key>two</key>
+			<string>שני ענפים</string>
+		</dict>
+	</dict>
+	<key>%lld co-author lines to remove</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>שורת מחבר שותף להסרה</string>
+			<key>other</key>
+			<string>שורות מחבר שותף להסרה</string>
+			<key>two</key>
+			<string>שורות מחבר שותף להסרה</string>
+		</dict>
+	</dict>
+	<key>%lld co-author, %lld footer lines to remove</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>להסרה: שורות מחבר שותף: %1$lld, שורות תחתונות: %2$lld</string>
+			<key>other</key>
+			<string>להסרה: שורות מחבר שותף: %1$lld, שורות תחתונות: %2$lld</string>
+			<key>two</key>
+			<string>להסרה: שורות מחבר שותף: %1$lld, שורות תחתונות: %2$lld</string>
+		</dict>
+	</dict>
+	<key>%lld commits</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>קומיט אחד</string>
+			<key>other</key>
+			<string>%lld קומיטים</string>
+			<key>two</key>
+			<string>שני קומיטים</string>
+		</dict>
+	</dict>
+	<key>%lld commits are still not yours</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>קומיט אחד עדיין אינו שלכם</string>
+			<key>other</key>
+			<string>%lld קומיטים עדיין אינם שלכם</string>
+			<key>two</key>
+			<string>שני קומיטים עדיין אינם שלכם</string>
+		</dict>
+	</dict>
+	<key>%lld commits change</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>קומיט אחד משתנה</string>
+			<key>other</key>
+			<string>%lld קומיטים משתנים</string>
+			<key>two</key>
+			<string>שני קומיטים משתנים</string>
+		</dict>
+	</dict>
+	<key>%lld commits change. Every commit after the first change also gets a new hash.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>קומיט אחד משתנה. כל קומיט אחרי השינוי הראשון מקבל גם hash חדש.</string>
+			<key>other</key>
+			<string>%lld קומיטים משתנים. כל קומיט אחרי השינוי הראשון מקבל גם hash חדש.</string>
+			<key>two</key>
+			<string>שני קומיטים משתנים. כל קומיט אחרי השינוי הראשון מקבל גם hash חדש.</string>
+		</dict>
+	</dict>
+	<key>%lld commits on %@ will be yours. They count toward your contribution graph if %@ is a verified address on your GitHub account.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>קומיט אחד ב-%2$@ יהיה שלכם. הוא ייספר בגרף התרומות שלכם אם %3$@ היא כתובת מאומתת בחשבון ה-GitHub שלכם.</string>
+			<key>other</key>
+			<string>%1$lld קומיטים ב-%2$@ יהיו שלכם. הם ייספרו בגרף התרומות שלכם אם %3$@ היא כתובת מאומתת בחשבון ה-GitHub שלכם.</string>
+			<key>two</key>
+			<string>שני קומיטים ב-%2$@ יהיו שלכם. הם ייספרו בגרף התרומות שלכם אם %3$@ היא כתובת מאומתת בחשבון ה-GitHub שלכם.</string>
+		</dict>
+	</dict>
+	<key>%lld commits on %@ will count toward your contribution graph.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>קומיט אחד ב-%2$@ ייספר בגרף התרומות שלכם.</string>
+			<key>other</key>
+			<string>%1$lld קומיטים ב-%2$@ ייספרו בגרף התרומות שלכם.</string>
+			<key>two</key>
+			<string>שני קומיטים ב-%2$@ ייספרו בגרף התרומות שלכם.</string>
+		</dict>
+	</dict>
+	<key>%lld copies on this Mac: %@. Add the one you mean with Add Repositories.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>עותק אחד ב-Mac הזה: %2$@. הוסיפו את העותק שאליו אתם מתכוונים עם ״הוספת מאגרים״.</string>
+			<key>other</key>
+			<string>%1$lld עותקים ב-Mac הזה: %2$@. הוסיפו את העותק שאליו אתם מתכוונים עם ״הוספת מאגרים״.</string>
+			<key>two</key>
+			<string>שני עותקים ב-Mac הזה: %2$@. הוסיפו את העותק שאליו אתם מתכוונים עם ״הוספת מאגרים״.</string>
+		</dict>
+	</dict>
+	<key>%lld descriptions and comments</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>תיאור או תגובה אחת</string>
+			<key>other</key>
+			<string>%lld תיאורים ותגובות</string>
+			<key>two</key>
+			<string>שני תיאורים ותגובות</string>
+		</dict>
+	</dict>
+	<key>%lld done</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>אחד הושלם</string>
+			<key>other</key>
+			<string>%lld הושלמו</string>
+			<key>two</key>
+			<string>שניים הושלמו</string>
+		</dict>
+	</dict>
+	<key>%lld entries</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>רשומה אחת</string>
+			<key>other</key>
+			<string>%lld רשומות</string>
+			<key>two</key>
+			<string>שתי רשומות</string>
+		</dict>
+	</dict>
+	<key>%lld entries couldn't be read</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>לא ניתן היה לקרוא רשומה אחת</string>
+			<key>other</key>
+			<string>לא ניתן היה לקרוא %lld רשומות</string>
+			<key>two</key>
+			<string>לא ניתן היה לקרוא שתי רשומות</string>
+		</dict>
+	</dict>
+	<key>%lld extra worktrees</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>עץ עבודה נוסף אחד</string>
+			<key>other</key>
+			<string>%lld עצי עבודה נוספים</string>
+			<key>two</key>
+			<string>שני עצי עבודה נוספים</string>
+		</dict>
+	</dict>
+	<key>%lld files</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>קובץ אחד</string>
+			<key>other</key>
+			<string>%lld קבצים</string>
+			<key>two</key>
+			<string>שני קבצים</string>
+		</dict>
+	</dict>
+	<key>%lld forks</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>fork אחד</string>
+			<key>other</key>
+			<string>%lld forks</string>
+			<key>two</key>
+			<string>שני forks</string>
+		</dict>
+	</dict>
+	<key>%lld keys</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>מפתח אחד</string>
+			<key>other</key>
+			<string>%lld מפתחות</string>
+			<key>two</key>
+			<string>שני מפתחות</string>
+		</dict>
+	</dict>
+	<key>%lld lines</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>שורה אחת</string>
+			<key>other</key>
+			<string>%lld שורות</string>
+			<key>two</key>
+			<string>שתי שורות</string>
+		</dict>
+	</dict>
+	<key>%lld need attention</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>אחד דורש טיפול</string>
+			<key>other</key>
+			<string>%lld דורשים טיפול</string>
+			<key>two</key>
+			<string>שניים דורשים טיפול</string>
+		</dict>
+	</dict>
+	<key>%lld new commits</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>קומיט חדש אחד</string>
+			<key>other</key>
+			<string>%lld קומיטים חדשים</string>
+			<key>two</key>
+			<string>שני קומיטים חדשים</string>
+		</dict>
+	</dict>
+	<key>%lld other contributors</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>תורם נוסף אחד</string>
+			<key>other</key>
+			<string>%lld תורמים נוספים</string>
+			<key>two</key>
+			<string>שני תורמים נוספים</string>
+		</dict>
+	</dict>
+	<key>%lld other people keep</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>אדם נוסף אחד שומר</string>
+			<key>other</key>
+			<string>%lld אנשים נוספים שומרים</string>
+			<key>two</key>
+			<string>שני אנשים נוספים שומרים</string>
+		</dict>
+	</dict>
+	<key>%lld other people keep their credit</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>אדם נוסף שומר על הקרדיט שלו</string>
+			<key>other</key>
+			<string>אנשים נוספים שומרים על הקרדיט שלהם</string>
+			<key>two</key>
+			<string>אנשים נוספים שומרים על הקרדיט שלהם</string>
+		</dict>
+	</dict>
+	<key>%lld percent</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>אחוז אחד</string>
+			<key>other</key>
+			<string>%lld אחוזים</string>
+			<key>two</key>
+			<string>%lld אחוזים</string>
+		</dict>
+	</dict>
+	<key>%lld percent of commits involved AI tools: %@</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>אחוז אחד מהקומיטים כלל כלי AI: %2$@</string>
+			<key>other</key>
+			<string>%1$lld אחוזים מהקומיטים כללו כלי AI: %2$@</string>
+			<key>two</key>
+			<string>%1$lld אחוזים מהקומיטים כללו כלי AI: %2$@</string>
+		</dict>
+	</dict>
+	<key>%lld possible secrets</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>סוד אפשרי אחד</string>
+			<key>other</key>
+			<string>%lld סודות אפשריים</string>
+			<key>two</key>
+			<string>שני סודות אפשריים</string>
+		</dict>
+	</dict>
+	<key>%lld pushes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>דחיפה אחת</string>
+			<key>other</key>
+			<string>%lld דחיפות</string>
+			<key>two</key>
+			<string>שתי דחיפות</string>
+		</dict>
+	</dict>
+	<key>%lld pushes failed.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>דחיפה אחת נכשלה.</string>
+			<key>other</key>
+			<string>%lld דחיפות נכשלו.</string>
+			<key>two</key>
+			<string>שתי דחיפות נכשלו.</string>
+		</dict>
+	</dict>
+	<key>%lld refs</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>ref אחד</string>
+			<key>other</key>
+			<string>%lld refs</string>
+			<key>two</key>
+			<string>שני refs</string>
+		</dict>
+	</dict>
+	<key>%lld repositories</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>מאגר אחד</string>
+			<key>other</key>
+			<string>%lld מאגרים</string>
+			<key>two</key>
+			<string>שני מאגרים</string>
+		</dict>
+	</dict>
+	<key>%lld repositories need cleaning</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>מאגר אחד צריך ניקוי</string>
+			<key>other</key>
+			<string>%lld מאגרים צריכים ניקוי</string>
+			<key>two</key>
+			<string>שני מאגרים צריכים ניקוי</string>
+		</dict>
+	</dict>
+	<key>%lld repositories need cleaning again</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>מאגר אחד צריך שוב ניקוי</string>
+			<key>other</key>
+			<string>%lld מאגרים צריכים שוב ניקוי</string>
+			<key>two</key>
+			<string>שני מאגרים צריכים שוב ניקוי</string>
+		</dict>
+	</dict>
+	<key>%lld repositories need you.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>מאגר אחד ממתין לכם.</string>
+			<key>other</key>
+			<string>%lld מאגרים ממתינים לכם.</string>
+			<key>two</key>
+			<string>שני מאגרים ממתינים לכם.</string>
+		</dict>
+	</dict>
+	<key>%lld repositories ran.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>מאגר אחד הורץ.</string>
+			<key>other</key>
+			<string>%lld מאגרים הורצו.</string>
+			<key>two</key>
+			<string>שני מאגרים הורצו.</string>
+		</dict>
+	</dict>
+	<key>%lld stopped short of pushing</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>אחד נעצר לפני הדחיפה</string>
+			<key>other</key>
+			<string>%lld נעצרו לפני הדחיפה</string>
+			<key>two</key>
+			<string>שניים נעצרו לפני הדחיפה</string>
+		</dict>
+	</dict>
+	<key>%lld worktrees</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>עץ עבודה אחד</string>
+			<key>other</key>
+			<string>%lld עצי עבודה</string>
+			<key>two</key>
+			<string>שני עצי עבודה</string>
+		</dict>
+	</dict>
+	<key>%lld%% of %lld commits had an AI tool as author, co-author, or footer</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>ב-%1$lld%% מתוך הקומיטים (סה״כ %2$lld) היה כלי AI כמחבר, כמחבר שותף או בשורה התחתונה</string>
+			<key>other</key>
+			<string>ב-%1$lld%% מתוך הקומיטים (סה״כ %2$lld) היה כלי AI כמחבר, כמחבר שותף או בשורה התחתונה</string>
+			<key>two</key>
+			<string>ב-%1$lld%% מתוך הקומיטים (סה״כ %2$lld) היה כלי AI כמחבר, כמחבר שותף או בשורה התחתונה</string>
+		</dict>
+	</dict>
+	<key>After a clean, Undo is available here for %lld days.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>אחרי ניקוי, אפשר לבטל כאן במשך יום אחד.</string>
+			<key>other</key>
+			<string>אחרי ניקוי, אפשר לבטל כאן במשך %lld ימים.</string>
+			<key>two</key>
+			<string>אחרי ניקוי, אפשר לבטל כאן במשך יומיים.</string>
+		</dict>
+	</dict>
+	<key>Branch %@: created since the clean, %lld commits not in the undo point</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>ענף %1$@: נוצר אחרי הניקוי, קומיט אחד שאינו בנקודת הביטול</string>
+			<key>other</key>
+			<string>ענף %1$@: נוצר אחרי הניקוי, %2$lld קומיטים שאינם בנקודת הביטול</string>
+			<key>two</key>
+			<string>ענף %1$@: נוצר אחרי הניקוי, שני קומיטים שאינם בנקודת הביטול</string>
+		</dict>
+	</dict>
+	<key>Branch %@: moved since the clean, %lld commits not in the undo point</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>ענף %1$@: זז אחרי הניקוי, קומיט אחד שאינו בנקודת הביטול</string>
+			<key>other</key>
+			<string>ענף %1$@: זז אחרי הניקוי, %2$lld קומיטים שאינם בנקודת הביטול</string>
+			<key>two</key>
+			<string>ענף %1$@: זז אחרי הניקוי, שני קומיטים שאינם בנקודת הביטול</string>
+		</dict>
+	</dict>
+	<key>Newest %lld per repository</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld האחרונים לכל מאגר</string>
+			<key>other</key>
+			<string>%lld האחרונים לכל מאגר</string>
+			<key>two</key>
+			<string>%lld האחרונים לכל מאגר</string>
+		</dict>
+	</dict>
+	<key>None of your %lld descriptions and comments in %@ has an AI co-author line or footer.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>בתיאור או בתגובה היחידים שלכם ב-%2$@ אין שורת מחבר שותף או שורה תחתונה של AI.</string>
+			<key>other</key>
+			<string>באף אחד מ-%1$lld התיאורים והתגובות שלכם ב-%2$@ אין שורת מחבר שותף או שורה תחתונה של AI.</string>
+			<key>two</key>
+			<string>באף אחד משני התיאורים והתגובות שלכם ב-%2$@ אין שורת מחבר שותף או שורה תחתונה של AI.</string>
+		</dict>
+	</dict>
+	<key>Run %lld Repositories?</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>להריץ מאגר אחד?</string>
+			<key>other</key>
+			<string>להריץ %lld מאגרים?</string>
+			<key>two</key>
+			<string>להריץ שני מאגרים?</string>
+		</dict>
+	</dict>
+	<key>Run Finished: %lld Repositories Need You</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>ההרצה הסתיימה: מאגר אחד ממתין לכם</string>
+			<key>other</key>
+			<string>ההרצה הסתיימה: %lld מאגרים ממתינים לכם</string>
+			<key>two</key>
+			<string>ההרצה הסתיימה: שני מאגרים ממתינים לכם</string>
+		</dict>
+	</dict>
+	<key>Showing the newest %lld.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>מוצגים %lld החדשים ביותר.</string>
+			<key>other</key>
+			<string>מוצגים %lld החדשים ביותר.</string>
+			<key>two</key>
+			<string>מוצגים %lld החדשים ביותר.</string>
+		</dict>
+	</dict>
+	<key>Tag %@: created since the clean, %lld commits not in the undo point</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>תגית %1$@: נוצרה אחרי הניקוי, קומיט אחד שאינו בנקודת הביטול</string>
+			<key>other</key>
+			<string>תגית %1$@: נוצרה אחרי הניקוי, %2$lld קומיטים שאינם בנקודת הביטול</string>
+			<key>two</key>
+			<string>תגית %1$@: נוצרה אחרי הניקוי, שני קומיטים שאינם בנקודת הביטול</string>
+		</dict>
+	</dict>
+	<key>Tag %@: moved since the clean, %lld commits not in the undo point</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>תגית %1$@: זזה אחרי הניקוי, קומיט אחד שאינו בנקודת הביטול</string>
+			<key>other</key>
+			<string>תגית %1$@: זזה אחרי הניקוי, %2$lld קומיטים שאינם בנקודת הביטול</string>
+			<key>two</key>
+			<string>תגית %1$@: זזה אחרי הניקוי, שני קומיטים שאינם בנקודת הביטול</string>
+		</dict>
+	</dict>
+	<key>The test copy differs: %@ and %lld more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>עותק הבדיקה שונה: %1$@ ועוד %2$lld</string>
+			<key>other</key>
+			<string>עותק הבדיקה שונה: %1$@ ועוד %2$lld</string>
+			<key>two</key>
+			<string>עותק הבדיקה שונה: %1$@ ועוד %2$lld</string>
+		</dict>
+	</dict>
+	<key>There's no undo point from the last %lld days.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>אין נקודת ביטול מהיום האחרון.</string>
+			<key>other</key>
+			<string>אין נקודת ביטול מ-%lld הימים האחרונים.</string>
+			<key>two</key>
+			<string>אין נקודת ביטול מהיומיים האחרונים.</string>
+		</dict>
+	</dict>
+	<key>Undo puts every branch and tag back as they were before the clean on %@. It's kept for %lld days.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>ביטול מחזיר כל ענף ותגית למצבם לפני הניקוי ב-%1$@. הוא נשמר למשך יום אחד.</string>
+			<key>other</key>
+			<string>ביטול מחזיר כל ענף ותגית למצבם לפני הניקוי ב-%1$@. הוא נשמר למשך %2$lld ימים.</string>
+			<key>two</key>
+			<string>ביטול מחזיר כל ענף ותגית למצבם לפני הניקוי ב-%1$@. הוא נשמר למשך יומיים.</string>
+		</dict>
+	</dict>
+	<key>about %lld hours</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>בערך שעה</string>
+			<key>other</key>
+			<string>בערך %lld שעות</string>
+			<key>two</key>
+			<string>בערך שעתיים</string>
+		</dict>
+	</dict>
+	<key>about %lld minutes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>בערך דקה</string>
+			<key>other</key>
+			<string>בערך %lld דקות</string>
+			<key>two</key>
+			<string>בערך שתי דקות</string>
+		</dict>
+	</dict>
+	<key>and %lld more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>ועוד %lld</string>
+			<key>other</key>
+			<string>ועוד %lld</string>
+			<key>two</key>
+			<string>ועוד %lld</string>
+		</dict>
+	</dict>
+	<key>of %lld commits become yours</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>מתוך קומיט אחד יהפוך לשלכם</string>
+			<key>other</key>
+			<string>מתוך %lld קומיטים יהפכו לשלכם</string>
+			<key>two</key>
+			<string>מתוך שני קומיטים יהפכו לשלכם</string>
+		</dict>
+	</dict>
+	<key>…and %lld more (see the console).</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>…ועוד %lld (ראו את הקונסולה).</string>
+			<key>other</key>
+			<string>…ועוד %lld (ראו את הקונסולה).</string>
+			<key>two</key>
+			<string>…ועוד %lld (ראו את הקונסולה).</string>
+		</dict>
+	</dict>
+	<key>…and %lld more.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>…ועוד %lld.</string>
+			<key>other</key>
+			<string>…ועוד %lld.</string>
+			<key>two</key>
+			<string>…ועוד %lld.</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

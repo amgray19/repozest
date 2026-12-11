@@ -1,0 +1,1426 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>%@ and %lld more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%1$@ a %2$lld další</string>
+			<key>many</key>
+			<string>%1$@ a %2$lld dalšího</string>
+			<key>one</key>
+			<string>%1$@ a %2$lld další</string>
+			<key>other</key>
+			<string>%1$@ a %2$lld dalších</string>
+		</dict>
+	</dict>
+	<key>%@ isn't a verified address on your GitHub account, so %lld commits on %@ won't show on your contribution graph. Add it in GitHub's email settings.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%1$@ není ověřená adresa ve vašem účtu na GitHubu, takže se %2$lld commity na %3$@ nezobrazí v grafu příspěvků. Přidejte ji v nastavení e-mailu na GitHubu.</string>
+			<key>many</key>
+			<string>%1$@ není ověřená adresa ve vašem účtu na GitHubu, takže se %2$lld commitu na %3$@ nezobrazí v grafu příspěvků. Přidejte ji v nastavení e-mailu na GitHubu.</string>
+			<key>one</key>
+			<string>%1$@ není ověřená adresa ve vašem účtu na GitHubu, takže se %2$lld commit na %3$@ nezobrazí v grafu příspěvků. Přidejte ji v nastavení e-mailu na GitHubu.</string>
+			<key>other</key>
+			<string>%1$@ není ověřená adresa ve vašem účtu na GitHubu, takže se %2$lld commitů na %3$@ nezobrazí v grafu příspěvků. Přidejte ji v nastavení e-mailu na GitHubu.</string>
+		</dict>
+	</dict>
+	<key>%@, %lld ready</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%1$@, %2$lld připraveny</string>
+			<key>many</key>
+			<string>%1$@, %2$lld připraveného</string>
+			<key>one</key>
+			<string>%1$@, %2$lld připraven</string>
+			<key>other</key>
+			<string>%1$@, %2$lld připravených</string>
+		</dict>
+	</dict>
+	<key>%lld "Generated with" footer lines remain</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Zbývají %lld řádky zápatí „Generated with“</string>
+			<key>many</key>
+			<string>Zbývá %lld řádku zápatí „Generated with“</string>
+			<key>one</key>
+			<string>Zbývá %lld řádek zápatí „Generated with“</string>
+			<key>other</key>
+			<string>Zbývá %lld řádků zápatí „Generated with“</string>
+		</dict>
+	</dict>
+	<key>%lld AI co-author lines</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld řádky spoluautora od AI</string>
+			<key>many</key>
+			<string>%lld řádku spoluautora od AI</string>
+			<key>one</key>
+			<string>%lld řádek spoluautora od AI</string>
+			<key>other</key>
+			<string>%lld řádků spoluautora od AI</string>
+		</dict>
+	</dict>
+	<key>%lld AI co-author trailers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld trailery spoluautora od AI</string>
+			<key>many</key>
+			<string>%lld traileru spoluautora od AI</string>
+			<key>one</key>
+			<string>%lld trailer spoluautora od AI</string>
+			<key>other</key>
+			<string>%lld trailerů spoluautora od AI</string>
+		</dict>
+	</dict>
+	<key>%lld AI footers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld zápatí od AI</string>
+			<key>many</key>
+			<string>%lld zápatí od AI</string>
+			<key>one</key>
+			<string>%lld zápatí od AI</string>
+			<key>other</key>
+			<string>%lld zápatí od AI</string>
+		</dict>
+	</dict>
+	<key>%lld AI lines left</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Zbývají %lld řádky od AI</string>
+			<key>many</key>
+			<string>Zbývá %lld řádku od AI</string>
+			<key>one</key>
+			<string>Zbývá %lld řádek od AI</string>
+			<key>other</key>
+			<string>Zbývá %lld řádků od AI</string>
+		</dict>
+	</dict>
+	<key>%lld AI trailers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld trailery od AI</string>
+			<key>many</key>
+			<string>%lld traileru od AI</string>
+			<key>one</key>
+			<string>%lld trailer od AI</string>
+			<key>other</key>
+			<string>%lld trailerů od AI</string>
+		</dict>
+	</dict>
+	<key>%lld Co-Authored-By trailers remain from AI tools or you</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Zbývají %lld trailery Co-Authored-By od nástrojů AI nebo od vás</string>
+			<key>many</key>
+			<string>Zbývá %lld traileru Co-Authored-By od nástrojů AI nebo od vás</string>
+			<key>one</key>
+			<string>Zbývá %lld trailer Co-Authored-By od nástrojů AI nebo od vás</string>
+			<key>other</key>
+			<string>Zbývá %lld trailerů Co-Authored-By od nástrojů AI nebo od vás</string>
+		</dict>
+	</dict>
+	<key>%lld Failed Pushes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld neúspěšné pushe</string>
+			<key>many</key>
+			<string>%lld neúspěšného pushe</string>
+			<key>one</key>
+			<string>%lld neúspěšný push</string>
+			<key>other</key>
+			<string>%lld neúspěšných pushů</string>
+		</dict>
+	</dict>
+	<key>%lld Finder .DS_Store files</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld soubory .DS_Store z Finderu</string>
+			<key>many</key>
+			<string>%lld souboru .DS_Store z Finderu</string>
+			<key>one</key>
+			<string>%lld soubor .DS_Store z Finderu</string>
+			<key>other</key>
+			<string>%lld souborů .DS_Store z Finderu</string>
+		</dict>
+	</dict>
+	<key>%lld Repositories Need Cleaning</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld repozitáře potřebují vyčistit</string>
+			<key>many</key>
+			<string>%lld repozitáře potřebuje vyčistit</string>
+			<key>one</key>
+			<string>%lld repozitář potřebuje vyčistit</string>
+			<key>other</key>
+			<string>%lld repozitářů potřebuje vyčistit</string>
+		</dict>
+	</dict>
+	<key>%lld backups</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld zálohy</string>
+			<key>many</key>
+			<string>%lld zálohy</string>
+			<key>one</key>
+			<string>%lld záloha</string>
+			<key>other</key>
+			<string>%lld záloh</string>
+		</dict>
+	</dict>
+	<key>%lld branches</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld větve</string>
+			<key>many</key>
+			<string>%lld větve</string>
+			<key>one</key>
+			<string>%lld větev</string>
+			<key>other</key>
+			<string>%lld větví</string>
+		</dict>
+	</dict>
+	<key>%lld co-author lines to remove</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>řádky spoluautora k odstranění</string>
+			<key>many</key>
+			<string>řádku spoluautora k odstranění</string>
+			<key>one</key>
+			<string>řádek spoluautora k odstranění</string>
+			<key>other</key>
+			<string>řádků spoluautora k odstranění</string>
+		</dict>
+	</dict>
+	<key>%lld co-author, %lld footer lines to remove</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>K odstranění – spoluautoři: %1$lld, řádky zápatí: %2$lld</string>
+			<key>many</key>
+			<string>K odstranění – spoluautoři: %1$lld, řádky zápatí: %2$lld</string>
+			<key>one</key>
+			<string>K odstranění – spoluautoři: %1$lld, řádky zápatí: %2$lld</string>
+			<key>other</key>
+			<string>K odstranění – spoluautoři: %1$lld, řádky zápatí: %2$lld</string>
+		</dict>
+	</dict>
+	<key>%lld commits</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld commity</string>
+			<key>many</key>
+			<string>%lld commitu</string>
+			<key>one</key>
+			<string>%lld commit</string>
+			<key>other</key>
+			<string>%lld commitů</string>
+		</dict>
+	</dict>
+	<key>%lld commits are still not yours</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld commity stále nejsou vaše</string>
+			<key>many</key>
+			<string>%lld commitu stále není vašich</string>
+			<key>one</key>
+			<string>%lld commit stále není váš</string>
+			<key>other</key>
+			<string>%lld commitů stále není vašich</string>
+		</dict>
+	</dict>
+	<key>%lld commits change</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld commity se změní</string>
+			<key>many</key>
+			<string>%lld commitu se změní</string>
+			<key>one</key>
+			<string>%lld commit se změní</string>
+			<key>other</key>
+			<string>%lld commitů se změní</string>
+		</dict>
+	</dict>
+	<key>%lld commits change. Every commit after the first change also gets a new hash.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld commity se změní. Každý commit po první změně také dostane nový hash.</string>
+			<key>many</key>
+			<string>%lld commitu se změní. Každý commit po první změně také dostane nový hash.</string>
+			<key>one</key>
+			<string>%lld commit se změní. Každý commit po první změně také dostane nový hash.</string>
+			<key>other</key>
+			<string>%lld commitů se změní. Každý commit po první změně také dostane nový hash.</string>
+		</dict>
+	</dict>
+	<key>%lld commits on %@ will be yours. They count toward your contribution graph if %@ is a verified address on your GitHub account.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%1$lld commity na %2$@ budou vaše. Počítají se do grafu příspěvků, pokud je %3$@ ověřená adresa ve vašem účtu na GitHubu.</string>
+			<key>many</key>
+			<string>%1$lld commitu na %2$@ bude vašich. Počítají se do grafu příspěvků, pokud je %3$@ ověřená adresa ve vašem účtu na GitHubu.</string>
+			<key>one</key>
+			<string>%1$lld commit na %2$@ bude váš. Počítá se do grafu příspěvků, pokud je %3$@ ověřená adresa ve vašem účtu na GitHubu.</string>
+			<key>other</key>
+			<string>%1$lld commitů na %2$@ bude vašich. Počítají se do grafu příspěvků, pokud je %3$@ ověřená adresa ve vašem účtu na GitHubu.</string>
+		</dict>
+	</dict>
+	<key>%lld commits on %@ will count toward your contribution graph.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%1$lld commity na %2$@ se započítají do grafu příspěvků.</string>
+			<key>many</key>
+			<string>%1$lld commitu na %2$@ se započítá do grafu příspěvků.</string>
+			<key>one</key>
+			<string>%1$lld commit na %2$@ se započítá do grafu příspěvků.</string>
+			<key>other</key>
+			<string>%1$lld commitů na %2$@ se započítá do grafu příspěvků.</string>
+		</dict>
+	</dict>
+	<key>%lld copies on this Mac: %@. Add the one you mean with Add Repositories.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%1$lld kopie na tomto Macu: %2$@. Tu, kterou máte na mysli, přidejte pomocí Přidat repozitáře.</string>
+			<key>many</key>
+			<string>%1$lld kopie na tomto Macu: %2$@. Tu, kterou máte na mysli, přidejte pomocí Přidat repozitáře.</string>
+			<key>one</key>
+			<string>%1$lld kopie na tomto Macu: %2$@. Tu, kterou máte na mysli, přidejte pomocí Přidat repozitáře.</string>
+			<key>other</key>
+			<string>%1$lld kopií na tomto Macu: %2$@. Tu, kterou máte na mysli, přidejte pomocí Přidat repozitáře.</string>
+		</dict>
+	</dict>
+	<key>%lld descriptions and comments</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld popisy a komentáře</string>
+			<key>many</key>
+			<string>%lld popisu a komentáře</string>
+			<key>one</key>
+			<string>%lld popis nebo komentář</string>
+			<key>other</key>
+			<string>%lld popisů a komentářů</string>
+		</dict>
+	</dict>
+	<key>%lld done</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld hotovo</string>
+			<key>many</key>
+			<string>%lld hotovo</string>
+			<key>one</key>
+			<string>%lld hotovo</string>
+			<key>other</key>
+			<string>%lld hotovo</string>
+		</dict>
+	</dict>
+	<key>%lld entries</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld položky</string>
+			<key>many</key>
+			<string>%lld položky</string>
+			<key>one</key>
+			<string>%lld položka</string>
+			<key>other</key>
+			<string>%lld položek</string>
+		</dict>
+	</dict>
+	<key>%lld entries couldn't be read</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld položky se nepodařilo načíst</string>
+			<key>many</key>
+			<string>%lld položky se nepodařilo načíst</string>
+			<key>one</key>
+			<string>%lld položku se nepodařilo načíst</string>
+			<key>other</key>
+			<string>%lld položek se nepodařilo načíst</string>
+		</dict>
+	</dict>
+	<key>%lld extra worktrees</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld další pracovní stromy</string>
+			<key>many</key>
+			<string>%lld dalšího pracovního stromu</string>
+			<key>one</key>
+			<string>%lld další pracovní strom</string>
+			<key>other</key>
+			<string>%lld dalších pracovních stromů</string>
+		</dict>
+	</dict>
+	<key>%lld files</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld soubory</string>
+			<key>many</key>
+			<string>%lld souboru</string>
+			<key>one</key>
+			<string>%lld soubor</string>
+			<key>other</key>
+			<string>%lld souborů</string>
+		</dict>
+	</dict>
+	<key>%lld forks</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld forky</string>
+			<key>many</key>
+			<string>%lld forku</string>
+			<key>one</key>
+			<string>%lld fork</string>
+			<key>other</key>
+			<string>%lld forků</string>
+		</dict>
+	</dict>
+	<key>%lld keys</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld klíče</string>
+			<key>many</key>
+			<string>%lld klíče</string>
+			<key>one</key>
+			<string>%lld klíč</string>
+			<key>other</key>
+			<string>%lld klíčů</string>
+		</dict>
+	</dict>
+	<key>%lld lines</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld řádky</string>
+			<key>many</key>
+			<string>%lld řádku</string>
+			<key>one</key>
+			<string>%lld řádek</string>
+			<key>other</key>
+			<string>%lld řádků</string>
+		</dict>
+	</dict>
+	<key>%lld need attention</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld vyžadují pozornost</string>
+			<key>many</key>
+			<string>%lld vyžaduje pozornost</string>
+			<key>one</key>
+			<string>%lld vyžaduje pozornost</string>
+			<key>other</key>
+			<string>%lld vyžaduje pozornost</string>
+		</dict>
+	</dict>
+	<key>%lld new commits</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld nové commity</string>
+			<key>many</key>
+			<string>%lld nového commitu</string>
+			<key>one</key>
+			<string>%lld nový commit</string>
+			<key>other</key>
+			<string>%lld nových commitů</string>
+		</dict>
+	</dict>
+	<key>%lld other contributors</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld další přispěvatelé</string>
+			<key>many</key>
+			<string>%lld dalšího přispěvatele</string>
+			<key>one</key>
+			<string>%lld další přispěvatel</string>
+			<key>other</key>
+			<string>%lld dalších přispěvatelů</string>
+		</dict>
+	</dict>
+	<key>%lld other people keep</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld další lidé si ponechávají</string>
+			<key>many</key>
+			<string>%lld další osoby si ponechává</string>
+			<key>one</key>
+			<string>%lld další osoba si ponechává</string>
+			<key>other</key>
+			<string>%lld dalších lidí si ponechává</string>
+		</dict>
+	</dict>
+	<key>%lld other people keep their credit</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>dalším lidem zásluhy zůstávají</string>
+			<key>many</key>
+			<string>dalším lidem zásluhy zůstávají</string>
+			<key>one</key>
+			<string>další osobě zásluhy zůstávají</string>
+			<key>other</key>
+			<string>dalším lidem zásluhy zůstávají</string>
+		</dict>
+	</dict>
+	<key>%lld percent</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld procenta</string>
+			<key>many</key>
+			<string>%lld procenta</string>
+			<key>one</key>
+			<string>%lld procento</string>
+			<key>other</key>
+			<string>%lld procent</string>
+		</dict>
+	</dict>
+	<key>%lld percent of commits involved AI tools: %@</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%1$lld procenta commitů zahrnovalo nástroje AI: %2$@</string>
+			<key>many</key>
+			<string>%1$lld procenta commitů zahrnovalo nástroje AI: %2$@</string>
+			<key>one</key>
+			<string>%1$lld procento commitů zahrnovalo nástroje AI: %2$@</string>
+			<key>other</key>
+			<string>%1$lld procent commitů zahrnovalo nástroje AI: %2$@</string>
+		</dict>
+	</dict>
+	<key>%lld possible secrets</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld možné tajné údaje</string>
+			<key>many</key>
+			<string>%lld možného tajného údaje</string>
+			<key>one</key>
+			<string>%lld možný tajný údaj</string>
+			<key>other</key>
+			<string>%lld možných tajných údajů</string>
+		</dict>
+	</dict>
+	<key>%lld pushes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld pushe</string>
+			<key>many</key>
+			<string>%lld pushe</string>
+			<key>one</key>
+			<string>%lld push</string>
+			<key>other</key>
+			<string>%lld pushů</string>
+		</dict>
+	</dict>
+	<key>%lld pushes failed.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld pushe selhaly.</string>
+			<key>many</key>
+			<string>%lld pushe selhalo.</string>
+			<key>one</key>
+			<string>%lld push selhal.</string>
+			<key>other</key>
+			<string>%lld pushů selhalo.</string>
+		</dict>
+	</dict>
+	<key>%lld refs</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld reference</string>
+			<key>many</key>
+			<string>%lld reference</string>
+			<key>one</key>
+			<string>%lld reference</string>
+			<key>other</key>
+			<string>%lld referencí</string>
+		</dict>
+	</dict>
+	<key>%lld repositories</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld repozitáře</string>
+			<key>many</key>
+			<string>%lld repozitáře</string>
+			<key>one</key>
+			<string>%lld repozitář</string>
+			<key>other</key>
+			<string>%lld repozitářů</string>
+		</dict>
+	</dict>
+	<key>%lld repositories need cleaning</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld repozitáře potřebují vyčistit</string>
+			<key>many</key>
+			<string>%lld repozitáře potřebuje vyčistit</string>
+			<key>one</key>
+			<string>%lld repozitář potřebuje vyčistit</string>
+			<key>other</key>
+			<string>%lld repozitářů potřebuje vyčistit</string>
+		</dict>
+	</dict>
+	<key>%lld repositories need cleaning again</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld repozitáře potřebují znovu vyčistit</string>
+			<key>many</key>
+			<string>%lld repozitáře potřebuje znovu vyčistit</string>
+			<key>one</key>
+			<string>%lld repozitář potřebuje znovu vyčistit</string>
+			<key>other</key>
+			<string>%lld repozitářů potřebuje znovu vyčistit</string>
+		</dict>
+	</dict>
+	<key>%lld repositories need you.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld repozitáře vás vyžadují.</string>
+			<key>many</key>
+			<string>%lld repozitáře vás vyžaduje.</string>
+			<key>one</key>
+			<string>%lld repozitář vás vyžaduje.</string>
+			<key>other</key>
+			<string>%lld repozitářů vás vyžaduje.</string>
+		</dict>
+	</dict>
+	<key>%lld repositories ran.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Zpracovány %lld repozitáře.</string>
+			<key>many</key>
+			<string>Zpracováno %lld repozitáře.</string>
+			<key>one</key>
+			<string>Zpracován %lld repozitář.</string>
+			<key>other</key>
+			<string>Zpracováno %lld repozitářů.</string>
+		</dict>
+	</dict>
+	<key>%lld stopped short of pushing</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld zastaveno před pushem</string>
+			<key>many</key>
+			<string>%lld zastaveno před pushem</string>
+			<key>one</key>
+			<string>%lld zastaveno před pushem</string>
+			<key>other</key>
+			<string>%lld zastaveno před pushem</string>
+		</dict>
+	</dict>
+	<key>%lld worktrees</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld pracovní stromy</string>
+			<key>many</key>
+			<string>%lld pracovního stromu</string>
+			<key>one</key>
+			<string>%lld pracovní strom</string>
+			<key>other</key>
+			<string>%lld pracovních stromů</string>
+		</dict>
+	</dict>
+	<key>%lld%% of %lld commits had an AI tool as author, co-author, or footer</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%1$lld%% z %2$lld commitů mělo nástroj AI jako autora, spoluautora nebo v zápatí</string>
+			<key>many</key>
+			<string>%1$lld%% z %2$lld commitu mělo nástroj AI jako autora, spoluautora nebo v zápatí</string>
+			<key>one</key>
+			<string>%1$lld%% z %2$lld commitu mělo nástroj AI jako autora, spoluautora nebo v zápatí</string>
+			<key>other</key>
+			<string>%1$lld%% z %2$lld commitů mělo nástroj AI jako autora, spoluautora nebo v zápatí</string>
+		</dict>
+	</dict>
+	<key>After a clean, Undo is available here for %lld days.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Po čištění je zde Odvolat k dispozici %lld dny.</string>
+			<key>many</key>
+			<string>Po čištění je zde Odvolat k dispozici %lld dne.</string>
+			<key>one</key>
+			<string>Po čištění je zde Odvolat k dispozici %lld den.</string>
+			<key>other</key>
+			<string>Po čištění je zde Odvolat k dispozici %lld dnů.</string>
+		</dict>
+	</dict>
+	<key>Branch %@: created since the clean, %lld commits not in the undo point</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Větev %1$@: vytvořena po čištění, %2$lld commity nejsou v bodu vrácení</string>
+			<key>many</key>
+			<string>Větev %1$@: vytvořena po čištění, %2$lld commitu není v bodu vrácení</string>
+			<key>one</key>
+			<string>Větev %1$@: vytvořena po čištění, %2$lld commit není v bodu vrácení</string>
+			<key>other</key>
+			<string>Větev %1$@: vytvořena po čištění, %2$lld commitů není v bodu vrácení</string>
+		</dict>
+	</dict>
+	<key>Branch %@: moved since the clean, %lld commits not in the undo point</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Větev %1$@: posunuta po čištění, %2$lld commity nejsou v bodu vrácení</string>
+			<key>many</key>
+			<string>Větev %1$@: posunuta po čištění, %2$lld commitu není v bodu vrácení</string>
+			<key>one</key>
+			<string>Větev %1$@: posunuta po čištění, %2$lld commit není v bodu vrácení</string>
+			<key>other</key>
+			<string>Větev %1$@: posunuta po čištění, %2$lld commitů není v bodu vrácení</string>
+		</dict>
+	</dict>
+	<key>Newest %lld per repository</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld nejnovější na repozitář</string>
+			<key>many</key>
+			<string>%lld nejnovějšího na repozitář</string>
+			<key>one</key>
+			<string>%lld nejnovější na repozitář</string>
+			<key>other</key>
+			<string>%lld nejnovějších na repozitář</string>
+		</dict>
+	</dict>
+	<key>None of your %lld descriptions and comments in %@ has an AI co-author line or footer.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Žádný z vašich popisů a komentářů (celkem %1$lld) v %2$@ neobsahuje řádek spoluautora od AI ani zápatí.</string>
+			<key>many</key>
+			<string>Žádný z vašich popisů a komentářů (celkem %1$lld) v %2$@ neobsahuje řádek spoluautora od AI ani zápatí.</string>
+			<key>one</key>
+			<string>Žádný z vašich popisů a komentářů (celkem %1$lld) v %2$@ neobsahuje řádek spoluautora od AI ani zápatí.</string>
+			<key>other</key>
+			<string>Žádný z vašich popisů a komentářů (celkem %1$lld) v %2$@ neobsahuje řádek spoluautora od AI ani zápatí.</string>
+		</dict>
+	</dict>
+	<key>Run %lld Repositories?</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Spustit %lld repozitáře?</string>
+			<key>many</key>
+			<string>Spustit %lld repozitáře?</string>
+			<key>one</key>
+			<string>Spustit %lld repozitář?</string>
+			<key>other</key>
+			<string>Spustit %lld repozitářů?</string>
+		</dict>
+	</dict>
+	<key>Run Finished: %lld Repositories Need You</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Spuštění dokončeno: %lld repozitáře vás vyžadují</string>
+			<key>many</key>
+			<string>Spuštění dokončeno: %lld repozitáře vás vyžaduje</string>
+			<key>one</key>
+			<string>Spuštění dokončeno: %lld repozitář vás vyžaduje</string>
+			<key>other</key>
+			<string>Spuštění dokončeno: %lld repozitářů vás vyžaduje</string>
+		</dict>
+	</dict>
+	<key>Showing the newest %lld.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Zobrazují se %lld nejnovější.</string>
+			<key>many</key>
+			<string>Zobrazuje se %lld nejnovějšího.</string>
+			<key>one</key>
+			<string>Zobrazuje se %lld nejnovější.</string>
+			<key>other</key>
+			<string>Zobrazuje se %lld nejnovějších.</string>
+		</dict>
+	</dict>
+	<key>Tag %@: created since the clean, %lld commits not in the undo point</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Tag %1$@: vytvořen po čištění, %2$lld commity nejsou v bodu vrácení</string>
+			<key>many</key>
+			<string>Tag %1$@: vytvořen po čištění, %2$lld commitu není v bodu vrácení</string>
+			<key>one</key>
+			<string>Tag %1$@: vytvořen po čištění, %2$lld commit není v bodu vrácení</string>
+			<key>other</key>
+			<string>Tag %1$@: vytvořen po čištění, %2$lld commitů není v bodu vrácení</string>
+		</dict>
+	</dict>
+	<key>Tag %@: moved since the clean, %lld commits not in the undo point</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Tag %1$@: posunut po čištění, %2$lld commity nejsou v bodu vrácení</string>
+			<key>many</key>
+			<string>Tag %1$@: posunut po čištění, %2$lld commitu není v bodu vrácení</string>
+			<key>one</key>
+			<string>Tag %1$@: posunut po čištění, %2$lld commit není v bodu vrácení</string>
+			<key>other</key>
+			<string>Tag %1$@: posunut po čištění, %2$lld commitů není v bodu vrácení</string>
+		</dict>
+	</dict>
+	<key>The test copy differs: %@ and %lld more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Zkušební kopie se liší: %1$@ a %2$lld další</string>
+			<key>many</key>
+			<string>Zkušební kopie se liší: %1$@ a %2$lld dalšího</string>
+			<key>one</key>
+			<string>Zkušební kopie se liší: %1$@ a %2$lld další</string>
+			<key>other</key>
+			<string>Zkušební kopie se liší: %1$@ a %2$lld dalších</string>
+		</dict>
+	</dict>
+	<key>There's no undo point from the last %lld days.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Za poslední %lld dny není žádný bod vrácení.</string>
+			<key>many</key>
+			<string>Za posledního %lld dne není žádný bod vrácení.</string>
+			<key>one</key>
+			<string>Za poslední %lld den není žádný bod vrácení.</string>
+			<key>other</key>
+			<string>Za posledních %lld dnů není žádný bod vrácení.</string>
+		</dict>
+	</dict>
+	<key>Undo puts every branch and tag back as they were before the clean on %@. It's kept for %lld days.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Odvolání vrátí každou větev a tag do stavu před čištěním (%1$@). Uchovává se %2$lld dny.</string>
+			<key>many</key>
+			<string>Odvolání vrátí každou větev a tag do stavu před čištěním (%1$@). Uchovává se %2$lld dne.</string>
+			<key>one</key>
+			<string>Odvolání vrátí každou větev a tag do stavu před čištěním (%1$@). Uchovává se %2$lld den.</string>
+			<key>other</key>
+			<string>Odvolání vrátí každou větev a tag do stavu před čištěním (%1$@). Uchovává se %2$lld dnů.</string>
+		</dict>
+	</dict>
+	<key>about %lld hours</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>asi %lld hodiny</string>
+			<key>many</key>
+			<string>asi %lld hodiny</string>
+			<key>one</key>
+			<string>asi %lld hodina</string>
+			<key>other</key>
+			<string>asi %lld hodin</string>
+		</dict>
+	</dict>
+	<key>about %lld minutes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>asi %lld minuty</string>
+			<key>many</key>
+			<string>asi %lld minuty</string>
+			<key>one</key>
+			<string>asi %lld minuta</string>
+			<key>other</key>
+			<string>asi %lld minut</string>
+		</dict>
+	</dict>
+	<key>and %lld more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>a %lld další</string>
+			<key>many</key>
+			<string>a %lld dalšího</string>
+			<key>one</key>
+			<string>a %lld další</string>
+			<key>other</key>
+			<string>a %lld dalších</string>
+		</dict>
+	</dict>
+	<key>of %lld commits become yours</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>z %lld commitů bude vašich</string>
+			<key>many</key>
+			<string>z %lld commitu bude vašich</string>
+			<key>one</key>
+			<string>z %lld commitu bude vašich</string>
+			<key>other</key>
+			<string>z %lld commitů bude vašich</string>
+		</dict>
+	</dict>
+	<key>…and %lld more (see the console).</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>…a %lld další (viz konzole).</string>
+			<key>many</key>
+			<string>…a %lld dalšího (viz konzole).</string>
+			<key>one</key>
+			<string>…a %lld další (viz konzole).</string>
+			<key>other</key>
+			<string>…a %lld dalších (viz konzole).</string>
+		</dict>
+	</dict>
+	<key>…and %lld more.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>…a %lld další.</string>
+			<key>many</key>
+			<string>…a %lld dalšího.</string>
+			<key>one</key>
+			<string>…a %lld další.</string>
+			<key>other</key>
+			<string>…a %lld dalších.</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

@@ -42,6 +42,10 @@ struct HelpView: View {
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
+                        if Bundle.main.preferredLocalizations.first != "en" {
+                            Text("This translation was made by machine. Where it is unclear, the English text applies. To use RepoZest in English, open System Settings > General > Language & Region > Applications.")
+                                .font(.footnote).foregroundStyle(.secondary).padding(.top, 12)
+                        }
                     }
                     .frame(maxWidth: 640, alignment: .leading)
                     .padding(32)

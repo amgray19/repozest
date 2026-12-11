@@ -1,0 +1,5 @@
+"NSDesktopFolderUsageDescription" = "RepoZest bereinigt Repositorys, die du auswählst.";
+"NSDocumentsFolderUsageDescription" = "RepoZest bereinigt Repositorys, die du auswählst.";
+"NSDownloadsFolderUsageDescription" = "RepoZest bereinigt Repositorys, die du auswählst.";
+"NSNetworkVolumesUsageDescription" = "RepoZest sichert Backups von Repositorys auf deinem NAS.";
+"NSRemovableVolumesUsageDescription" = "RepoZest bereinigt Repositorys, die du auswählst.";

@@ -1,0 +1,5 @@
+"NSDesktopFolderUsageDescription" = "A RepoZest az Ön által kiválasztott tárolókat tisztítja.";
+"NSDocumentsFolderUsageDescription" = "A RepoZest az Ön által kiválasztott tárolókat tisztítja.";
+"NSDownloadsFolderUsageDescription" = "A RepoZest az Ön által kiválasztott tárolókat tisztítja.";
+"NSNetworkVolumesUsageDescription" = "A RepoZest a tárolókról biztonsági mentést készít az Ön NAS-ára.";
+"NSRemovableVolumesUsageDescription" = "A RepoZest az Ön által kiválasztott tárolókat tisztítja.";

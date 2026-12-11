@@ -422,6 +422,7 @@
 "Other Email Addresses" = "Other Email Addresses";
 "Other people may have copies. A force-push leaves their clones and forks on the old history until they clone again." = "Other people may have copies. A force-push leaves their clones and forks on the old history until they clone again.";
 "Other people may have copies. After a force-push they need to clone again." = "Other people may have copies. After a force-push they need to clone again.";
+"Other people whose credit is kept: %lld" = "Other people whose credit is kept: %lld";
 "Others kept" = "Others kept";
 "Outcome" = "Outcome";
 "Output from rsync, git-filter-repo, and git push appears here." = "Output from rsync, git-filter-repo, and git push appears here.";
@@ -578,9 +579,9 @@
 "Stop after the current repository finishes" = "Stop after the current repository finishes";
 "Stopped" = "Stopped";
 "Stopped: %@" = "Stopped: %@";
-"Stopped: remote ahead (alreadyRewritten)" = "Stopped: remote ahead (alreadyRewritten)";
-"Stopped: remote ahead (behind)" = "Stopped: remote ahead (behind)";
-"Stopped: remote ahead (diverged)" = "Stopped: remote ahead (diverged)";
+"Stopped: the remote has newer commits" = "Stopped: the remote has newer commits";
+"Stopped: the remote was already cleaned" = "Stopped: the remote was already cleaned";
+"Stopped: this copy and the remote both have new commits" = "Stopped: this copy and the remote both have new commits";
 "Stopping" = "Stopping";
 "Strip Files Over 95 MB…" = "Strip Files Over 95 MB…";
 "Strip and Push" = "Strip and Push";
@@ -639,6 +640,7 @@
 "This repository already has its own commit-msg hook." = "This repository already has its own commit-msg hook.";
 "This repository has extra worktrees (git worktree list), so it can't be backed up. Remove them first." = "This repository has extra worktrees (git worktree list), so it can't be backed up. Remove them first.";
 "This repository keeps its hooks in %@ (core.hooksPath), so RepoZest leaves them alone." = "This repository keeps its hooks in %@ (core.hooksPath), so RepoZest leaves them alone.";
+"This translation was made by machine. Where it is unclear, the English text applies. To use RepoZest in English, open System Settings > General > Language & Region > Applications." = "This translation was made by machine. Where it is unclear, the English text applies. To use RepoZest in English, open System Settings > General > Language & Region > Applications.";
 "Ticked items are removed in the next clean: files from every commit (your copy here stays), keys replaced with ***REMOVED***. Removing a key from history doesn't make it safe. Revoke or rotate each one." = "Ticked items are removed in the next clean: files from every commit (your copy here stays), keys replaced with ***REMOVED***. Removing a key from history doesn't make it safe. Revoke or rotate each one.";
 "Token from" = "Token from";
 "Total" = "Total";

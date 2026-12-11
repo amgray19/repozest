@@ -1,0 +1,5 @@
+"NSDesktopFolderUsageDescription" = "RepoZest nettoie les dépôts que vous sélectionnez.";
+"NSDocumentsFolderUsageDescription" = "RepoZest nettoie les dépôts que vous sélectionnez.";
+"NSDownloadsFolderUsageDescription" = "RepoZest nettoie les dépôts que vous sélectionnez.";
+"NSNetworkVolumesUsageDescription" = "RepoZest sauvegarde des dépôts sur votre NAS.";
+"NSRemovableVolumesUsageDescription" = "RepoZest nettoie les dépôts que vous sélectionnez.";

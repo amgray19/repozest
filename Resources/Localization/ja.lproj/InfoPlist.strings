@@ -1,0 +1,5 @@
+"NSDesktopFolderUsageDescription" = "RepoZestは選択したリポジトリをクリーンアップします。";
+"NSDocumentsFolderUsageDescription" = "RepoZestは選択したリポジトリをクリーンアップします。";
+"NSDownloadsFolderUsageDescription" = "RepoZestは選択したリポジトリをクリーンアップします。";
+"NSNetworkVolumesUsageDescription" = "RepoZestはリポジトリをNASにバックアップします。";
+"NSRemovableVolumesUsageDescription" = "RepoZestは選択したリポジトリをクリーンアップします。";

@@ -1,0 +1,5 @@
+"NSDesktopFolderUsageDescription" = "RepoZest 會清理你選取的儲存庫。";
+"NSDocumentsFolderUsageDescription" = "RepoZest 會清理你選取的儲存庫。";
+"NSDownloadsFolderUsageDescription" = "RepoZest 會清理你選取的儲存庫。";
+"NSNetworkVolumesUsageDescription" = "RepoZest 會將儲存庫備份到你的 NAS。";
+"NSRemovableVolumesUsageDescription" = "RepoZest 會清理你選取的儲存庫。";

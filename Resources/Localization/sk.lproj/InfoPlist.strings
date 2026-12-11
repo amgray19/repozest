@@ -1,0 +1,5 @@
+"NSDesktopFolderUsageDescription" = "RepoZest čistí repozitáre, ktoré vyberiete.";
+"NSDocumentsFolderUsageDescription" = "RepoZest čistí repozitáre, ktoré vyberiete.";
+"NSDownloadsFolderUsageDescription" = "RepoZest čistí repozitáre, ktoré vyberiete.";
+"NSNetworkVolumesUsageDescription" = "RepoZest zálohuje repozitáre na váš NAS.";
+"NSRemovableVolumesUsageDescription" = "RepoZest čistí repozitáre, ktoré vyberiete.";

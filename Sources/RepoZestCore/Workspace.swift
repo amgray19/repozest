@@ -251,7 +251,7 @@ public struct Workspace: @unchecked Sendable {
         let i = try await e.inspect(r)
         guard i.isClean else { throw Failure("Verification failed, so nothing was pushed. Run repozest undo \(r) to put it back.") }
         if p.setRepoEmail { try await e.setLocalIdentity(r) }
-        events.say("Verified clean. \(plural(i.analysis.kept, "other person keeps", "other people keep")) their credit.")
+        events.say("Verified clean. \(plural(i.analysis.kept, "other person keeps", "other people keep", english: true)) their credit.")
         guard push, !i.origin.isEmpty else { events.say("Not pushed."); return CleanOutcome(path: r, inspection: i, pushed: false) }
         let big = try await e.largeFiles(r)
         if !big.isEmpty { throw Failure("Not pushed: \(big.map(\.path).joined(separator: ", ")) exceed GitHub's 100 MB limit.") }

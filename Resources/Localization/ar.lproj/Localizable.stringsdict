@@ -1,0 +1,1710 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>%@ and %lld more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%1$@ و%2$lld غيرها</string>
+			<key>many</key>
+			<string>%1$@ و%2$lld غيرها</string>
+			<key>one</key>
+			<string>%1$@ و%2$lld غيرها</string>
+			<key>other</key>
+			<string>%1$@ و%2$lld غيرها</string>
+			<key>two</key>
+			<string>%1$@ و%2$lld غيرها</string>
+			<key>zero</key>
+			<string>%1$@ و%2$lld غيرها</string>
+		</dict>
+	</dict>
+	<key>%@ isn't a verified address on your GitHub account, so %lld commits on %@ won't show on your contribution graph. Add it in GitHub's email settings.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%1$@ ليس عنوانًا مُتحقَّقًا منه في حسابك على GitHub، لذا لن تظهر إيداعات على %3$@ في مخطط مساهماتك (العدد: %2$lld). أضفه في إعدادات البريد الإلكتروني على GitHub.</string>
+			<key>many</key>
+			<string>%1$@ ليس عنوانًا مُتحقَّقًا منه في حسابك على GitHub، لذا لن تظهر إيداعات على %3$@ في مخطط مساهماتك (العدد: %2$lld). أضفه في إعدادات البريد الإلكتروني على GitHub.</string>
+			<key>one</key>
+			<string>%1$@ ليس عنوانًا مُتحقَّقًا منه في حسابك على GitHub، لذا لن تظهر إيداعات على %3$@ في مخطط مساهماتك (العدد: %2$lld). أضفه في إعدادات البريد الإلكتروني على GitHub.</string>
+			<key>other</key>
+			<string>%1$@ ليس عنوانًا مُتحقَّقًا منه في حسابك على GitHub، لذا لن تظهر إيداعات على %3$@ في مخطط مساهماتك (العدد: %2$lld). أضفه في إعدادات البريد الإلكتروني على GitHub.</string>
+			<key>two</key>
+			<string>%1$@ ليس عنوانًا مُتحقَّقًا منه في حسابك على GitHub، لذا لن تظهر إيداعات على %3$@ في مخطط مساهماتك (العدد: %2$lld). أضفه في إعدادات البريد الإلكتروني على GitHub.</string>
+			<key>zero</key>
+			<string>%1$@ ليس عنوانًا مُتحقَّقًا منه في حسابك على GitHub، لذا لن تظهر إيداعات على %3$@ في مخطط مساهماتك (العدد: %2$lld). أضفه في إعدادات البريد الإلكتروني على GitHub.</string>
+		</dict>
+	</dict>
+	<key>%@, %lld ready</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%1$@، الجاهز: %2$lld</string>
+			<key>many</key>
+			<string>%1$@، الجاهز: %2$lld</string>
+			<key>one</key>
+			<string>%1$@، الجاهز: %2$lld</string>
+			<key>other</key>
+			<string>%1$@، الجاهز: %2$lld</string>
+			<key>two</key>
+			<string>%1$@، الجاهز: %2$lld</string>
+			<key>zero</key>
+			<string>%1$@، الجاهز: %2$lld</string>
+		</dict>
+	</dict>
+	<key>%lld "Generated with" footer lines remain</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>أسطر تذييل “Generated with” المتبقية: %lld</string>
+			<key>many</key>
+			<string>أسطر تذييل “Generated with” المتبقية: %lld</string>
+			<key>one</key>
+			<string>أسطر تذييل “Generated with” المتبقية: %lld</string>
+			<key>other</key>
+			<string>أسطر تذييل “Generated with” المتبقية: %lld</string>
+			<key>two</key>
+			<string>أسطر تذييل “Generated with” المتبقية: %lld</string>
+			<key>zero</key>
+			<string>أسطر تذييل “Generated with” المتبقية: %lld</string>
+		</dict>
+	</dict>
+	<key>%lld AI co-author lines</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld أسطر مؤلف مشارك للذكاء الاصطناعي</string>
+			<key>many</key>
+			<string>%lld سطر مؤلف مشارك للذكاء الاصطناعي</string>
+			<key>one</key>
+			<string>سطر مؤلف مشارك واحد للذكاء الاصطناعي</string>
+			<key>other</key>
+			<string>%lld سطر مؤلف مشارك للذكاء الاصطناعي</string>
+			<key>two</key>
+			<string>سطرا مؤلف مشارك للذكاء الاصطناعي</string>
+			<key>zero</key>
+			<string>لا أسطر مؤلف مشارك للذكاء الاصطناعي</string>
+		</dict>
+	</dict>
+	<key>%lld AI co-author trailers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld أسطر تذييلية للمؤلف المشارك للذكاء الاصطناعي</string>
+			<key>many</key>
+			<string>%lld سطرًا تذييليًا للمؤلف المشارك للذكاء الاصطناعي</string>
+			<key>one</key>
+			<string>سطر تذييلي واحد للمؤلف المشارك للذكاء الاصطناعي</string>
+			<key>other</key>
+			<string>%lld سطر تذييلي للمؤلف المشارك للذكاء الاصطناعي</string>
+			<key>two</key>
+			<string>سطران تذييليان للمؤلف المشارك للذكاء الاصطناعي</string>
+			<key>zero</key>
+			<string>لا أسطر تذييلية للمؤلف المشارك للذكاء الاصطناعي</string>
+		</dict>
+	</dict>
+	<key>%lld AI footers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld تذييلات للذكاء الاصطناعي</string>
+			<key>many</key>
+			<string>%lld تذييلاً للذكاء الاصطناعي</string>
+			<key>one</key>
+			<string>تذييل واحد للذكاء الاصطناعي</string>
+			<key>other</key>
+			<string>%lld تذييل للذكاء الاصطناعي</string>
+			<key>two</key>
+			<string>تذييلان للذكاء الاصطناعي</string>
+			<key>zero</key>
+			<string>لا تذييلات للذكاء الاصطناعي</string>
+		</dict>
+	</dict>
+	<key>%lld AI lines left</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>أسطر الذكاء الاصطناعي المتبقية: %lld</string>
+			<key>many</key>
+			<string>أسطر الذكاء الاصطناعي المتبقية: %lld</string>
+			<key>one</key>
+			<string>أسطر الذكاء الاصطناعي المتبقية: %lld</string>
+			<key>other</key>
+			<string>أسطر الذكاء الاصطناعي المتبقية: %lld</string>
+			<key>two</key>
+			<string>أسطر الذكاء الاصطناعي المتبقية: %lld</string>
+			<key>zero</key>
+			<string>أسطر الذكاء الاصطناعي المتبقية: %lld</string>
+		</dict>
+	</dict>
+	<key>%lld AI trailers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld أسطر تذييلية للذكاء الاصطناعي</string>
+			<key>many</key>
+			<string>%lld سطرًا تذييليًا للذكاء الاصطناعي</string>
+			<key>one</key>
+			<string>سطر تذييلي واحد للذكاء الاصطناعي</string>
+			<key>other</key>
+			<string>%lld سطر تذييلي للذكاء الاصطناعي</string>
+			<key>two</key>
+			<string>سطران تذييليان للذكاء الاصطناعي</string>
+			<key>zero</key>
+			<string>لا أسطر تذييلية للذكاء الاصطناعي</string>
+		</dict>
+	</dict>
+	<key>%lld Co-Authored-By trailers remain from AI tools or you</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>أسطر Co-Authored-By المتبقية من أدوات الذكاء الاصطناعي أو منك: %lld</string>
+			<key>many</key>
+			<string>أسطر Co-Authored-By المتبقية من أدوات الذكاء الاصطناعي أو منك: %lld</string>
+			<key>one</key>
+			<string>أسطر Co-Authored-By المتبقية من أدوات الذكاء الاصطناعي أو منك: %lld</string>
+			<key>other</key>
+			<string>أسطر Co-Authored-By المتبقية من أدوات الذكاء الاصطناعي أو منك: %lld</string>
+			<key>two</key>
+			<string>أسطر Co-Authored-By المتبقية من أدوات الذكاء الاصطناعي أو منك: %lld</string>
+			<key>zero</key>
+			<string>أسطر Co-Authored-By المتبقية من أدوات الذكاء الاصطناعي أو منك: %lld</string>
+		</dict>
+	</dict>
+	<key>%lld Failed Pushes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>عمليات الدفع الفاشلة: %lld</string>
+			<key>many</key>
+			<string>عمليات الدفع الفاشلة: %lld</string>
+			<key>one</key>
+			<string>عمليات الدفع الفاشلة: %lld</string>
+			<key>other</key>
+			<string>عمليات الدفع الفاشلة: %lld</string>
+			<key>two</key>
+			<string>عمليات الدفع الفاشلة: %lld</string>
+			<key>zero</key>
+			<string>عمليات الدفع الفاشلة: %lld</string>
+		</dict>
+	</dict>
+	<key>%lld Finder .DS_Store files</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld ملفات .DS_Store من Finder</string>
+			<key>many</key>
+			<string>%lld ملف .DS_Store من Finder</string>
+			<key>one</key>
+			<string>ملف .DS_Store واحد من Finder</string>
+			<key>other</key>
+			<string>%lld ملف .DS_Store من Finder</string>
+			<key>two</key>
+			<string>ملفا .DS_Store من Finder</string>
+			<key>zero</key>
+			<string>لا ملفات .DS_Store من Finder</string>
+		</dict>
+	</dict>
+	<key>%lld Repositories Need Cleaning</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>مستودعات تحتاج إلى تنظيف: %lld</string>
+			<key>many</key>
+			<string>مستودعات تحتاج إلى تنظيف: %lld</string>
+			<key>one</key>
+			<string>مستودعات تحتاج إلى تنظيف: %lld</string>
+			<key>other</key>
+			<string>مستودعات تحتاج إلى تنظيف: %lld</string>
+			<key>two</key>
+			<string>مستودعات تحتاج إلى تنظيف: %lld</string>
+			<key>zero</key>
+			<string>مستودعات تحتاج إلى تنظيف: %lld</string>
+		</dict>
+	</dict>
+	<key>%lld backups</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld نسخ احتياطية</string>
+			<key>many</key>
+			<string>%lld نسخة احتياطية</string>
+			<key>one</key>
+			<string>نسخة احتياطية واحدة</string>
+			<key>other</key>
+			<string>%lld نسخة احتياطية</string>
+			<key>two</key>
+			<string>نسختان احتياطيتان</string>
+			<key>zero</key>
+			<string>لا نسخ احتياطية</string>
+		</dict>
+	</dict>
+	<key>%lld branches</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld فروع</string>
+			<key>many</key>
+			<string>%lld فرعًا</string>
+			<key>one</key>
+			<string>فرع واحد</string>
+			<key>other</key>
+			<string>%lld فرع</string>
+			<key>two</key>
+			<string>فرعان</string>
+			<key>zero</key>
+			<string>لا فروع</string>
+		</dict>
+	</dict>
+	<key>%lld co-author lines to remove</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>أسطر مؤلف مشارك للإزالة</string>
+			<key>many</key>
+			<string>سطر مؤلف مشارك للإزالة</string>
+			<key>one</key>
+			<string>سطر مؤلف مشارك للإزالة</string>
+			<key>other</key>
+			<string>سطر مؤلف مشارك للإزالة</string>
+			<key>two</key>
+			<string>سطرا مؤلف مشارك للإزالة</string>
+			<key>zero</key>
+			<string>أسطر مؤلف مشارك للإزالة</string>
+		</dict>
+	</dict>
+	<key>%lld co-author, %lld footer lines to remove</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>للإزالة: أسطر المؤلف المشارك %1$lld، أسطر التذييل %2$lld</string>
+			<key>many</key>
+			<string>للإزالة: أسطر المؤلف المشارك %1$lld، أسطر التذييل %2$lld</string>
+			<key>one</key>
+			<string>للإزالة: أسطر المؤلف المشارك %1$lld، أسطر التذييل %2$lld</string>
+			<key>other</key>
+			<string>للإزالة: أسطر المؤلف المشارك %1$lld، أسطر التذييل %2$lld</string>
+			<key>two</key>
+			<string>للإزالة: أسطر المؤلف المشارك %1$lld، أسطر التذييل %2$lld</string>
+			<key>zero</key>
+			<string>للإزالة: أسطر المؤلف المشارك %1$lld، أسطر التذييل %2$lld</string>
+		</dict>
+	</dict>
+	<key>%lld commits</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld إيداعات</string>
+			<key>many</key>
+			<string>%lld إيداعًا</string>
+			<key>one</key>
+			<string>إيداع واحد</string>
+			<key>other</key>
+			<string>%lld إيداع</string>
+			<key>two</key>
+			<string>إيداعان</string>
+			<key>zero</key>
+			<string>لا إيداعات</string>
+		</dict>
+	</dict>
+	<key>%lld commits are still not yours</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>إيداعات ليست لك بعد: %lld</string>
+			<key>many</key>
+			<string>إيداعات ليست لك بعد: %lld</string>
+			<key>one</key>
+			<string>إيداعات ليست لك بعد: %lld</string>
+			<key>other</key>
+			<string>إيداعات ليست لك بعد: %lld</string>
+			<key>two</key>
+			<string>إيداعات ليست لك بعد: %lld</string>
+			<key>zero</key>
+			<string>إيداعات ليست لك بعد: %lld</string>
+		</dict>
+	</dict>
+	<key>%lld commits change</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>الإيداعات التي تتغير: %lld</string>
+			<key>many</key>
+			<string>الإيداعات التي تتغير: %lld</string>
+			<key>one</key>
+			<string>الإيداعات التي تتغير: %lld</string>
+			<key>other</key>
+			<string>الإيداعات التي تتغير: %lld</string>
+			<key>two</key>
+			<string>الإيداعات التي تتغير: %lld</string>
+			<key>zero</key>
+			<string>الإيداعات التي تتغير: %lld</string>
+		</dict>
+	</dict>
+	<key>%lld commits change. Every commit after the first change also gets a new hash.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>الإيداعات التي تتغير: %lld. كل إيداع بعد أول تغيير يحصل أيضًا على تجزئة (hash) جديدة.</string>
+			<key>many</key>
+			<string>الإيداعات التي تتغير: %lld. كل إيداع بعد أول تغيير يحصل أيضًا على تجزئة (hash) جديدة.</string>
+			<key>one</key>
+			<string>الإيداعات التي تتغير: %lld. كل إيداع بعد أول تغيير يحصل أيضًا على تجزئة (hash) جديدة.</string>
+			<key>other</key>
+			<string>الإيداعات التي تتغير: %lld. كل إيداع بعد أول تغيير يحصل أيضًا على تجزئة (hash) جديدة.</string>
+			<key>two</key>
+			<string>الإيداعات التي تتغير: %lld. كل إيداع بعد أول تغيير يحصل أيضًا على تجزئة (hash) جديدة.</string>
+			<key>zero</key>
+			<string>الإيداعات التي تتغير: %lld. كل إيداع بعد أول تغيير يحصل أيضًا على تجزئة (hash) جديدة.</string>
+		</dict>
+	</dict>
+	<key>%lld commits on %@ will be yours. They count toward your contribution graph if %@ is a verified address on your GitHub account.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>الإيداعات على %2$@ التي ستصبح لك: %1$lld. تُحتسب ضمن مخطط مساهماتك إذا كان %3$@ عنوانًا مُتحقَّقًا منه في حسابك على GitHub.</string>
+			<key>many</key>
+			<string>الإيداعات على %2$@ التي ستصبح لك: %1$lld. تُحتسب ضمن مخطط مساهماتك إذا كان %3$@ عنوانًا مُتحقَّقًا منه في حسابك على GitHub.</string>
+			<key>one</key>
+			<string>الإيداعات على %2$@ التي ستصبح لك: %1$lld. تُحتسب ضمن مخطط مساهماتك إذا كان %3$@ عنوانًا مُتحقَّقًا منه في حسابك على GitHub.</string>
+			<key>other</key>
+			<string>الإيداعات على %2$@ التي ستصبح لك: %1$lld. تُحتسب ضمن مخطط مساهماتك إذا كان %3$@ عنوانًا مُتحقَّقًا منه في حسابك على GitHub.</string>
+			<key>two</key>
+			<string>الإيداعات على %2$@ التي ستصبح لك: %1$lld. تُحتسب ضمن مخطط مساهماتك إذا كان %3$@ عنوانًا مُتحقَّقًا منه في حسابك على GitHub.</string>
+			<key>zero</key>
+			<string>الإيداعات على %2$@ التي ستصبح لك: %1$lld. تُحتسب ضمن مخطط مساهماتك إذا كان %3$@ عنوانًا مُتحقَّقًا منه في حسابك على GitHub.</string>
+		</dict>
+	</dict>
+	<key>%lld commits on %@ will count toward your contribution graph.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>الإيداعات على %2$@ التي ستُحتسب ضمن مخطط مساهماتك: %1$lld.</string>
+			<key>many</key>
+			<string>الإيداعات على %2$@ التي ستُحتسب ضمن مخطط مساهماتك: %1$lld.</string>
+			<key>one</key>
+			<string>الإيداعات على %2$@ التي ستُحتسب ضمن مخطط مساهماتك: %1$lld.</string>
+			<key>other</key>
+			<string>الإيداعات على %2$@ التي ستُحتسب ضمن مخطط مساهماتك: %1$lld.</string>
+			<key>two</key>
+			<string>الإيداعات على %2$@ التي ستُحتسب ضمن مخطط مساهماتك: %1$lld.</string>
+			<key>zero</key>
+			<string>الإيداعات على %2$@ التي ستُحتسب ضمن مخطط مساهماتك: %1$lld.</string>
+		</dict>
+	</dict>
+	<key>%lld copies on this Mac: %@. Add the one you mean with Add Repositories.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>النسخ على هذا الـ Mac:‏ %1$lld، وهي: %2$@. أضف النسخة التي تقصدها باستخدام «إضافة مستودعات».</string>
+			<key>many</key>
+			<string>النسخ على هذا الـ Mac:‏ %1$lld، وهي: %2$@. أضف النسخة التي تقصدها باستخدام «إضافة مستودعات».</string>
+			<key>one</key>
+			<string>النسخ على هذا الـ Mac:‏ %1$lld، وهي: %2$@. أضف النسخة التي تقصدها باستخدام «إضافة مستودعات».</string>
+			<key>other</key>
+			<string>النسخ على هذا الـ Mac:‏ %1$lld، وهي: %2$@. أضف النسخة التي تقصدها باستخدام «إضافة مستودعات».</string>
+			<key>two</key>
+			<string>النسخ على هذا الـ Mac:‏ %1$lld، وهي: %2$@. أضف النسخة التي تقصدها باستخدام «إضافة مستودعات».</string>
+			<key>zero</key>
+			<string>النسخ على هذا الـ Mac:‏ %1$lld، وهي: %2$@. أضف النسخة التي تقصدها باستخدام «إضافة مستودعات».</string>
+		</dict>
+	</dict>
+	<key>%lld descriptions and comments</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>الأوصاف والتعليقات: %lld</string>
+			<key>many</key>
+			<string>الأوصاف والتعليقات: %lld</string>
+			<key>one</key>
+			<string>الأوصاف والتعليقات: %lld</string>
+			<key>other</key>
+			<string>الأوصاف والتعليقات: %lld</string>
+			<key>two</key>
+			<string>الأوصاف والتعليقات: %lld</string>
+			<key>zero</key>
+			<string>الأوصاف والتعليقات: %lld</string>
+		</dict>
+	</dict>
+	<key>%lld done</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>المكتمل: %lld</string>
+			<key>many</key>
+			<string>المكتمل: %lld</string>
+			<key>one</key>
+			<string>المكتمل: %lld</string>
+			<key>other</key>
+			<string>المكتمل: %lld</string>
+			<key>two</key>
+			<string>المكتمل: %lld</string>
+			<key>zero</key>
+			<string>المكتمل: %lld</string>
+		</dict>
+	</dict>
+	<key>%lld entries</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld مدخلات</string>
+			<key>many</key>
+			<string>%lld مدخلة</string>
+			<key>one</key>
+			<string>مدخلة واحدة</string>
+			<key>other</key>
+			<string>%lld مدخلة</string>
+			<key>two</key>
+			<string>مدخلتان</string>
+			<key>zero</key>
+			<string>لا مدخلات</string>
+		</dict>
+	</dict>
+	<key>%lld entries couldn't be read</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>مدخلات تعذرت قراءتها: %lld</string>
+			<key>many</key>
+			<string>مدخلات تعذرت قراءتها: %lld</string>
+			<key>one</key>
+			<string>مدخلات تعذرت قراءتها: %lld</string>
+			<key>other</key>
+			<string>مدخلات تعذرت قراءتها: %lld</string>
+			<key>two</key>
+			<string>مدخلات تعذرت قراءتها: %lld</string>
+			<key>zero</key>
+			<string>مدخلات تعذرت قراءتها: %lld</string>
+		</dict>
+	</dict>
+	<key>%lld extra worktrees</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld أشجار عمل إضافية</string>
+			<key>many</key>
+			<string>%lld شجرة عمل إضافية</string>
+			<key>one</key>
+			<string>شجرة عمل إضافية واحدة</string>
+			<key>other</key>
+			<string>%lld شجرة عمل إضافية</string>
+			<key>two</key>
+			<string>شجرتا عمل إضافيتان</string>
+			<key>zero</key>
+			<string>لا أشجار عمل إضافية</string>
+		</dict>
+	</dict>
+	<key>%lld files</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld ملفات</string>
+			<key>many</key>
+			<string>%lld ملفًا</string>
+			<key>one</key>
+			<string>ملف واحد</string>
+			<key>other</key>
+			<string>%lld ملف</string>
+			<key>two</key>
+			<string>ملفان</string>
+			<key>zero</key>
+			<string>لا ملفات</string>
+		</dict>
+	</dict>
+	<key>%lld forks</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld تفريعات</string>
+			<key>many</key>
+			<string>%lld تفريعة</string>
+			<key>one</key>
+			<string>تفريعة واحدة</string>
+			<key>other</key>
+			<string>%lld تفريعة</string>
+			<key>two</key>
+			<string>تفريعتان</string>
+			<key>zero</key>
+			<string>لا تفريعات</string>
+		</dict>
+	</dict>
+	<key>%lld keys</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld مفاتيح</string>
+			<key>many</key>
+			<string>%lld مفتاحًا</string>
+			<key>one</key>
+			<string>مفتاح واحد</string>
+			<key>other</key>
+			<string>%lld مفتاح</string>
+			<key>two</key>
+			<string>مفتاحان</string>
+			<key>zero</key>
+			<string>لا مفاتيح</string>
+		</dict>
+	</dict>
+	<key>%lld lines</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld أسطر</string>
+			<key>many</key>
+			<string>%lld سطرًا</string>
+			<key>one</key>
+			<string>سطر واحد</string>
+			<key>other</key>
+			<string>%lld سطر</string>
+			<key>two</key>
+			<string>سطران</string>
+			<key>zero</key>
+			<string>لا أسطر</string>
+		</dict>
+	</dict>
+	<key>%lld need attention</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>تحتاج إلى انتباه: %lld</string>
+			<key>many</key>
+			<string>تحتاج إلى انتباه: %lld</string>
+			<key>one</key>
+			<string>تحتاج إلى انتباه: %lld</string>
+			<key>other</key>
+			<string>تحتاج إلى انتباه: %lld</string>
+			<key>two</key>
+			<string>تحتاج إلى انتباه: %lld</string>
+			<key>zero</key>
+			<string>تحتاج إلى انتباه: %lld</string>
+		</dict>
+	</dict>
+	<key>%lld new commits</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld إيداعات جديدة</string>
+			<key>many</key>
+			<string>%lld إيداعًا جديدًا</string>
+			<key>one</key>
+			<string>إيداع جديد واحد</string>
+			<key>other</key>
+			<string>%lld إيداع جديد</string>
+			<key>two</key>
+			<string>إيداعان جديدان</string>
+			<key>zero</key>
+			<string>لا إيداعات جديدة</string>
+		</dict>
+	</dict>
+	<key>%lld other contributors</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld مساهمين آخرين</string>
+			<key>many</key>
+			<string>%lld مساهمًا آخر</string>
+			<key>one</key>
+			<string>مساهم آخر واحد</string>
+			<key>other</key>
+			<string>%lld مساهم آخر</string>
+			<key>two</key>
+			<string>مساهمان آخران</string>
+			<key>zero</key>
+			<string>لا مساهمين آخرين</string>
+		</dict>
+	</dict>
+	<key>%lld other people keep</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>أشخاص آخرون محتفظ بهم: %lld</string>
+			<key>many</key>
+			<string>أشخاص آخرون محتفظ بهم: %lld</string>
+			<key>one</key>
+			<string>أشخاص آخرون محتفظ بهم: %lld</string>
+			<key>other</key>
+			<string>أشخاص آخرون محتفظ بهم: %lld</string>
+			<key>two</key>
+			<string>أشخاص آخرون محتفظ بهم: %lld</string>
+			<key>zero</key>
+			<string>أشخاص آخرون محتفظ بهم: %lld</string>
+		</dict>
+	</dict>
+	<key>%lld other people keep their credit</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>أشخاص آخرون يحتفظون بنسبة عملهم</string>
+			<key>many</key>
+			<string>شخص آخر يحتفظون بنسبة عملهم</string>
+			<key>one</key>
+			<string>شخص آخر يحتفظ بنسبة عمله</string>
+			<key>other</key>
+			<string>شخص آخر يحتفظون بنسبة عملهم</string>
+			<key>two</key>
+			<string>شخصان آخران يحتفظان بنسبة عملهما</string>
+			<key>zero</key>
+			<string>أشخاص آخرون يحتفظون بنسبة عملهم</string>
+		</dict>
+	</dict>
+	<key>%lld percent</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld بالمئة</string>
+			<key>many</key>
+			<string>%lld بالمئة</string>
+			<key>one</key>
+			<string>%lld بالمئة</string>
+			<key>other</key>
+			<string>%lld بالمئة</string>
+			<key>two</key>
+			<string>%lld بالمئة</string>
+			<key>zero</key>
+			<string>%lld بالمئة</string>
+		</dict>
+	</dict>
+	<key>%lld percent of commits involved AI tools: %@</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%1$lld بالمئة من الإيداعات شاركت فيها أدوات ذكاء اصطناعي: %2$@</string>
+			<key>many</key>
+			<string>%1$lld بالمئة من الإيداعات شاركت فيها أدوات ذكاء اصطناعي: %2$@</string>
+			<key>one</key>
+			<string>%1$lld بالمئة من الإيداعات شاركت فيها أدوات ذكاء اصطناعي: %2$@</string>
+			<key>other</key>
+			<string>%1$lld بالمئة من الإيداعات شاركت فيها أدوات ذكاء اصطناعي: %2$@</string>
+			<key>two</key>
+			<string>%1$lld بالمئة من الإيداعات شاركت فيها أدوات ذكاء اصطناعي: %2$@</string>
+			<key>zero</key>
+			<string>%1$lld بالمئة من الإيداعات شاركت فيها أدوات ذكاء اصطناعي: %2$@</string>
+		</dict>
+	</dict>
+	<key>%lld possible secrets</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>الأسرار المحتملة: %lld</string>
+			<key>many</key>
+			<string>الأسرار المحتملة: %lld</string>
+			<key>one</key>
+			<string>الأسرار المحتملة: %lld</string>
+			<key>other</key>
+			<string>الأسرار المحتملة: %lld</string>
+			<key>two</key>
+			<string>الأسرار المحتملة: %lld</string>
+			<key>zero</key>
+			<string>الأسرار المحتملة: %lld</string>
+		</dict>
+	</dict>
+	<key>%lld pushes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld عمليات دفع</string>
+			<key>many</key>
+			<string>%lld عملية دفع</string>
+			<key>one</key>
+			<string>عملية دفع واحدة</string>
+			<key>other</key>
+			<string>%lld عملية دفع</string>
+			<key>two</key>
+			<string>عمليتا دفع</string>
+			<key>zero</key>
+			<string>لا عمليات دفع</string>
+		</dict>
+	</dict>
+	<key>%lld pushes failed.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>عمليات الدفع الفاشلة: %lld.</string>
+			<key>many</key>
+			<string>عمليات الدفع الفاشلة: %lld.</string>
+			<key>one</key>
+			<string>عمليات الدفع الفاشلة: %lld.</string>
+			<key>other</key>
+			<string>عمليات الدفع الفاشلة: %lld.</string>
+			<key>two</key>
+			<string>عمليات الدفع الفاشلة: %lld.</string>
+			<key>zero</key>
+			<string>عمليات الدفع الفاشلة: %lld.</string>
+		</dict>
+	</dict>
+	<key>%lld refs</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld مراجع</string>
+			<key>many</key>
+			<string>%lld مرجعًا</string>
+			<key>one</key>
+			<string>مرجع واحد</string>
+			<key>other</key>
+			<string>%lld مرجع</string>
+			<key>two</key>
+			<string>مرجعان</string>
+			<key>zero</key>
+			<string>لا مراجع</string>
+		</dict>
+	</dict>
+	<key>%lld repositories</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld مستودعات</string>
+			<key>many</key>
+			<string>%lld مستودعًا</string>
+			<key>one</key>
+			<string>مستودع واحد</string>
+			<key>other</key>
+			<string>%lld مستودع</string>
+			<key>two</key>
+			<string>مستودعان</string>
+			<key>zero</key>
+			<string>لا مستودعات</string>
+		</dict>
+	</dict>
+	<key>%lld repositories need cleaning</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>مستودعات تحتاج إلى تنظيف: %lld</string>
+			<key>many</key>
+			<string>مستودعات تحتاج إلى تنظيف: %lld</string>
+			<key>one</key>
+			<string>مستودعات تحتاج إلى تنظيف: %lld</string>
+			<key>other</key>
+			<string>مستودعات تحتاج إلى تنظيف: %lld</string>
+			<key>two</key>
+			<string>مستودعات تحتاج إلى تنظيف: %lld</string>
+			<key>zero</key>
+			<string>مستودعات تحتاج إلى تنظيف: %lld</string>
+		</dict>
+	</dict>
+	<key>%lld repositories need cleaning again</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>مستودعات تحتاج إلى تنظيف مجددًا: %lld</string>
+			<key>many</key>
+			<string>مستودعات تحتاج إلى تنظيف مجددًا: %lld</string>
+			<key>one</key>
+			<string>مستودعات تحتاج إلى تنظيف مجددًا: %lld</string>
+			<key>other</key>
+			<string>مستودعات تحتاج إلى تنظيف مجددًا: %lld</string>
+			<key>two</key>
+			<string>مستودعات تحتاج إلى تنظيف مجددًا: %lld</string>
+			<key>zero</key>
+			<string>مستودعات تحتاج إلى تنظيف مجددًا: %lld</string>
+		</dict>
+	</dict>
+	<key>%lld repositories need you.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>مستودعات بانتظارك: %lld.</string>
+			<key>many</key>
+			<string>مستودعات بانتظارك: %lld.</string>
+			<key>one</key>
+			<string>مستودعات بانتظارك: %lld.</string>
+			<key>other</key>
+			<string>مستودعات بانتظارك: %lld.</string>
+			<key>two</key>
+			<string>مستودعات بانتظارك: %lld.</string>
+			<key>zero</key>
+			<string>مستودعات بانتظارك: %lld.</string>
+		</dict>
+	</dict>
+	<key>%lld repositories ran.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>المستودعات التي جرى تشغيلها: %lld.</string>
+			<key>many</key>
+			<string>المستودعات التي جرى تشغيلها: %lld.</string>
+			<key>one</key>
+			<string>المستودعات التي جرى تشغيلها: %lld.</string>
+			<key>other</key>
+			<string>المستودعات التي جرى تشغيلها: %lld.</string>
+			<key>two</key>
+			<string>المستودعات التي جرى تشغيلها: %lld.</string>
+			<key>zero</key>
+			<string>المستودعات التي جرى تشغيلها: %lld.</string>
+		</dict>
+	</dict>
+	<key>%lld stopped short of pushing</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>توقفت قبل الدفع: %lld</string>
+			<key>many</key>
+			<string>توقفت قبل الدفع: %lld</string>
+			<key>one</key>
+			<string>توقفت قبل الدفع: %lld</string>
+			<key>other</key>
+			<string>توقفت قبل الدفع: %lld</string>
+			<key>two</key>
+			<string>توقفت قبل الدفع: %lld</string>
+			<key>zero</key>
+			<string>توقفت قبل الدفع: %lld</string>
+		</dict>
+	</dict>
+	<key>%lld worktrees</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld أشجار عمل</string>
+			<key>many</key>
+			<string>%lld شجرة عمل</string>
+			<key>one</key>
+			<string>شجرة عمل واحدة</string>
+			<key>other</key>
+			<string>%lld شجرة عمل</string>
+			<key>two</key>
+			<string>شجرتا عمل</string>
+			<key>zero</key>
+			<string>لا أشجار عمل</string>
+		</dict>
+	</dict>
+	<key>%lld%% of %lld commits had an AI tool as author, co-author, or footer</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%1$lld%% من الإيداعات (العدد الكلي: %2$lld) كانت فيها أداة ذكاء اصطناعي مؤلفًا أو مؤلفًا مشاركًا أو في التذييل</string>
+			<key>many</key>
+			<string>%1$lld%% من الإيداعات (العدد الكلي: %2$lld) كانت فيها أداة ذكاء اصطناعي مؤلفًا أو مؤلفًا مشاركًا أو في التذييل</string>
+			<key>one</key>
+			<string>%1$lld%% من الإيداعات (العدد الكلي: %2$lld) كانت فيها أداة ذكاء اصطناعي مؤلفًا أو مؤلفًا مشاركًا أو في التذييل</string>
+			<key>other</key>
+			<string>%1$lld%% من الإيداعات (العدد الكلي: %2$lld) كانت فيها أداة ذكاء اصطناعي مؤلفًا أو مؤلفًا مشاركًا أو في التذييل</string>
+			<key>two</key>
+			<string>%1$lld%% من الإيداعات (العدد الكلي: %2$lld) كانت فيها أداة ذكاء اصطناعي مؤلفًا أو مؤلفًا مشاركًا أو في التذييل</string>
+			<key>zero</key>
+			<string>%1$lld%% من الإيداعات (العدد الكلي: %2$lld) كانت فيها أداة ذكاء اصطناعي مؤلفًا أو مؤلفًا مشاركًا أو في التذييل</string>
+		</dict>
+	</dict>
+	<key>After a clean, Undo is available here for %lld days.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>بعد التنظيف، يتوفر التراجع هنا لمدة %lld أيام.</string>
+			<key>many</key>
+			<string>بعد التنظيف، يتوفر التراجع هنا لمدة %lld يومًا.</string>
+			<key>one</key>
+			<string>بعد التنظيف، يتوفر التراجع هنا لمدة يوم واحد.</string>
+			<key>other</key>
+			<string>بعد التنظيف، يتوفر التراجع هنا لمدة %lld يوم.</string>
+			<key>two</key>
+			<string>بعد التنظيف، يتوفر التراجع هنا لمدة يومين.</string>
+			<key>zero</key>
+			<string>بعد التنظيف، يتوفر التراجع هنا لمدة %lld يوم.</string>
+		</dict>
+	</dict>
+	<key>Branch %@: created since the clean, %lld commits not in the undo point</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>الفرع %1$@: أُنشئ بعد التنظيف، إيداعات ليست في نقطة التراجع: %2$lld</string>
+			<key>many</key>
+			<string>الفرع %1$@: أُنشئ بعد التنظيف، إيداعات ليست في نقطة التراجع: %2$lld</string>
+			<key>one</key>
+			<string>الفرع %1$@: أُنشئ بعد التنظيف، إيداعات ليست في نقطة التراجع: %2$lld</string>
+			<key>other</key>
+			<string>الفرع %1$@: أُنشئ بعد التنظيف، إيداعات ليست في نقطة التراجع: %2$lld</string>
+			<key>two</key>
+			<string>الفرع %1$@: أُنشئ بعد التنظيف، إيداعات ليست في نقطة التراجع: %2$lld</string>
+			<key>zero</key>
+			<string>الفرع %1$@: أُنشئ بعد التنظيف، إيداعات ليست في نقطة التراجع: %2$lld</string>
+		</dict>
+	</dict>
+	<key>Branch %@: moved since the clean, %lld commits not in the undo point</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>الفرع %1$@: تحرك بعد التنظيف، إيداعات ليست في نقطة التراجع: %2$lld</string>
+			<key>many</key>
+			<string>الفرع %1$@: تحرك بعد التنظيف، إيداعات ليست في نقطة التراجع: %2$lld</string>
+			<key>one</key>
+			<string>الفرع %1$@: تحرك بعد التنظيف، إيداعات ليست في نقطة التراجع: %2$lld</string>
+			<key>other</key>
+			<string>الفرع %1$@: تحرك بعد التنظيف، إيداعات ليست في نقطة التراجع: %2$lld</string>
+			<key>two</key>
+			<string>الفرع %1$@: تحرك بعد التنظيف، إيداعات ليست في نقطة التراجع: %2$lld</string>
+			<key>zero</key>
+			<string>الفرع %1$@: تحرك بعد التنظيف، إيداعات ليست في نقطة التراجع: %2$lld</string>
+		</dict>
+	</dict>
+	<key>Newest %lld per repository</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>الأحدث لكل مستودع: %lld</string>
+			<key>many</key>
+			<string>الأحدث لكل مستودع: %lld</string>
+			<key>one</key>
+			<string>الأحدث لكل مستودع: %lld</string>
+			<key>other</key>
+			<string>الأحدث لكل مستودع: %lld</string>
+			<key>two</key>
+			<string>الأحدث لكل مستودع: %lld</string>
+			<key>zero</key>
+			<string>الأحدث لكل مستودع: %lld</string>
+		</dict>
+	</dict>
+	<key>None of your %lld descriptions and comments in %@ has an AI co-author line or footer.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>لا يحتوي أي من أوصافك وتعليقاتك في %2$@ (العدد: %1$lld) على سطر مؤلف مشارك أو تذييل للذكاء الاصطناعي.</string>
+			<key>many</key>
+			<string>لا يحتوي أي من أوصافك وتعليقاتك في %2$@ (العدد: %1$lld) على سطر مؤلف مشارك أو تذييل للذكاء الاصطناعي.</string>
+			<key>one</key>
+			<string>لا يحتوي أي من أوصافك وتعليقاتك في %2$@ (العدد: %1$lld) على سطر مؤلف مشارك أو تذييل للذكاء الاصطناعي.</string>
+			<key>other</key>
+			<string>لا يحتوي أي من أوصافك وتعليقاتك في %2$@ (العدد: %1$lld) على سطر مؤلف مشارك أو تذييل للذكاء الاصطناعي.</string>
+			<key>two</key>
+			<string>لا يحتوي أي من أوصافك وتعليقاتك في %2$@ (العدد: %1$lld) على سطر مؤلف مشارك أو تذييل للذكاء الاصطناعي.</string>
+			<key>zero</key>
+			<string>لا يحتوي أي من أوصافك وتعليقاتك في %2$@ (العدد: %1$lld) على سطر مؤلف مشارك أو تذييل للذكاء الاصطناعي.</string>
+		</dict>
+	</dict>
+	<key>Run %lld Repositories?</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>هل تريد تشغيل %lld مستودعات؟</string>
+			<key>many</key>
+			<string>هل تريد تشغيل %lld مستودعًا؟</string>
+			<key>one</key>
+			<string>هل تريد تشغيل مستودع واحد؟</string>
+			<key>other</key>
+			<string>هل تريد تشغيل %lld مستودع؟</string>
+			<key>two</key>
+			<string>هل تريد تشغيل مستودعين؟</string>
+			<key>zero</key>
+			<string>هل تريد تشغيل %lld مستودع؟</string>
+		</dict>
+	</dict>
+	<key>Run Finished: %lld Repositories Need You</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>انتهى التشغيل: مستودعات بانتظارك: %lld</string>
+			<key>many</key>
+			<string>انتهى التشغيل: مستودعات بانتظارك: %lld</string>
+			<key>one</key>
+			<string>انتهى التشغيل: مستودعات بانتظارك: %lld</string>
+			<key>other</key>
+			<string>انتهى التشغيل: مستودعات بانتظارك: %lld</string>
+			<key>two</key>
+			<string>انتهى التشغيل: مستودعات بانتظارك: %lld</string>
+			<key>zero</key>
+			<string>انتهى التشغيل: مستودعات بانتظارك: %lld</string>
+		</dict>
+	</dict>
+	<key>Showing the newest %lld.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>يُعرض الأحدث: %lld.</string>
+			<key>many</key>
+			<string>يُعرض الأحدث: %lld.</string>
+			<key>one</key>
+			<string>يُعرض الأحدث: %lld.</string>
+			<key>other</key>
+			<string>يُعرض الأحدث: %lld.</string>
+			<key>two</key>
+			<string>يُعرض الأحدث: %lld.</string>
+			<key>zero</key>
+			<string>يُعرض الأحدث: %lld.</string>
+		</dict>
+	</dict>
+	<key>Tag %@: created since the clean, %lld commits not in the undo point</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>الوسم %1$@: أُنشئ بعد التنظيف، إيداعات ليست في نقطة التراجع: %2$lld</string>
+			<key>many</key>
+			<string>الوسم %1$@: أُنشئ بعد التنظيف، إيداعات ليست في نقطة التراجع: %2$lld</string>
+			<key>one</key>
+			<string>الوسم %1$@: أُنشئ بعد التنظيف، إيداعات ليست في نقطة التراجع: %2$lld</string>
+			<key>other</key>
+			<string>الوسم %1$@: أُنشئ بعد التنظيف، إيداعات ليست في نقطة التراجع: %2$lld</string>
+			<key>two</key>
+			<string>الوسم %1$@: أُنشئ بعد التنظيف، إيداعات ليست في نقطة التراجع: %2$lld</string>
+			<key>zero</key>
+			<string>الوسم %1$@: أُنشئ بعد التنظيف، إيداعات ليست في نقطة التراجع: %2$lld</string>
+		</dict>
+	</dict>
+	<key>Tag %@: moved since the clean, %lld commits not in the undo point</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>الوسم %1$@: تحرك بعد التنظيف، إيداعات ليست في نقطة التراجع: %2$lld</string>
+			<key>many</key>
+			<string>الوسم %1$@: تحرك بعد التنظيف، إيداعات ليست في نقطة التراجع: %2$lld</string>
+			<key>one</key>
+			<string>الوسم %1$@: تحرك بعد التنظيف، إيداعات ليست في نقطة التراجع: %2$lld</string>
+			<key>other</key>
+			<string>الوسم %1$@: تحرك بعد التنظيف، إيداعات ليست في نقطة التراجع: %2$lld</string>
+			<key>two</key>
+			<string>الوسم %1$@: تحرك بعد التنظيف، إيداعات ليست في نقطة التراجع: %2$lld</string>
+			<key>zero</key>
+			<string>الوسم %1$@: تحرك بعد التنظيف، إيداعات ليست في نقطة التراجع: %2$lld</string>
+		</dict>
+	</dict>
+	<key>The test copy differs: %@ and %lld more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>النسخة التجريبية مختلفة: %1$@ و%2$lld غيرها</string>
+			<key>many</key>
+			<string>النسخة التجريبية مختلفة: %1$@ و%2$lld غيرها</string>
+			<key>one</key>
+			<string>النسخة التجريبية مختلفة: %1$@ و%2$lld غيرها</string>
+			<key>other</key>
+			<string>النسخة التجريبية مختلفة: %1$@ و%2$lld غيرها</string>
+			<key>two</key>
+			<string>النسخة التجريبية مختلفة: %1$@ و%2$lld غيرها</string>
+			<key>zero</key>
+			<string>النسخة التجريبية مختلفة: %1$@ و%2$lld غيرها</string>
+		</dict>
+	</dict>
+	<key>There's no undo point from the last %lld days.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>لا توجد نقطة تراجع من آخر %lld أيام.</string>
+			<key>many</key>
+			<string>لا توجد نقطة تراجع من آخر %lld يومًا.</string>
+			<key>one</key>
+			<string>لا توجد نقطة تراجع من اليوم الأخير.</string>
+			<key>other</key>
+			<string>لا توجد نقطة تراجع من آخر %lld يوم.</string>
+			<key>two</key>
+			<string>لا توجد نقطة تراجع من اليومين الأخيرين.</string>
+			<key>zero</key>
+			<string>لا توجد نقطة تراجع من آخر %lld يوم.</string>
+		</dict>
+	</dict>
+	<key>Undo puts every branch and tag back as they were before the clean on %@. It's kept for %lld days.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>يعيد التراجع كل فرع ووسم كما كان قبل التنظيف في %1$@. ويُحتفظ به لمدة %2$lld أيام.</string>
+			<key>many</key>
+			<string>يعيد التراجع كل فرع ووسم كما كان قبل التنظيف في %1$@. ويُحتفظ به لمدة %2$lld يومًا.</string>
+			<key>one</key>
+			<string>يعيد التراجع كل فرع ووسم كما كان قبل التنظيف في %1$@. ويُحتفظ به لمدة يوم واحد.</string>
+			<key>other</key>
+			<string>يعيد التراجع كل فرع ووسم كما كان قبل التنظيف في %1$@. ويُحتفظ به لمدة %2$lld يوم.</string>
+			<key>two</key>
+			<string>يعيد التراجع كل فرع ووسم كما كان قبل التنظيف في %1$@. ويُحتفظ به لمدة يومين.</string>
+			<key>zero</key>
+			<string>يعيد التراجع كل فرع ووسم كما كان قبل التنظيف في %1$@. ويُحتفظ به لمدة %2$lld يوم.</string>
+		</dict>
+	</dict>
+	<key>about %lld hours</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>نحو %lld ساعات</string>
+			<key>many</key>
+			<string>نحو %lld ساعة</string>
+			<key>one</key>
+			<string>نحو ساعة واحدة</string>
+			<key>other</key>
+			<string>نحو %lld ساعة</string>
+			<key>two</key>
+			<string>نحو ساعتين</string>
+			<key>zero</key>
+			<string>نحو %lld ساعة</string>
+		</dict>
+	</dict>
+	<key>about %lld minutes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>نحو %lld دقائق</string>
+			<key>many</key>
+			<string>نحو %lld دقيقة</string>
+			<key>one</key>
+			<string>نحو دقيقة واحدة</string>
+			<key>other</key>
+			<string>نحو %lld دقيقة</string>
+			<key>two</key>
+			<string>نحو دقيقتين</string>
+			<key>zero</key>
+			<string>نحو %lld دقيقة</string>
+		</dict>
+	</dict>
+	<key>and %lld more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>و%lld غيرها</string>
+			<key>many</key>
+			<string>و%lld غيرها</string>
+			<key>one</key>
+			<string>و%lld غيرها</string>
+			<key>other</key>
+			<string>و%lld غيرها</string>
+			<key>two</key>
+			<string>و%lld غيرها</string>
+			<key>zero</key>
+			<string>و%lld غيرها</string>
+		</dict>
+	</dict>
+	<key>of %lld commits become yours</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>من أصل %lld إيداعات ستصبح لك</string>
+			<key>many</key>
+			<string>من أصل %lld إيداعًا ستصبح لك</string>
+			<key>one</key>
+			<string>من أصل إيداع واحد ستصبح لك</string>
+			<key>other</key>
+			<string>من أصل %lld إيداع ستصبح لك</string>
+			<key>two</key>
+			<string>من أصل إيداعين ستصبح لك</string>
+			<key>zero</key>
+			<string>من أصل %lld إيداع ستصبح لك</string>
+		</dict>
+	</dict>
+	<key>…and %lld more (see the console).</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>…و%lld غيرها (راجع وحدة التحكم).</string>
+			<key>many</key>
+			<string>…و%lld غيرها (راجع وحدة التحكم).</string>
+			<key>one</key>
+			<string>…و%lld غيرها (راجع وحدة التحكم).</string>
+			<key>other</key>
+			<string>…و%lld غيرها (راجع وحدة التحكم).</string>
+			<key>two</key>
+			<string>…و%lld غيرها (راجع وحدة التحكم).</string>
+			<key>zero</key>
+			<string>…و%lld غيرها (راجع وحدة التحكم).</string>
+		</dict>
+	</dict>
+	<key>…and %lld more.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>…و%lld غيرها.</string>
+			<key>many</key>
+			<string>…و%lld غيرها.</string>
+			<key>one</key>
+			<string>…و%lld غيرها.</string>
+			<key>other</key>
+			<string>…و%lld غيرها.</string>
+			<key>two</key>
+			<string>…و%lld غيرها.</string>
+			<key>zero</key>
+			<string>…و%lld غيرها.</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

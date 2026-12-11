@@ -1,0 +1,1284 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>%@ and %lld more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%1$@ și încă %2$lld</string>
+			<key>one</key>
+			<string>%1$@ și încă %2$lld</string>
+			<key>other</key>
+			<string>%1$@ și încă %2$lld</string>
+		</dict>
+	</dict>
+	<key>%@ isn't a verified address on your GitHub account, so %lld commits on %@ won't show on your contribution graph. Add it in GitHub's email settings.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%1$@ nu este o adresă verificată în contul tău GitHub, așa că %2$lld commituri pe %3$@ nu vor apărea în graficul tău de contribuții. Adaug-o în configurările de e-mail GitHub.</string>
+			<key>one</key>
+			<string>%1$@ nu este o adresă verificată în contul tău GitHub, așa că %2$lld commit pe %3$@ nu va apărea în graficul tău de contribuții. Adaug-o în configurările de e-mail GitHub.</string>
+			<key>other</key>
+			<string>%1$@ nu este o adresă verificată în contul tău GitHub, așa că %2$lld de commituri pe %3$@ nu vor apărea în graficul tău de contribuții. Adaug-o în configurările de e-mail GitHub.</string>
+		</dict>
+	</dict>
+	<key>%@, %lld ready</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%1$@, %2$lld pregătite</string>
+			<key>one</key>
+			<string>%1$@, %2$lld pregătit</string>
+			<key>other</key>
+			<string>%1$@, %2$lld de pregătite</string>
+		</dict>
+	</dict>
+	<key>%lld "Generated with" footer lines remain</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>rămân %lld linii de subsol „Generated with”</string>
+			<key>one</key>
+			<string>rămâne %lld linie de subsol „Generated with”</string>
+			<key>other</key>
+			<string>rămân %lld de linii de subsol „Generated with”</string>
+		</dict>
+	</dict>
+	<key>%lld AI co-author lines</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld linii de coautor AI</string>
+			<key>one</key>
+			<string>%lld linie de coautor AI</string>
+			<key>other</key>
+			<string>%lld de linii de coautor AI</string>
+		</dict>
+	</dict>
+	<key>%lld AI co-author trailers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld trailere de coautor AI</string>
+			<key>one</key>
+			<string>%lld trailer de coautor AI</string>
+			<key>other</key>
+			<string>%lld de trailere de coautor AI</string>
+		</dict>
+	</dict>
+	<key>%lld AI footers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld subsoluri AI</string>
+			<key>one</key>
+			<string>%lld subsol AI</string>
+			<key>other</key>
+			<string>%lld de subsoluri AI</string>
+		</dict>
+	</dict>
+	<key>%lld AI lines left</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld linii AI rămase</string>
+			<key>one</key>
+			<string>%lld linie AI rămasă</string>
+			<key>other</key>
+			<string>%lld de linii AI rămase</string>
+		</dict>
+	</dict>
+	<key>%lld AI trailers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld trailere AI</string>
+			<key>one</key>
+			<string>%lld trailer AI</string>
+			<key>other</key>
+			<string>%lld de trailere AI</string>
+		</dict>
+	</dict>
+	<key>%lld Co-Authored-By trailers remain from AI tools or you</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>rămân %lld trailere Co-Authored-By de la instrumente AI sau de la tine</string>
+			<key>one</key>
+			<string>rămâne %lld trailer Co-Authored-By de la instrumente AI sau de la tine</string>
+			<key>other</key>
+			<string>rămân %lld de trailere Co-Authored-By de la instrumente AI sau de la tine</string>
+		</dict>
+	</dict>
+	<key>%lld Failed Pushes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld push-uri eșuate</string>
+			<key>one</key>
+			<string>%lld push eșuat</string>
+			<key>other</key>
+			<string>%lld de push-uri eșuate</string>
+		</dict>
+	</dict>
+	<key>%lld Finder .DS_Store files</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld fișiere .DS_Store de la Finder</string>
+			<key>one</key>
+			<string>%lld fișier .DS_Store de la Finder</string>
+			<key>other</key>
+			<string>%lld de fișiere .DS_Store de la Finder</string>
+		</dict>
+	</dict>
+	<key>%lld Repositories Need Cleaning</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld depozite trebuie curățate</string>
+			<key>one</key>
+			<string>%lld depozit trebuie curățat</string>
+			<key>other</key>
+			<string>%lld de depozite trebuie curățate</string>
+		</dict>
+	</dict>
+	<key>%lld backups</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld copii de rezervă</string>
+			<key>one</key>
+			<string>%lld copie de rezervă</string>
+			<key>other</key>
+			<string>%lld de copii de rezervă</string>
+		</dict>
+	</dict>
+	<key>%lld branches</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld ramuri</string>
+			<key>one</key>
+			<string>%lld ramură</string>
+			<key>other</key>
+			<string>%lld de ramuri</string>
+		</dict>
+	</dict>
+	<key>%lld co-author lines to remove</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>linii de coautor de eliminat</string>
+			<key>one</key>
+			<string>linie de coautor de eliminat</string>
+			<key>other</key>
+			<string>de linii de coautor de eliminat</string>
+		</dict>
+	</dict>
+	<key>%lld co-author, %lld footer lines to remove</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%1$lld de coautor, %2$lld linii de subsol de eliminat</string>
+			<key>one</key>
+			<string>%1$lld de coautor, %2$lld linie de subsol de eliminat</string>
+			<key>other</key>
+			<string>%1$lld de coautor, %2$lld de linii de subsol de eliminat</string>
+		</dict>
+	</dict>
+	<key>%lld commits</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld commituri</string>
+			<key>one</key>
+			<string>%lld commit</string>
+			<key>other</key>
+			<string>%lld de commituri</string>
+		</dict>
+	</dict>
+	<key>%lld commits are still not yours</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld commituri încă nu sunt ale tale</string>
+			<key>one</key>
+			<string>%lld commit încă nu este al tău</string>
+			<key>other</key>
+			<string>%lld de commituri încă nu sunt ale tale</string>
+		</dict>
+	</dict>
+	<key>%lld commits change</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld commituri se modifică</string>
+			<key>one</key>
+			<string>%lld commit se modifică</string>
+			<key>other</key>
+			<string>%lld de commituri se modifică</string>
+		</dict>
+	</dict>
+	<key>%lld commits change. Every commit after the first change also gets a new hash.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld commituri se modifică. Fiecare commit de după prima modificare primește și el un hash nou.</string>
+			<key>one</key>
+			<string>%lld commit se modifică. Fiecare commit de după prima modificare primește și el un hash nou.</string>
+			<key>other</key>
+			<string>%lld de commituri se modifică. Fiecare commit de după prima modificare primește și el un hash nou.</string>
+		</dict>
+	</dict>
+	<key>%lld commits on %@ will be yours. They count toward your contribution graph if %@ is a verified address on your GitHub account.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%1$lld commituri pe %2$@ vor fi ale tale. Contează pentru graficul tău de contribuții dacă %3$@ este o adresă verificată în contul tău GitHub.</string>
+			<key>one</key>
+			<string>%1$lld commit pe %2$@ va fi al tău. Contează pentru graficul tău de contribuții dacă %3$@ este o adresă verificată în contul tău GitHub.</string>
+			<key>other</key>
+			<string>%1$lld de commituri pe %2$@ vor fi ale tale. Contează pentru graficul tău de contribuții dacă %3$@ este o adresă verificată în contul tău GitHub.</string>
+		</dict>
+	</dict>
+	<key>%lld commits on %@ will count toward your contribution graph.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%1$lld commituri pe %2$@ vor conta pentru graficul tău de contribuții.</string>
+			<key>one</key>
+			<string>%1$lld commit pe %2$@ va conta pentru graficul tău de contribuții.</string>
+			<key>other</key>
+			<string>%1$lld de commituri pe %2$@ vor conta pentru graficul tău de contribuții.</string>
+		</dict>
+	</dict>
+	<key>%lld copies on this Mac: %@. Add the one you mean with Add Repositories.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%1$lld copii pe acest Mac: %2$@. Adaug-o pe cea dorită cu Adaugă depozite.</string>
+			<key>one</key>
+			<string>%1$lld copie pe acest Mac: %2$@. Adaug-o pe cea dorită cu Adaugă depozite.</string>
+			<key>other</key>
+			<string>%1$lld de copii pe acest Mac: %2$@. Adaug-o pe cea dorită cu Adaugă depozite.</string>
+		</dict>
+	</dict>
+	<key>%lld descriptions and comments</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld descrieri și comentarii</string>
+			<key>one</key>
+			<string>%lld descriere sau comentariu</string>
+			<key>other</key>
+			<string>%lld de descrieri și comentarii</string>
+		</dict>
+	</dict>
+	<key>%lld done</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld încheiate</string>
+			<key>one</key>
+			<string>%lld încheiat</string>
+			<key>other</key>
+			<string>%lld de încheiate</string>
+		</dict>
+	</dict>
+	<key>%lld entries</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld intrări</string>
+			<key>one</key>
+			<string>%lld intrare</string>
+			<key>other</key>
+			<string>%lld de intrări</string>
+		</dict>
+	</dict>
+	<key>%lld entries couldn't be read</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld intrări nu au putut fi citite</string>
+			<key>one</key>
+			<string>%lld intrare nu a putut fi citită</string>
+			<key>other</key>
+			<string>%lld de intrări nu au putut fi citite</string>
+		</dict>
+	</dict>
+	<key>%lld extra worktrees</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld arbori de lucru suplimentari</string>
+			<key>one</key>
+			<string>%lld arbore de lucru suplimentar</string>
+			<key>other</key>
+			<string>%lld de arbori de lucru suplimentari</string>
+		</dict>
+	</dict>
+	<key>%lld files</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld fișiere</string>
+			<key>one</key>
+			<string>%lld fișier</string>
+			<key>other</key>
+			<string>%lld de fișiere</string>
+		</dict>
+	</dict>
+	<key>%lld forks</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld fork-uri</string>
+			<key>one</key>
+			<string>%lld fork</string>
+			<key>other</key>
+			<string>%lld de fork-uri</string>
+		</dict>
+	</dict>
+	<key>%lld keys</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld chei</string>
+			<key>one</key>
+			<string>%lld cheie</string>
+			<key>other</key>
+			<string>%lld de chei</string>
+		</dict>
+	</dict>
+	<key>%lld lines</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld linii</string>
+			<key>one</key>
+			<string>%lld linie</string>
+			<key>other</key>
+			<string>%lld de linii</string>
+		</dict>
+	</dict>
+	<key>%lld need attention</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld necesită atenție</string>
+			<key>one</key>
+			<string>%lld necesită atenție</string>
+			<key>other</key>
+			<string>%lld necesită atenție</string>
+		</dict>
+	</dict>
+	<key>%lld new commits</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld commituri noi</string>
+			<key>one</key>
+			<string>%lld commit nou</string>
+			<key>other</key>
+			<string>%lld de commituri noi</string>
+		</dict>
+	</dict>
+	<key>%lld other contributors</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld alți contributori</string>
+			<key>one</key>
+			<string>%lld alt contributor</string>
+			<key>other</key>
+			<string>%lld de alți contributori</string>
+		</dict>
+	</dict>
+	<key>%lld other people keep</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld alte persoane își păstrează</string>
+			<key>one</key>
+			<string>%lld altă persoană își păstrează</string>
+			<key>other</key>
+			<string>%lld de alte persoane își păstrează</string>
+		</dict>
+	</dict>
+	<key>%lld other people keep their credit</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>alte persoane își păstrează creditul</string>
+			<key>one</key>
+			<string>altă persoană își păstrează creditul</string>
+			<key>other</key>
+			<string>de alte persoane își păstrează creditul</string>
+		</dict>
+	</dict>
+	<key>%lld percent</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld la sută</string>
+			<key>one</key>
+			<string>%lld la sută</string>
+			<key>other</key>
+			<string>%lld la sută</string>
+		</dict>
+	</dict>
+	<key>%lld percent of commits involved AI tools: %@</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%1$lld la sută dintre commituri au implicat instrumente AI: %2$@</string>
+			<key>one</key>
+			<string>%1$lld la sută dintre commituri au implicat instrumente AI: %2$@</string>
+			<key>other</key>
+			<string>%1$lld la sută dintre commituri au implicat instrumente AI: %2$@</string>
+		</dict>
+	</dict>
+	<key>%lld possible secrets</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld posibile secrete</string>
+			<key>one</key>
+			<string>%lld posibil secret</string>
+			<key>other</key>
+			<string>%lld de posibile secrete</string>
+		</dict>
+	</dict>
+	<key>%lld pushes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld push-uri</string>
+			<key>one</key>
+			<string>%lld push</string>
+			<key>other</key>
+			<string>%lld de push-uri</string>
+		</dict>
+	</dict>
+	<key>%lld pushes failed.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld push-uri au eșuat.</string>
+			<key>one</key>
+			<string>%lld push a eșuat.</string>
+			<key>other</key>
+			<string>%lld de push-uri au eșuat.</string>
+		</dict>
+	</dict>
+	<key>%lld refs</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld referințe</string>
+			<key>one</key>
+			<string>%lld referință</string>
+			<key>other</key>
+			<string>%lld de referințe</string>
+		</dict>
+	</dict>
+	<key>%lld repositories</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld depozite</string>
+			<key>one</key>
+			<string>%lld depozit</string>
+			<key>other</key>
+			<string>%lld de depozite</string>
+		</dict>
+	</dict>
+	<key>%lld repositories need cleaning</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld depozite trebuie curățate</string>
+			<key>one</key>
+			<string>%lld depozit trebuie curățat</string>
+			<key>other</key>
+			<string>%lld de depozite trebuie curățate</string>
+		</dict>
+	</dict>
+	<key>%lld repositories need cleaning again</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld depozite trebuie curățate din nou</string>
+			<key>one</key>
+			<string>%lld depozit trebuie curățat din nou</string>
+			<key>other</key>
+			<string>%lld de depozite trebuie curățate din nou</string>
+		</dict>
+	</dict>
+	<key>%lld repositories need you.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld depozite te așteaptă.</string>
+			<key>one</key>
+			<string>%lld depozit te așteaptă.</string>
+			<key>other</key>
+			<string>%lld de depozite te așteaptă.</string>
+		</dict>
+	</dict>
+	<key>%lld repositories ran.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld depozite au rulat.</string>
+			<key>one</key>
+			<string>%lld depozit a rulat.</string>
+			<key>other</key>
+			<string>%lld de depozite au rulat.</string>
+		</dict>
+	</dict>
+	<key>%lld stopped short of pushing</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld s-au oprit înainte de push</string>
+			<key>one</key>
+			<string>%lld s-a oprit înainte de push</string>
+			<key>other</key>
+			<string>%lld s-au oprit înainte de push</string>
+		</dict>
+	</dict>
+	<key>%lld worktrees</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld arbori de lucru</string>
+			<key>one</key>
+			<string>%lld arbore de lucru</string>
+			<key>other</key>
+			<string>%lld de arbori de lucru</string>
+		</dict>
+	</dict>
+	<key>%lld%% of %lld commits had an AI tool as author, co-author, or footer</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%1$lld%% din %2$lld commituri au avut un instrument AI ca autor, coautor sau subsol</string>
+			<key>one</key>
+			<string>%1$lld%% din %2$lld commit au avut un instrument AI ca autor, coautor sau subsol</string>
+			<key>other</key>
+			<string>%1$lld%% din %2$lld de commituri au avut un instrument AI ca autor, coautor sau subsol</string>
+		</dict>
+	</dict>
+	<key>After a clean, Undo is available here for %lld days.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>După o curățare, anularea este disponibilă aici timp de %lld zile.</string>
+			<key>one</key>
+			<string>După o curățare, anularea este disponibilă aici timp de %lld zi.</string>
+			<key>other</key>
+			<string>După o curățare, anularea este disponibilă aici timp de %lld de zile.</string>
+		</dict>
+	</dict>
+	<key>Branch %@: created since the clean, %lld commits not in the undo point</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Ramura %1$@: creată după curățare, %2$lld commituri care nu sunt în punctul de anulare</string>
+			<key>one</key>
+			<string>Ramura %1$@: creată după curățare, %2$lld commit care nu este în punctul de anulare</string>
+			<key>other</key>
+			<string>Ramura %1$@: creată după curățare, %2$lld de commituri care nu sunt în punctul de anulare</string>
+		</dict>
+	</dict>
+	<key>Branch %@: moved since the clean, %lld commits not in the undo point</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Ramura %1$@: mutată după curățare, %2$lld commituri care nu sunt în punctul de anulare</string>
+			<key>one</key>
+			<string>Ramura %1$@: mutată după curățare, %2$lld commit care nu este în punctul de anulare</string>
+			<key>other</key>
+			<string>Ramura %1$@: mutată după curățare, %2$lld de commituri care nu sunt în punctul de anulare</string>
+		</dict>
+	</dict>
+	<key>Newest %lld per repository</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Cele mai noi %lld pentru fiecare depozit</string>
+			<key>one</key>
+			<string>Cea mai nouă %lld pentru fiecare depozit</string>
+			<key>other</key>
+			<string>Cele mai noi %lld de copii pentru fiecare depozit</string>
+		</dict>
+	</dict>
+	<key>None of your %lld descriptions and comments in %@ has an AI co-author line or footer.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Din cele %1$lld descrieri și comentarii ale tale din %2$@, niciunul nu are o linie de coautor sau un subsol AI.</string>
+			<key>one</key>
+			<string>Din %1$lld descriere sau comentariu al tău din %2$@, niciunul nu are o linie de coautor sau un subsol AI.</string>
+			<key>other</key>
+			<string>Din cele %1$lld de descrieri și comentarii ale tale din %2$@, niciunul nu are o linie de coautor sau un subsol AI.</string>
+		</dict>
+	</dict>
+	<key>Run %lld Repositories?</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Rulezi %lld depozite?</string>
+			<key>one</key>
+			<string>Rulezi %lld depozit?</string>
+			<key>other</key>
+			<string>Rulezi %lld de depozite?</string>
+		</dict>
+	</dict>
+	<key>Run Finished: %lld Repositories Need You</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Rulare încheiată: %lld depozite te așteaptă</string>
+			<key>one</key>
+			<string>Rulare încheiată: %lld depozit te așteaptă</string>
+			<key>other</key>
+			<string>Rulare încheiată: %lld de depozite te așteaptă</string>
+		</dict>
+	</dict>
+	<key>Showing the newest %lld.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Se afișează cele mai noi %lld.</string>
+			<key>one</key>
+			<string>Se afișează cel mai nou %lld.</string>
+			<key>other</key>
+			<string>Se afișează cele mai noi %lld de elemente.</string>
+		</dict>
+	</dict>
+	<key>Tag %@: created since the clean, %lld commits not in the undo point</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Eticheta %1$@: creată după curățare, %2$lld commituri care nu sunt în punctul de anulare</string>
+			<key>one</key>
+			<string>Eticheta %1$@: creată după curățare, %2$lld commit care nu este în punctul de anulare</string>
+			<key>other</key>
+			<string>Eticheta %1$@: creată după curățare, %2$lld de commituri care nu sunt în punctul de anulare</string>
+		</dict>
+	</dict>
+	<key>Tag %@: moved since the clean, %lld commits not in the undo point</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Eticheta %1$@: mutată după curățare, %2$lld commituri care nu sunt în punctul de anulare</string>
+			<key>one</key>
+			<string>Eticheta %1$@: mutată după curățare, %2$lld commit care nu este în punctul de anulare</string>
+			<key>other</key>
+			<string>Eticheta %1$@: mutată după curățare, %2$lld de commituri care nu sunt în punctul de anulare</string>
+		</dict>
+	</dict>
+	<key>The test copy differs: %@ and %lld more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Copia de test diferă: %1$@ și încă %2$lld</string>
+			<key>one</key>
+			<string>Copia de test diferă: %1$@ și încă %2$lld</string>
+			<key>other</key>
+			<string>Copia de test diferă: %1$@ și încă %2$lld</string>
+		</dict>
+	</dict>
+	<key>There's no undo point from the last %lld days.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Nu există niciun punct de anulare din ultimele %lld zile.</string>
+			<key>one</key>
+			<string>Nu există niciun punct de anulare din ultima %lld zi.</string>
+			<key>other</key>
+			<string>Nu există niciun punct de anulare din ultimele %lld de zile.</string>
+		</dict>
+	</dict>
+	<key>Undo puts every branch and tag back as they were before the clean on %@. It's kept for %lld days.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Anularea pune fiecare ramură și etichetă la loc cum erau înainte de curățarea din %1$@. Este păstrată %2$lld zile.</string>
+			<key>one</key>
+			<string>Anularea pune fiecare ramură și etichetă la loc cum erau înainte de curățarea din %1$@. Este păstrată %2$lld zi.</string>
+			<key>other</key>
+			<string>Anularea pune fiecare ramură și etichetă la loc cum erau înainte de curățarea din %1$@. Este păstrată %2$lld de zile.</string>
+		</dict>
+	</dict>
+	<key>about %lld hours</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>aproximativ %lld ore</string>
+			<key>one</key>
+			<string>aproximativ %lld oră</string>
+			<key>other</key>
+			<string>aproximativ %lld de ore</string>
+		</dict>
+	</dict>
+	<key>about %lld minutes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>aproximativ %lld minute</string>
+			<key>one</key>
+			<string>aproximativ %lld minut</string>
+			<key>other</key>
+			<string>aproximativ %lld de minute</string>
+		</dict>
+	</dict>
+	<key>and %lld more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>și încă %lld</string>
+			<key>one</key>
+			<string>și încă %lld</string>
+			<key>other</key>
+			<string>și încă %lld</string>
+		</dict>
+	</dict>
+	<key>of %lld commits become yours</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>din %lld commituri devin ale tale</string>
+			<key>one</key>
+			<string>din %lld commit devine al tău</string>
+			<key>other</key>
+			<string>din %lld de commituri devin ale tale</string>
+		</dict>
+	</dict>
+	<key>…and %lld more (see the console).</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>…și încă %lld (vezi consola).</string>
+			<key>one</key>
+			<string>…și încă %lld (vezi consola).</string>
+			<key>other</key>
+			<string>…și încă %lld (vezi consola).</string>
+		</dict>
+	</dict>
+	<key>…and %lld more.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>…și încă %lld.</string>
+			<key>one</key>
+			<string>…și încă %lld.</string>
+			<key>other</key>
+			<string>…și încă %lld.</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

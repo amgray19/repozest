@@ -1,0 +1,5 @@
+"NSDesktopFolderUsageDescription" = "ينظّف RepoZest المستودعات التي تحددها.";
+"NSDocumentsFolderUsageDescription" = "ينظّف RepoZest المستودعات التي تحددها.";
+"NSDownloadsFolderUsageDescription" = "ينظّف RepoZest المستودعات التي تحددها.";
+"NSNetworkVolumesUsageDescription" = "يأخذ RepoZest نسخًا احتياطية للمستودعات على NAS لديك.";
+"NSRemovableVolumesUsageDescription" = "ينظّف RepoZest المستودعات التي تحددها.";
