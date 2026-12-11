@@ -722,6 +722,8 @@ private func envFinding(_ path: String = ".env") -> SecretFinding {
 @Test func aRestoredFileWithAnUnreadableModeIsStillVerifiedAndCleanedUp() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
     try Tool.exclusive { try "KEY=1".write(toFile: "\(f.repo)/.env", atomically: true, encoding: .utf8) }
+    // An old mtime, so git does not treat the entry as racily clean and try to read the file again once it is unreadable.
+    try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -3600)], ofItemAtPath: "\(f.repo)/.env")
     try await Fixture.git(["add", ".env"], in: f.repo)
     try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-qm", "env"], in: f.repo)
     try await Fixture.git(["config", "core.trustctime", "false"], in: f.repo)
@@ -825,4 +827,30 @@ private func trackedFile(_ f: Fixture, _ name: String, executable: Bool = false)
     #expect(try await asideKept(f))
     #expect(FileManager.default.fileExists(atPath: "\(f.repo)/.git/repocleaner/aside-modes.json"), "kept with the ref, so recoverAside re-applies it")
     #expect(try mode("\(f.repo)/app.cfg") & 0o077 == 0)
+}
+
+@Test func theModesRecordIsCreatedOwnerOnlyAndAStaleOneNeverSurvivesAFailedSave() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try await trackedFile(f, "app.cfg")
+    try Tool.exclusive { try "v2".write(toFile: "\(f.repo)/app.cfg", atomically: true, encoding: .utf8) }
+    let file = "\(f.repo)/.git/repocleaner/aside-modes.json"
+    try FileManager.default.createDirectory(atPath: "\(f.repo)/.git/repocleaner", withIntermediateDirectories: true)
+    try Tool.exclusive { try JSONEncoder().encode(["app.cfg": 0o777]).write(to: URL(fileURLWithPath: file)) }   // an older, wider record
+    let seen = Mutex<Int?>(nil)
+    var e = f.engine()
+    e.afterModesCreatedForTests = { path in
+        seen.withLock { $0 = (try? FileManager.default.attributesOfItem(atPath: path))?[.posixPermissions] as? Int }   // before anything else touches it
+        throw Failure("disk full")
+    }
+    #expect(try await e.setAside(f.repo) != nil)
+    #expect(seen.withLock { $0 } == 0o600, "owner-only from creation")
+    #expect(!FileManager.default.fileExists(atPath: file), "the failed save removed the new file and the stale one")
+    #expect(await e.asideModes(f.repo).isEmpty)
+    // And a good save leaves a 0600 record (the folder it lives in is 0700 when created here).
+    try await e.putBack(f.repo)
+    try Tool.exclusive { try "v3".write(toFile: "\(f.repo)/app.cfg", atomically: true, encoding: .utf8) }
+    e.afterModesCreatedForTests = nil
+    #expect(try await e.setAside(f.repo) != nil)
+    #expect(try mode(file) == 0o600)
+    #expect(await e.asideModes(f.repo)["app.cfg"] != nil)
 }

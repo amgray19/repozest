@@ -122,12 +122,21 @@ extension Engine {
             let attrs = try? FileManager.default.attributesOfItem(atPath: "\(repo)/\(path)")   // lstat: a link reports as a link
             if attrs?[.type] as? FileAttributeType == .typeRegular, let mode = attrs?[.posixPermissions] as? Int { modes[path] = mode & 0o777 }
         }
-        guard !modes.isEmpty, let data = try? JSONEncoder().encode(modes) else { await dropAsideModes(repo); return }
+        // An older record must never outlive a failed save: removeSecrets reads these as exact modes, so a stale wider one could widen a file.
+        await dropAsideModes(repo)
+        guard !modes.isEmpty, let data = try? JSONEncoder().encode(modes) else { return }
         do {
-            try FileManager.default.createDirectory(atPath: (file as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-            try Tool.exclusive { try data.write(to: URL(fileURLWithPath: file), options: .atomic) }
-            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file)
+            let folder = (file as NSString).deletingLastPathComponent
+            try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            // Created owner-only, never widened and narrowed after: open(2) takes the mode at creation (the umask can only clear more bits).
+            let fd = open(file, O_WRONLY | O_CREAT | O_EXCL, 0o600)
+            guard fd >= 0 else { throw Failure(String(cString: strerror(errno))) }
+            let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+            try afterModesCreatedForTests?(file)
+            try handle.write(contentsOf: data)
+            try handle.close()
         } catch {
+            await dropAsideModes(repo)
             log("The file modes of your changes were not saved (\(error.localizedDescription)), so a restored file may be more readable than it was.\n")
         }
     }
