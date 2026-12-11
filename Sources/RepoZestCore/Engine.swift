@@ -913,24 +913,23 @@ public struct Engine: Sendable {
     }
 
     /// The repository's own settings for origin and for branch tracking, in file order. Values can hold credentials: never logged.
-    func originSettings(_ repo: String) async -> [(key: String, value: String)] {
+    func originSettings(_ repo: String) async -> [(key: String, value: String?)] {   // nil: a bare key, which git reads as true
         guard let r = try? await Tool.run("git", Tool.gitHardening + ["config", "--local", "-z", "--list"], in: repo), r.code == 0 else { return [] }
         return r.out.split(separator: "\0", omittingEmptySubsequences: true).compactMap { entry in
             let parts = entry.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
-            guard parts.count == 2 else { return nil }
             let key = String(parts[0])
             let tracking = key.hasPrefix("branch.") && [".remote", ".merge", ".rebase", ".pushremote"].contains { key.hasSuffix($0) }
-            return key.hasPrefix("remote.origin.") || tracking ? (key, String(parts[1])) : nil
+            return key.hasPrefix("remote.origin.") || tracking ? (key, parts.count == 2 ? String(parts[1]) : nil) : nil
         }
     }
 
     /// Adds back, in order, each saved setting that is no longer set to that value.
-    func restoreOriginSettings(_ repo: String, _ saved: [(key: String, value: String)]) async throws {
+    func restoreOriginSettings(_ repo: String, _ saved: [(key: String, value: String?)]) async throws {
         guard !saved.isEmpty else { return }
         let now = await originSettings(repo)
         var failed: [String] = []
         for s in saved where !now.contains(where: { $0.key == s.key && $0.value == s.value }) {
-            let r = try? await Tool.run("git", Tool.gitHardening + ["config", "--local", "--add", s.key, s.value], in: repo)
+            let r = try? await Tool.run("git", Tool.gitHardening + ["config", "--local", "--add", s.key, s.value ?? "true"], in: repo)
             if r?.code != 0 { failed.append(s.key) }
         }
         if !failed.isEmpty { throw Failure("Could not put back these settings: \(failed.joined(separator: ", ")).") }

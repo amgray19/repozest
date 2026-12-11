@@ -433,7 +433,7 @@ private func originConfig(_ f: Fixture) async throws -> [String: [String]] {
     var map: [String: [String]] = [:]
     for line in out.split(separator: "\n") {
         let p = line.split(separator: " ", maxSplits: 1).map(String.init)
-        map[p[0], default: []].append(p.count == 2 ? p[1] : "")
+        map[p[0], default: []].append(p.count == 2 ? p[1] : "true")   // a bare key reads as true
     }
     return map
 }
@@ -465,4 +465,23 @@ private func richOrigin(_ f: Fixture) async throws {
     e.filterRepo = try stubFilterRepo(f, runsRewrite: true)   // removes origin, then exits nonzero
     await #expect(throws: Failure.self) { try await e.rewrite(f.repo) }
     #expect(try await originConfig(f) == before)
+}
+
+@Test func bareBooleanKeysAreRestoredAndReadBackAsTrue() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    // Bare keys, as a hand edit leaves them: no "= value" at all. (The bundled filter-repo itself stops on a config like this, so
+    // the restore is tested directly against `git remote rm`, the step that drops them.)
+    let path = "\(f.repo)/.git/config"
+    let text = try String(contentsOfFile: path, encoding: .utf8)
+        .replacingOccurrences(of: "[remote \"origin\"]\n", with: "[remote \"origin\"]\n\tprune\n")
+    try Tool.exclusive { try (text + "[branch \"main\"]\n\trebase\n").write(toFile: path, atomically: true, encoding: .utf8) }
+    let e = f.engine()
+    let saved = await e.originSettings(f.repo)
+    #expect(saved.contains { $0.key == "remote.origin.prune" && $0.value == nil } && saved.contains { $0.key == "branch.main.rebase" && $0.value == nil })
+    try await Fixture.git(["remote", "rm", "origin"], in: f.repo)
+    #expect(try await Tool.run("git", ["config", "--local", "--get", "remote.origin.prune"], in: f.repo).code != 0)
+    try await e.restoreOriginSettings(f.repo, saved)
+    for key in ["remote.origin.prune", "branch.main.rebase"] {
+        #expect(try await Fixture.git(["config", "--local", "--bool", key], in: f.repo).hasPrefix("true"))
+    }
 }
