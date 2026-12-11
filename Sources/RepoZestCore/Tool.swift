@@ -191,7 +191,9 @@ public enum Tool {
         e["GIT_TERMINAL_PROMPT"] = "0"   // a GUI app has no terminal: fail instead of hanging
         e["GIT_PAGER"] = "cat"
         e["GIT_SSH_COMMAND"] = e["GIT_SSH_COMMAND"] ?? "ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4"
-        p.environment = e.merging(env) { $1 }
+        // A downloaded repository can claim to be a partial clone whose "remote" runs a command, and plain `git log` would then
+        // fetch from it. Git never fetches behind our back, for any repository (filter-repo's git inherits this).
+        p.environment = e.merging(env) { $1 }.merging(["GIT_NO_LAZY_FETCH": "1"]) { $1 }
         let stdin = input.map { _ in Pipe() }
         #if os(Windows)
         // nullDevice isn't a real handle there: a child that passes it on (Python's subprocess) fails with WinError 6.

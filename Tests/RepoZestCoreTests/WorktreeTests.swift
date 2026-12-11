@@ -43,3 +43,28 @@ import Testing
     do { try await f.engine().backup("\(f.tmp)/side"); Issue.record("backed up a linked worktree") }
     catch { #expect(Workspace.message(error).contains("project. Add that folder instead.")) }
 }
+
+@Test func aFolderThatIsNotThisRepositorysWorktreeStays() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    func add(_ name: String) async throws -> String {
+        try await Fixture.git(["worktree", "add", "-q", "-b", name, "\(f.tmp)/\(name)"], in: f.repo)
+        return "\(f.tmp)/\(name)"
+    }
+    // A tampered record naming another project, and a folder that lost its .git file and is used for something else.
+    let victim = "\(f.tmp)/victim"
+    try await Fixture.git(["init", "-q", victim], in: f.tmp)
+    _ = try await add("forged")
+    try "\(victim)/.git\n".write(toFile: "\(f.repo)/.git/worktrees/forged/gitdir", atomically: false, encoding: .utf8)
+    let reused = try await add("reused")
+    try FileManager.default.removeItem(atPath: "\(reused)/.git")
+    // Submodule commits made in a worktree live in its record, which removal would delete.
+    _ = try await add("modules")
+    try FileManager.default.createDirectory(atPath: "\(f.repo)/.git/worktrees/modules/modules/dep", withIntermediateDirectories: true)
+
+    let (removed, kept) = try await f.engine().removeExtraWorktrees(f.repo)
+    #expect(removed.isEmpty && kept.count == 3, "\(removed)")
+    #expect(FileManager.default.fileExists(atPath: victim) && FileManager.default.fileExists(atPath: reused))
+    // Added as the repository, a linked worktree never offers its own folder.
+    let own = try await f.engine().extraWorktrees("\(f.tmp)/modules")
+    #expect(!own.contains { $0.path.hasSuffix("/modules") })
+}

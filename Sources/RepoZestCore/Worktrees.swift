@@ -14,23 +14,41 @@ extension Engine {
     public func extraWorktrees(_ repo: String) async throws -> [Worktree] {
         let blocks = try await git(repo, ["worktree", "list", "--porcelain"]).components(separatedBy: "\n\n")
         var found: [Worktree] = []
+        // Where this repository keeps its worktree records; also the proof that a folder is one of its worktrees.
+        let common = Self.real(try await git(repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"]))
         for block in blocks.dropFirst() {   // git lists the main folder first
             let lines = block.split(separator: "\n").map(String.init)
             func value(_ key: String) -> String? { lines.first { $0 == key || $0.hasPrefix(key + " ") }.map { String($0.dropFirst(key.count + 1)) } }
-            guard let path = value("worktree") else { continue }
-            found.append(Worktree(path: path, keep: await keepReason(repo, path: path, head: value("HEAD"), locked: value("locked"),
+            // Added as a linked worktree itself, this repository's own folder is in the list too: never offered.
+            guard let path = value("worktree"), Self.real(path) != Self.real(repo) else { continue }
+            found.append(Worktree(path: path, keep: await keepReason(repo, common: common, path: path, head: value("HEAD"), locked: value("locked"),
                                                                      detached: value("detached") != nil)))
         }
         return found
     }
 
-    private func keepReason(_ repo: String, path: String, head: String?, locked: String?, detached: Bool) async -> String? {
+    private static func real(_ path: String) -> String { URL(fileURLWithPath: path).resolvingSymlinksInPath().path }
+
+    /// A worktree's submodule repositories live in its record under .git/worktrees, which removal deletes for good.
+    private static func holdsSubmodules(_ common: String, _ path: String) -> Bool {
+        let records = "\(common)/worktrees"
+        return ((try? FileManager.default.contentsOfDirectory(atPath: records)) ?? []).contains { name in
+            guard let link = try? String(contentsOfFile: "\(records)/\(name)/gitdir", encoding: .utf8) else { return false }
+            let gitFile = link.trimmingCharacters(in: .whitespacesAndNewlines)
+            let folder = (gitFile as NSString).deletingLastPathComponent
+            let full = gitFile.hasPrefix(".") ? "\(records)/\(name)/\(folder)" : folder
+            return real(full) == real(path) && FileManager.default.fileExists(atPath: "\(records)/\(name)/modules")
+        }
+    }
+
+    private func keepReason(_ repo: String, common: String, path: String, head: String?, locked: String?, detached: Bool) async -> String? {
         if let locked { return locked.isEmpty ? "locked" : "locked: \(locked)" }
         if detached {
             // Commits only this checkout points at would be lost with it.
             let holders = try? await git(repo, ["for-each-ref", "--count=1", "--contains", head ?? "", "refs/heads", "refs/tags"])
             if holders?.isEmpty != false { return "has commits that are on no branch" }
         }
+        if Self.holdsSubmodules(common, path) { return "has submodules whose commits would be deleted with it" }
         guard FileManager.default.fileExists(atPath: path) else {
             // A folder on a drive that isn't connected is away, not gone.
             let parts = path.split(separator: "/")
@@ -39,8 +57,13 @@ extension Engine {
             }
             return nil
         }
+        // The path comes from a file inside .git, which a damaged or hostile repository controls, and the folder may have been
+        // reused since: it goes to the Trash only if Git, asked there, says it is a worktree of this repository.
+        let here = (try? await git(path, ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"]))?
+            .split(separator: "\n").map { Self.real(String($0)) }
+        guard here == [Self.real(path), common] else { return "is no longer a worktree of this repository" }
         // Not `git(_:_:)`: it trims, which would eat the leading space of " D".
-        guard let status = try? await Tool.run("git", ["status", "--porcelain", "-z", "--untracked-files=normal"], in: path), status.code == 0 else {
+        guard let status = try? await Tool.run("git", Tool.gitHardening + ["status", "--porcelain", "-z", "--untracked-files=normal"], in: path), status.code == 0 else {
             return "couldn't be checked"
         }
         let loses = status.out.split(separator: "\0").contains { entry in

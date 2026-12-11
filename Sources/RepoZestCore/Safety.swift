@@ -116,7 +116,8 @@ extension Engine {
     }
 
     /// What Undo would throw away: branches and tags made, or moved, after the clean. Empty when nothing changed.
-    /// Without a tip record (its write failed, or the app quit first), every branch and tag the undo point lacks is listed.
+    /// Without a tip record (its write failed, or the app quit first), every branch and tag that differs from the undo point is
+    /// listed: nothing tells a clean's changes from yours, so Undo asks first.
     public func undoLosses(_ repo: String) async throws -> [UndoLoss] {
         guard let point = await undoPoint(repo) else { return [] }
         let tips = try? String(contentsOfFile: point.path + ".tips", encoding: .utf8)
@@ -133,7 +134,7 @@ extension Engine {
         var losses: [UndoLoss] = []
         for line in try await git(repo, ["for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", "refs/tags"]).split(separator: "\n") {
             let f = line.split(separator: " ", maxSplits: 1).map(String.init)
-            guard f.count == 2, recorded[f[1]] != f[0], tips != nil || recorded[f[1]] == nil else { continue }
+            guard f.count == 2, recorded[f[1]] != f[0] else { continue }
             let n = Int(try await git(repo, ["rev-list", "--count", f[1]] + (known.isEmpty ? [] : ["--not"] + known))) ?? 0
             losses.append(UndoLoss(ref: f[1], commits: n, added: recorded[f[1]] == nil))
         }

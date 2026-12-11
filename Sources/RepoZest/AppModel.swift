@@ -972,7 +972,8 @@ struct SavedProfiles: Codable {
                     update(id) { $0.status = .inspecting }; await inspect(id); return
                 }
                 guard alert("Move \(plural(going.count, "extra worktree", "extra worktrees")) of \(name) to the Trash?",
-                            "Branches and commits stay in \(name). Each folder goes to the Trash with everything in it, ignored files such as build output included."
+                            "Branches and commits stay in \(name). Each folder goes to the Trash with everything in it, ignored files such as build output included.\n\n"
+                            + going.prefix(8).map(\.path).joined(separator: "\n") + (going.count > 8 ? "\n…and \(going.count - 8) more." : "")
                             + (staying.isEmpty ? "" : "\n\nThese stay, so the backup will still be refused until you deal with them:\n\(kept(staying))"),
                             confirm: "Move to Trash", destructive: true) else { return }
                 // The alert spins the run loop, so a scheduled clean may have started while it was open.
@@ -981,6 +982,7 @@ struct SavedProfiles: Codable {
                 setStatus(id, "Removing extra worktrees")
                 defer { running = false }
                 let result = try await engine.removeExtraWorktrees(id)
+                for tree in result.removed { append("Moved to the Trash: \(tree.path)\n") }
                 append("Moved \(plural(result.removed.count, "worktree", "worktrees")) to the Trash.\n")
                 update(id) { $0.status = result.kept.isEmpty ? .inspecting : .error(Engine.extraWorktreesProblem) }
                 if result.kept.isEmpty { await inspect(id) }

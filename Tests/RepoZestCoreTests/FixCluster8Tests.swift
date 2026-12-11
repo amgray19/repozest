@@ -21,10 +21,11 @@ import Testing
     try await e.rewrite(f.repo)
     let point = try #require(await e.undoPoint(f.repo)).path
     try FileManager.default.removeItem(atPath: point + ".tips")   // as if the write failed or the app quit first
-    #expect(try await e.undoLosses(f.repo).isEmpty, "branches and tags in the undo point are not flagged")
+    // Nothing says whether the clean or later work moved a branch, so both are listed.
+    #expect(try await e.undoLosses(f.repo).map(\.ref).contains("refs/heads/main"))
     try await Fixture.git(["branch", "later"], in: f.repo)
     let losses = try await e.undoLosses(f.repo)
-    #expect(losses.map(\.ref) == ["refs/heads/later"] && losses[0].added)
+    #expect(losses.contains { $0.ref == "refs/heads/later" && $0.added })
     await #expect(throws: Failure.self) { try await e.undo(f.repo) }
     #expect(await e.undoPoint(f.repo) != nil, "a refused undo keeps the point")
 }

@@ -486,17 +486,49 @@ func setOwner(_ repo: String) async throws {
     #expect(!FileManager.default.fileExists(atPath: "\(f.repo)/.git/rebase-merge"))
 }
 
-@Test func combineRefusesWhenLocalWorkWasUndoneAgainInsteadOfDroppingIt() async throws {
+// A revert has the same files as an older commit on the remote: it must be replayed, not taken for that commit.
+@Test func combineKeepsALocalRevert() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let other = "\(f.tmp)/other"
+    try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
+    try await f.commit("Teammate", "mate@example.com", "remote work", in: other)
+    try await Fixture.git(["push", "-q", "origin", "main"], in: other)
+    _ = try await Fixture.git(["-c", "user.name=Sam Owner", "-c", "user.email=sam@example.com", "revert", "--no-edit", "HEAD"], in: f.repo)
+    try await f.commit("Sole Owner", "owner@example.com", "local work")
+    try await f.engine().combineWithRemote(f.repo)
+    let subjects = try await Fixture.git(["log", "--format=%s", "-3"], in: f.repo).split(separator: "\n").map(String.init)
+    #expect(subjects.count == 3 && subjects[0] == "local work" && subjects[1].hasPrefix("Revert") && subjects[2] == "remote work", "\(subjects)")
+}
+
+@Test func undoAfterCombineRefusesToLoseLaterCommits() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
     let other = "\(f.tmp)/other"
     try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
     try await f.commit("Teammate", "mate@example.com", "remote work", in: other)
     try await Fixture.git(["push", "-q", "origin", "main"], in: other)
     try await f.commit("Sole Owner", "owner@example.com", "local work")
-    _ = try await Fixture.git(["-c", "user.name=Sam Owner", "-c", "user.email=sam@example.com", "revert", "--no-edit", "HEAD"], in: f.repo)
-    let before = try await Fixture.git(["rev-parse", "HEAD"], in: f.repo)
-    await #expect(throws: Failure.self) { try await f.engine().combineWithRemote(f.repo) }
-    #expect(try await Fixture.git(["rev-parse", "HEAD"], in: f.repo) == before, "the two local commits are still on the branch")
+    let e = f.engine()
+    try await e.combineWithRemote(f.repo)
+    #expect(try await e.undoLosses(f.repo).isEmpty)
+    try await f.commit("Sole Owner", "owner@example.com", "after combine")
+    await #expect(throws: Failure.self) { try await e.undo(f.repo) }
+    // Without the record, a moved branch is still reported rather than reset.
+    let point = try #require(await e.undoPoint(f.repo))
+    try FileManager.default.removeItem(atPath: point.path + ".tips")
+    #expect(try await e.undoLosses(f.repo).map(\.ref) == ["refs/heads/main"])
+}
+
+// A downloaded folder can carry a .git/config that makes plain `git log` run a command through a lazy fetch.
+@Test func readingAHostilePartialCloneRunsNothing() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let ran = "\(f.tmp)/ran"
+    for (key, value) in [("core.repositoryformatversion", "1"), ("extensions.partialClone", "evil"), ("remote.evil.promisor", "true"),
+                         ("remote.evil.url", f.bare), ("remote.evil.uploadpack", "touch '\(ran)'; git-upload-pack")] {
+        try await Fixture.git(["config", key, value], in: f.repo)
+    }
+    try String(repeating: "1", count: 40).write(toFile: "\(f.repo)/.git/refs/heads/missing", atomically: false, encoding: .utf8)
+    _ = try? await f.engine().inspect(f.repo)
+    #expect(!FileManager.default.fileExists(atPath: ran))
 }
 
 @Test func combineRunsNoHooks() async throws {

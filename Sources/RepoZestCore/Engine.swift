@@ -612,9 +612,9 @@ public struct Engine: Sendable {
     }
 
     /// For every branch that changed both here and on origin: replays this copy's own commits on top of origin's, so
-    /// neither side loses work. "Own" means the commits after the newest local commit whose files match some commit on
-    /// origin's branch: the common ancestor when the histories are related, the same point under a rewritten history
-    /// when they aren't. A conflict puts that branch back as it was and stops. Saves an undo point first; returns the
+    /// neither side loses work. "Own" means the commits after the newest local commit that has a twin on origin's branch:
+    /// same files, author date, and subject. That is the common ancestor when the histories are related, and the same point
+    /// under a rewritten history when they aren't. Files alone are not enough: a revert has the files of an older commit. A conflict puts that branch back as it was and stops. Saves an undo point first; returns the
     /// branches it combined.
     @discardableResult
     public func combineWithRemote(_ repo: String) async throws -> [String] {
@@ -643,12 +643,25 @@ public struct Engine: Sendable {
     /// The replay itself, on a clean tree. Leaves `start` checked out on every path.
     private func replay(_ repo: String, _ branches: [String], from start: String) async throws -> [String] {
         try await saveUndo(repo)   // the replay moves branches: Undo Last Clean puts them back
+        // Recorded on every way out, so Undo can tell the replay from work committed after it.
+        do {
+            let done = try await replayBranches(repo, branches, from: start)
+            await recordUndoTips(repo)
+            return done
+        } catch {
+            await recordUndoTips(repo)
+            throw error
+        }
+    }
+
+    private func replayBranches(_ repo: String, _ branches: [String], from start: String) async throws -> [String] {
         var done: [String] = []
         func back() async { _ = try? await Tool.run("git", ["checkout", "--quiet", start], in: repo) }
         for b in branches {
             let remote = "refs/remotes/origin/\(b)"
-            let theirs = Set(try await git(repo, ["log", "--format=%T", remote]).split(separator: "\n").map(String.init))
-            let mine = try await git(repo, ["log", "--topo-order", "--format=%H %T", "refs/heads/\(b)"]).split(separator: "\n").map { $0.split(separator: " ").map(String.init) }
+            let theirs = Set(try await git(repo, ["log", "--format=%T %at %s", remote]).split(separator: "\n").map(String.init))
+            let mine = try await git(repo, ["log", "--topo-order", "--format=%H %T %at %s", "refs/heads/\(b)"]).split(separator: "\n")
+                .map { $0.split(separator: " ", maxSplits: 1).map(String.init) }
             let combined = done.isEmpty ? "" : " Already combined: \(done.joined(separator: ", "))."
             guard let shared = mine.first(where: { $0.count == 2 && theirs.contains($0[1]) })?[0] else {
                 await back()
