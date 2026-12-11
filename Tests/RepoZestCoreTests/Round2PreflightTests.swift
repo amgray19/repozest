@@ -1032,3 +1032,55 @@ private func checkCopies(slow: Bool, model: Model) async -> [String: String] {
     _ = try await e.saveUndo(f.repo)
     #expect(!FileManager.default.fileExists(atPath: point))
 }
+
+// MARK: expiry runs without another clean, and a recorded push ends retention
+
+private func exists(_ p: String) -> Bool { FileManager.default.fileExists(atPath: p) }
+
+@Test func aPushedCleanLosesItsOldPointAtPushAndAtInspectWithoutAnotherClean() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    let point = try await cleanedLocally(f, e)
+    try age(point, days: 30)
+    #expect(try await e.push(f.repo) == .ok)
+    #expect(!exists(point) && !exists(point + ".tips") && !exists(point + ".pushed"), "the push ran the expiry")
+
+    // Inspect is the other trigger: a point aged after the push, with the clean already on the remote.
+    let again = try await cleanedLocally(f, e)
+    #expect(try await e.push(f.repo) == .ok)
+    try age(again, days: 30)
+    _ = try await e.inspect(f.repo)
+    #expect(!exists(again))
+}
+
+@Test func anUnpushedCleanKeepsItsOldPointThroughInspectAndThenProvesTheLatePush() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    let point = try await cleanedLocally(f, e)
+    try age(point, days: 30)
+    _ = try await e.inspect(f.repo)
+    #expect(exists(point))
+    #expect(try await e.push(f.repo) == .ok, "the proof still works for a late push")
+}
+
+@Test func aRecordedPushEndsRetentionEvenWhenTheRemoteBranchIsPruned() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    let point = try await cleanedLocally(f, e)
+    #expect(try await e.push(f.repo) == .ok)
+    #expect(exists(point + ".pushed"))
+    try await Fixture.git(["update-ref", "-d", "refs/remotes/origin/main"], in: f.repo)   // the remote branch is gone (fetch --prune)
+    try age(point, days: 30)
+    await e.trimUndo(f.repo)
+    #expect(!exists(point))
+}
+
+@Test func withoutARecordedPushAPrunedRemoteBranchStillCountsAsUnpushed() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    let point = try await cleanedLocally(f, e)
+    try await Fixture.git(["update-ref", "-d", "refs/remotes/origin/main"], in: f.repo)
+    try age(point, days: 30)
+    await e.trimUndo(f.repo)
+    #expect(exists(point), "pushes done outside the app fall back to the ancestry rule")
+}

@@ -285,6 +285,7 @@ public struct Engine: Sendable {
         i.dirty = withStatus ? !(try await git(repo, Self.trackedChanges)).isEmpty : false
         i.origin = await origin(repo)
         i.latestBackup = latestBackup(repo)
+        await trimUndo(repo)
         if let t = try? await git(repo, ["log", "--all", "-1", "--format=%ct"]), let s = TimeInterval(t) { i.lastCommit = Date(timeIntervalSince1970: s) }
         return i
     }
@@ -1087,7 +1088,7 @@ public struct Engine: Sendable {
                 out += r.out
                 ok = r.code == 0
             }
-            if ok { return .ok }
+            if ok { await recordPushed(repo); await trimUndo(repo); return .ok }
             if let fatal = PushResult.classify(out) { return fatal }
             if attempt < 3 { try await Task.sleep(for: retryDelay) }
         }

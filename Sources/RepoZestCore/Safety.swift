@@ -77,10 +77,42 @@ extension Engine {
         let keep = await retainedUndoPoints(repo, in: dir)
         for name in (try? fm.contentsOfDirectory(atPath: dir)) ?? [] where name.hasPrefix("undo-") {
             let p = "\(dir)/\(name)"
-            let bundle = name.hasSuffix(".tips") ? String(p.dropLast(5)) : p
+            let bundle = name.hasSuffix(".tips") ? String(p.dropLast(5)) : name.hasSuffix(".pushed") ? String(p.dropLast(7)) : p
             // A bundle's .tips record goes with it, by the bundle's age.
-            guard let d = ((try? fm.attributesOfItem(atPath: bundle))?[.modificationDate] ?? (try? fm.attributesOfItem(atPath: p))?[.modificationDate]) as? Date else { continue }
+            if bundle != p, !fm.fileExists(atPath: bundle) { try? fm.removeItem(atPath: p); continue }   // its bundle is gone
+            guard let d = (try? fm.attributesOfItem(atPath: bundle))?[.modificationDate] as? Date else { continue }
             if Self.undoPointExpired(d), !keep.contains(bundle) { try? fm.removeItem(atPath: p) }
+        }
+    }
+
+    /// Runs the expiry for a repository that has an undo folder, without making one. Cheap when nothing is old. Called after a push
+    /// and when a repository is read, so a point doesn't outlive its time just because nothing was cleaned again.
+    func trimUndo(_ repo: String) async {
+        guard let dir = try? await undoFolder(repo), FileManager.default.fileExists(atPath: dir) else { return }
+        await expireUndo(repo, in: dir)
+    }
+
+    /// After a push that went through: notes, beside each undo point, which of its clean's results origin now has, so the point
+    /// stops counting as waiting to be pushed even if that remote branch is deleted later. Only what a verified push delivered.
+    func recordPushed(_ repo: String) async {
+        guard let dir = try? await undoFolder(repo) else { return }
+        for name in ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []) where name.hasPrefix("undo-") && name.hasSuffix(".bundle") {
+            let path = "\(dir)/\(name)"
+            guard let text = try? String(contentsOfFile: path + ".tips", encoding: .utf8) else { continue }
+            var reached: [String] = []
+            for line in text.split(separator: "\n") {
+                let f = line.split(separator: " ", maxSplits: 1).map(String.init)
+                guard f.count == 2, f[1].hasPrefix("refs/heads/"),
+                      let remote = try? await git(repo, ["rev-parse", "--verify", "--quiet", "refs/remotes/origin/\(f[1].dropFirst("refs/heads/".count))"]), !remote.isEmpty else { continue }
+                var has = f[0] == remote
+                if !has { has = (try? await Tool.run("git", Tool.gitHardening + ["merge-base", "--is-ancestor", f[0], remote], in: repo))?.code == 0 }
+                if has { reached.append(String(line)) }
+            }
+            guard !reached.isEmpty else { continue }
+            try? Tool.exclusive { try reached.joined(separator: "\n").write(toFile: path + ".pushed", atomically: true, encoding: .utf8) }
+            #if !os(Windows)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path + ".pushed")
+            #endif
         }
     }
 
@@ -91,7 +123,6 @@ extension Engine {
     /// and only the newest `proofMaxOld` count, so storage stays bounded.
     func retainedUndoPoints(_ repo: String, in dir: String) async -> Set<String> {
         let fm = FileManager.default
-        guard !(await origin(repo)).isEmpty else { return [] }
         var old: [(path: String, date: Date)] = [], young: [String] = []
         for n in ((try? fm.contentsOfDirectory(atPath: dir)) ?? []) where n.hasPrefix("undo-") && n.hasSuffix(".bundle") {
             let p = "\(dir)/\(n)"
@@ -99,6 +130,7 @@ extension Engine {
             if !Self.undoPointExpired(d) { young.append(p) }
             else if Date().timeIntervalSince(d) <= Double(Self.proofDays) * 86_400 { old.append((p, d)) }
         }
+        guard !old.isEmpty, !(await origin(repo)).isEmpty else { return [] }
         old.sort { $0.date > $1.date }
         // Equal tips need no objects: a later clean deletes the earlier result's commits, so only the bundle still names them.
         func ancestor(_ a: String, _ d: String) async -> Bool {
@@ -114,7 +146,9 @@ extension Engine {
         /// Results this point's clean left that origin does not have yet.
         func unpushed(_ path: String) async -> [(sha: String, ref: String)] {
             var out: [(sha: String, ref: String)] = []
-            for (sha, ref) in lines(try? String(contentsOfFile: path + ".tips", encoding: .utf8)) {
+            // A push this app verified is on record: a remote branch deleted since (a merged PR, a pruned fetch) doesn't make it unpushed.
+            let pushed = Set((try? String(contentsOfFile: path + ".pushed", encoding: .utf8))?.split(separator: "\n").map(String.init) ?? [])
+            for (sha, ref) in lines(try? String(contentsOfFile: path + ".tips", encoding: .utf8)) where !pushed.contains("\(sha) \(ref)") {
                 let branch = String(ref.dropFirst("refs/heads/".count))
                 if let remote = try? await git(repo, ["rev-parse", "--verify", "--quiet", "refs/remotes/origin/\(branch)"]), !remote.isEmpty,
                    await ancestor(sha, remote) { continue }
