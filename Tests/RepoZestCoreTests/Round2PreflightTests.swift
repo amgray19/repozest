@@ -212,3 +212,56 @@ import Testing
         await #expect(throws: RemoteAhead.self) { _ = try await e.checkForcePushSafe(f.repo) }
     }
 }
+
+@Test func aSecretFileDeletedWhileSetAsideStaysDeleted() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try Tool.exclusive { try "KEY=1".write(toFile: "\(f.repo)/.env", atomically: true, encoding: .utf8) }
+    try await Fixture.git(["add", ".env"], in: f.repo)
+    try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-qm", "env"], in: f.repo)
+    let tracked = try await Fixture.git(["ls-files"], in: f.repo).split(separator: "\n").map(String.init).first { $0 != ".env" }!
+    try Tool.exclusive { try "real edit".write(toFile: "\(f.repo)/\(tracked)", atomically: true, encoding: .utf8) }
+    try FileManager.default.removeItem(atPath: "\(f.repo)/.env")
+    let e = f.engine()
+    #expect(try await e.setAside(f.repo) != nil)
+    try await e.removeSecrets(f.repo, [SecretFinding(kind: .file, label: "Environment file", path: ".env", preview: "whole file", value: nil)])
+    try await e.putBack(f.repo)
+    #expect(!FileManager.default.fileExists(atPath: "\(f.repo)/.env"))
+    #expect(try String(contentsOfFile: "\(f.repo)/\(tracked)", encoding: .utf8) == "real edit")
+}
+
+@Test func anUntrackedExecutableSecretKeepsItsExecuteBit() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try Tool.exclusive { try "KEY=1".write(toFile: "\(f.repo)/run.key", atomically: true, encoding: .utf8) }
+    try await Fixture.git(["add", "run.key"], in: f.repo)
+    try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-qm", "key"], in: f.repo)
+    try await Fixture.git(["rm", "-q", "--cached", "run.key"], in: f.repo)
+    try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-qm", "untrack"], in: f.repo)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: "\(f.repo)/run.key")
+    let tracked = try await Fixture.git(["ls-files"], in: f.repo).split(separator: "\n").map(String.init).first { $0 != "run.key" }!
+    try Tool.exclusive { try "real edit".write(toFile: "\(f.repo)/\(tracked)", atomically: true, encoding: .utf8) }
+    let e = f.engine()
+    #expect(try await e.setAside(f.repo) != nil)
+    #expect(!FileManager.default.fileExists(atPath: "\(f.repo)/run.key"))
+    try await e.removeSecrets(f.repo, [SecretFinding(kind: .file, label: "Key or certificate", path: "run.key", preview: "whole file", value: nil)])
+    let mode = try #require(FileManager.default.attributesOfItem(atPath: "\(f.repo)/run.key")[.posixPermissions] as? Int)
+    #expect(mode & 0o111 != 0)
+}
+
+@Test func anUntrackedSecretComesBackOwnerOnlyNotWorldReadable() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try Tool.exclusive { try "KEY=1".write(toFile: "\(f.repo)/.env", atomically: true, encoding: .utf8) }
+    try await Fixture.git(["add", ".env"], in: f.repo)
+    try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-qm", "env"], in: f.repo)
+    try await Fixture.git(["rm", "-q", "--cached", ".env"], in: f.repo)
+    try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-qm", "untrack"], in: f.repo)
+    let tracked = try await Fixture.git(["ls-files"], in: f.repo).split(separator: "\n").map(String.init).first { $0 != ".env" }!
+    try Tool.exclusive { try "KEY=2".write(toFile: "\(f.repo)/.env", atomically: true, encoding: .utf8) }
+    try Tool.exclusive { try "real edit".write(toFile: "\(f.repo)/\(tracked)", atomically: true, encoding: .utf8) }
+    let e = f.engine()
+    #expect(try await e.setAside(f.repo) != nil)
+    try await e.removeSecrets(f.repo, [SecretFinding(kind: .file, label: "Environment file", path: ".env", preview: "whole file", value: nil)])
+    try await e.putBack(f.repo)
+    let mode = try #require(FileManager.default.attributesOfItem(atPath: "\(f.repo)/.env")[.posixPermissions] as? Int)
+    #expect(mode & 0o077 == 0)
+    #expect(try String(contentsOfFile: "\(f.repo)/.env", encoding: .utf8) == "KEY=2")
+}
