@@ -381,3 +381,88 @@ private func asideKept(_ f: Fixture) async throws -> Bool {
     #expect(try String(contentsOfFile: target, encoding: .utf8) == "KEY=2")
     #expect(try await asideKept(f))
 }
+
+// MARK: undo tips on a failed rewrite
+
+/// A filter-repo that does the whole rewrite and then exits nonzero, as when its gc or final reset fails.
+private func stubFilterRepo(_ f: Fixture, runsRewrite: Bool) throws -> String {
+    let path = "\(f.tmp)/stub-filter-repo.py"
+    let body = runsRewrite ? "import runpy, sys\nrunpy.run_path(\"\(Fixture.filterRepo)\", run_name=\"__main__\")\nsys.exit(1)\n" : "import sys\nsys.exit(1)\n"
+    try Tool.exclusive { try body.write(toFile: path, atomically: true, encoding: .utf8) }
+    return path
+}
+
+@Test func aRewriteThatFailsAfterMovingTheRefsStillRecordsTheTipsAndThePushIsNotRefused() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    var e = f.engine()
+    try await e.checkRemoteNotAhead(f.repo)
+    let point = try await e.saveUndo(f.repo)
+    let before = try await Fixture.git(["rev-parse", "main"], in: f.repo)
+    e.filterRepo = try stubFilterRepo(f, runsRewrite: true)
+    await #expect(throws: Failure.self) { try await e.rewrite(f.repo) }
+    #expect(try await Fixture.git(["rev-parse", "main"], in: f.repo) != before, "the refs did move")
+    #expect(FileManager.default.fileExists(atPath: point + ".tips"))
+    _ = try await e.checkForcePushSafe(f.repo)   // ours, not someone else's work
+}
+
+@Test func aRewriteThatFailsBeforeChangingAnythingRecordsTheUntouchedTipsAndOpensNoPushHole() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    var e = f.engine()
+    try await e.checkRemoteNotAhead(f.repo)
+    let point = try await e.saveUndo(f.repo)
+    let before = try await Fixture.git(["rev-parse", "main"], in: f.repo)
+    e.filterRepo = try stubFilterRepo(f, runsRewrite: false)
+    await #expect(throws: Failure.self) { try await e.rewrite(f.repo) }
+    #expect(try await Fixture.git(["rev-parse", "main"], in: f.repo) == before)
+    let tips = try String(contentsOfFile: point + ".tips", encoding: .utf8)
+    #expect(tips.contains("\(before.trimmingCharacters(in: .whitespacesAndNewlines)) refs/heads/main"))
+    #expect(try await e.undoLosses(f.repo).isEmpty, "an untouched branch is not reported as changed")
+    // A branch swapped for unrelated history afterwards is still refused: it does not descend from the recorded tip.
+    try await Fixture.git(["checkout", "-q", "--orphan", "other"], in: f.repo)
+    try await Fixture.git(["rm", "-rfq", "."], in: f.repo)
+    try await f.commit("Sole Owner", "owner@example.com", "unrelated")
+    try await Fixture.git(["branch", "-f", "main", "other"], in: f.repo)
+    await #expect(throws: RemoteAhead.self) { _ = try await e.checkForcePushSafe(f.repo) }
+}
+
+// MARK: origin settings survive filter-repo
+
+/// remote.origin.* and branch.main.* as key to values in order, so file position doesn't matter.
+private func originConfig(_ f: Fixture) async throws -> [String: [String]] {
+    let out = try await Fixture.git(["config", "--local", "--get-regexp", #"^(remote\.origin|branch\.main)\."#], in: f.repo)
+    var map: [String: [String]] = [:]
+    for line in out.split(separator: "\n") {
+        let p = line.split(separator: " ", maxSplits: 1).map(String.init)
+        map[p[0], default: []].append(p.count == 2 ? p[1] : "")
+    }
+    return map
+}
+
+private func richOrigin(_ f: Fixture) async throws {
+    try await Fixture.git(["config", "remote.origin.pushurl", "ssh://git@example.com/me/push.git"], in: f.repo)
+    try await Fixture.git(["config", "--add", "remote.origin.pushurl", "ssh://git@example.com/me/mirror.git"], in: f.repo)
+    try await Fixture.git(["config", "--add", "remote.origin.fetch", "+refs/notes/*:refs/notes/origin/*"], in: f.repo)
+    try await Fixture.git(["config", "remote.origin.tagopt", "--no-tags"], in: f.repo)
+    try await Fixture.git(["config", "branch.main.remote", "origin"], in: f.repo)
+    try await Fixture.git(["config", "branch.main.merge", "refs/heads/main"], in: f.repo)
+}
+
+@Test func aCleanLeavesOriginsPushUrlRefspecsAndBranchTrackingExactlyAsTheyWere() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try await richOrigin(f)
+    let before = try await originConfig(f)
+    #expect(before["remote.origin.pushurl"]?.count == 2 && before["remote.origin.fetch"]?.count == 2)
+    let e = f.engine()
+    try await e.rewrite(f.repo)
+    #expect(try await originConfig(f) == before)
+}
+
+@Test func aFailingFilterRepoStillLeavesOriginsSettingsAsTheyWere() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try await richOrigin(f)
+    let before = try await originConfig(f)
+    var e = f.engine()
+    e.filterRepo = try stubFilterRepo(f, runsRewrite: true)   // removes origin, then exits nonzero
+    await #expect(throws: Failure.self) { try await e.rewrite(f.repo) }
+    #expect(try await originConfig(f) == before)
+}

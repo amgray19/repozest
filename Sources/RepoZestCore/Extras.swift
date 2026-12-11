@@ -250,12 +250,17 @@ extension Engine {
         guard await canSign(repo) else { throw Failure(String(localized: "No signing key is set (git config user.signingkey), so commits were not signed.")) }
         let refs = try await scopedRefs(repo) ?? ["--branches", "--tags"]
         let filter = #"if [ "$GIT_COMMITTER_EMAIL" = "$RC_SIGN_EMAIL" ] && [ "$GIT_AUTHOR_EMAIL" = "$RC_SIGN_EMAIL" ]; then git commit-tree -S "$@"; else git commit-tree "$@"; fi"#
-        try await must("git", ["filter-branch", "-f", "--commit-filter", filter, "--tag-name-filter", "cat", "--"] + refs, in: repo,
-                       env: ["FILTER_BRANCH_SQUELCH_WARNING": "1", "RC_SIGN_EMAIL": rules.identity.email],
-                       shown: "git filter-branch (sign commits by \(rules.identity.email))")
-        // filter-branch keeps the unsigned history under refs/original; it is the same history the undo point holds.
-        for ref in try await git(repo, ["for-each-ref", "--format=%(refname)", "refs/original"]).split(separator: "\n") {
-            try await must("git", ["update-ref", "-d", String(ref)], in: repo)
+        do {
+            try await must("git", ["filter-branch", "-f", "--commit-filter", filter, "--tag-name-filter", "cat", "--"] + refs, in: repo,
+                           env: ["FILTER_BRANCH_SQUELCH_WARNING": "1", "RC_SIGN_EMAIL": rules.identity.email],
+                           shown: "git filter-branch (sign commits by \(rules.identity.email))")
+            // filter-branch keeps the unsigned history under refs/original; it is the same history the undo point holds.
+            for ref in try await git(repo, ["for-each-ref", "--format=%(refname)", "refs/original"]).split(separator: "\n") {
+                try await must("git", ["update-ref", "-d", String(ref)], in: repo)
+            }
+        } catch {
+            await recordUndoTips(repo)   // refs may already have moved: the record is how a later push proves them ours
+            throw error
         }
         await recordUndoTips(repo)
     }

@@ -896,13 +896,44 @@ public struct Engine: Sendable {
             try? FileManager.default.removeItem(atPath: "\(dir)/filter-repo/already_ran")
         }
         let url = await origin(repo)
-        let result: Result<Void, Error>
-        do { try await must("python3", try Self.filterRepoCommand(filterRepo) + ["--force"] + args, in: repo, env: Self.fsmonitorOff(env), shown: shown); result = .success(()) }
-        catch { result = .failure(error) }
+        let settings = await originSettings(repo)
+        var failure: Error?
+        do { try await must("python3", try Self.filterRepoCommand(filterRepo) + ["--force"] + args, in: repo, env: Self.fsmonitorOff(env), shown: shown) }
+        catch { failure = error }
         // filter-repo removes origin; put it back even if the rewrite failed partway.
-        if !url.isEmpty, await origin(repo).isEmpty { try await must("git", ["remote", "add", "origin", url], in: repo) }
-        try result.get()
+        // `git remote rm`, which filter-repo runs, also drops the push URL, extra fetch refspecs, and each branch's upstream: put back what was removed.
+        do { try await restoreOriginSettings(repo, settings) } catch { failure = failure ?? error }
+        if !url.isEmpty, await origin(repo).isEmpty {
+            do { try await must("git", ["remote", "add", "origin", url], in: repo) } catch { failure = failure ?? error }
+        }
+        // On every way out, as replay does: filter-repo can exit nonzero after it moved the refs (its gc or final reset failing), and
+        // without this record nothing proves those refs are this app's own rewrite. A run that changed nothing records the tips it began with.
         await recordUndoTips(repo)
+        if let failure { throw failure }
+    }
+
+    /// The repository's own settings for origin and for branch tracking, in file order. Values can hold credentials: never logged.
+    func originSettings(_ repo: String) async -> [(key: String, value: String)] {
+        guard let r = try? await Tool.run("git", Tool.gitHardening + ["config", "--local", "-z", "--list"], in: repo), r.code == 0 else { return [] }
+        return r.out.split(separator: "\0", omittingEmptySubsequences: true).compactMap { entry in
+            let parts = entry.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
+            guard parts.count == 2 else { return nil }
+            let key = String(parts[0])
+            let tracking = key.hasPrefix("branch.") && [".remote", ".merge", ".rebase", ".pushremote"].contains { key.hasSuffix($0) }
+            return key.hasPrefix("remote.origin.") || tracking ? (key, String(parts[1])) : nil
+        }
+    }
+
+    /// Adds back, in order, each saved setting that is no longer set to that value.
+    func restoreOriginSettings(_ repo: String, _ saved: [(key: String, value: String)]) async throws {
+        guard !saved.isEmpty else { return }
+        let now = await originSettings(repo)
+        var failed: [String] = []
+        for s in saved where !now.contains(where: { $0.key == s.key && $0.value == s.value }) {
+            let r = try? await Tool.run("git", Tool.gitHardening + ["config", "--local", "--add", s.key, s.value], in: repo)
+            if r?.code != 0 { failed.append(s.key) }
+        }
+        if !failed.isEmpty { throw Failure("Could not put back these settings: \(failed.joined(separator: ", ")).") }
     }
 
     /// `env` plus core.fsmonitor=false for every git filter-repo starts, added after any GIT_CONFIG_* entries already set.
