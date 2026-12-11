@@ -1,0 +1,225 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using RepoZest.Engine;
+using RepoZest.Engine.ViewModels;
+using WinRT.Interop;
+
+namespace RepoZest.App;
+
+/// Thin: every handler hands off to <see cref="MainViewModel"/>. Dialogs and pickers are the only UI work here.
+public sealed partial class MainWindow : Window
+{
+    public MainViewModel Vm { get; }
+
+    public MainWindow()
+    {
+        Vm = new MainViewModel(() => ServeClient.Start(), action => DispatcherQueue.TryEnqueue(() => action()));
+        InitializeComponent();
+        Title = "RepoZest";
+        Closed += (_, _) => _ = Vm.DisposeAsync().AsTask();
+        _ = Vm.InitializeAsync();
+    }
+
+    // MARK: file and list
+
+    async void OnAdd(object sender, RoutedEventArgs e)
+    {
+        var folder = await PickFolderAsync("Add a Repository");
+        if (folder is not null) await Vm.AddAsync([folder]);
+    }
+
+    async void OnChooseBackupFolder(object sender, RoutedEventArgs e)
+    {
+        var folder = await PickFolderAsync("Choose a Backup Folder");
+        if (folder is not null) await Vm.SetBackupFolderAsync(folder);
+    }
+
+    async void OnScan(object sender, RoutedEventArgs e)
+    {
+        var folder = await PickFolderAsync("Find Repositories In");
+        if (folder is null) return;
+        var found = await Vm.ScanAsync(folder);
+        if (found is null) return;
+        if (found.Count == 0)
+        {
+            await ShowMessageAsync("No new repositories", "Every repository under that folder is already in your list, or none was found.");
+            return;
+        }
+        var list = new ListView { SelectionMode = ListViewSelectionMode.Multiple, ItemsSource = found, MaxHeight = 360 };
+        AutomationProperties.SetName(list, "Repositories found");
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            Title = found.Count == 1 ? "Found 1 repository" : $"Found {found.Count} repositories",
+            Content = list,
+            PrimaryButtonText = "Add Selected",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        list.Loaded += (_, _) => list.SelectAll();
+        list.SelectionChanged += (_, _) => dialog.IsPrimaryButtonEnabled = list.SelectedItems.Count > 0;
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+            await Vm.AddAsync(list.SelectedItems.Cast<string>().ToList());
+    }
+
+    void OnExit(object sender, RoutedEventArgs e) => Close();
+
+    async void OnRemove(object sender, RoutedEventArgs e) => await Vm.RemoveSelectedAsync();
+
+    async void OnRemoveAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        await Vm.RemoveSelectedAsync();
+    }
+
+    // MARK: run and stop
+
+    async void OnCheckAll(object sender, RoutedEventArgs e) => await Vm.CheckAllAsync();
+
+    async void OnRun(object sender, RoutedEventArgs e)
+    {
+        var text = Vm.DescribeRun();
+        if (text is null)
+        {
+            await ShowMessageAsync("Nothing to clean", "No repository in your list needs cleaning. Use Check All to look again.");
+            return;
+        }
+        if (await ConfirmAsync("Clean every repository that needs it?", text, "Run")) await Vm.RunAsync();
+    }
+
+    void OnStop(object sender, RoutedEventArgs e) => Vm.Stop();
+
+    // MARK: the selected repository
+
+    async void OnClean(object sender, RoutedEventArgs e) => await CleanAsync(push: false);
+
+    async void OnCleanPush(object sender, RoutedEventArgs e) => await CleanAsync(push: true);
+
+    async Task CleanAsync(bool push)
+    {
+        var repo = Vm.SelectedRepo;
+        if (repo is null) return;
+        var title = push ? $"Clean and push {repo.Name}?" : $"Clean {repo.Name}?";
+        if (await ConfirmAsync(title, Vm.DescribeClean(repo, push), push ? "Clean and Push" : "Clean Now"))
+            await Vm.CleanSelectedAsync(push);
+    }
+
+    async void OnPreview(object sender, RoutedEventArgs e) => await Vm.ShowPreviewAsync();
+
+    void OnBack(object sender, RoutedEventArgs e) => Vm.ClosePreview();
+
+    async void OnUndo(object sender, RoutedEventArgs e) => await Vm.UndoSelectedAsync();
+
+    async void OnCombine(object sender, RoutedEventArgs e)
+    {
+        var repo = Vm.SelectedRepo;
+        if (repo is null) return;
+        if (await ConfirmAsync($"Combine {repo.Name} with the remote?", Vm.DescribeCombine(repo), "Combine"))
+            await Vm.CombineSelectedAsync();
+    }
+
+    // MARK: view and help
+
+    void OnSortName(object sender, RoutedEventArgs e) => Vm.SortIndex = 0;
+
+    void OnSortStatus(object sender, RoutedEventArgs e) => Vm.SortIndex = 1;
+
+    void OnToggleLog(object sender, RoutedEventArgs e) => Vm.LogExpanded = !Vm.LogExpanded;
+
+    async void OnSettings(object sender, RoutedEventArgs e)
+    {
+        var current = await Vm.LoadSettingsAsync();
+        if (current is null) return;
+        var enabled = new ToggleSwitch { Header = "Back up before every clean", IsOn = current.BackupsEnabled, OnContent = "On", OffContent = "Off" };
+        var folder = new TextBox { Text = current.BackupFolder ?? "", PlaceholderText = "Choose a folder outside your repositories", IsReadOnly = true, MinWidth = 300 };
+        var browse = new Button { Content = "Browse..." };
+        browse.Click += (_, _) => { if (Win32FolderPicker.Pick(WindowNative.GetWindowHandle(this), "Choose a Backup Folder") is { } f) folder.Text = f; };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { folder, browse } };
+        var mode = new ComboBox { Header = "Backup format", ItemsSource = new[] { "archive", "files" }, SelectedItem = current.BackupMode, MinWidth = 160 };
+        var keep = new NumberBox { Header = "Backups to keep per repository (0 keeps all)", Minimum = 0, Value = current.KeepBackups, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact, MinWidth = 160 };
+        var panel = new StackPanel
+        {
+            Spacing = 14,
+            Children =
+            {
+                enabled,
+                new StackPanel { Spacing = 4, Children = { new TextBlock { Text = "Backup folder" }, row } },
+                mode,
+                keep,
+                new TextBlock { Text = "An archive is one .tar file per backup. Files copies the whole repository folder.", TextWrapping = TextWrapping.WrapWholeWords, Opacity = 0.7 },
+            },
+        };
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot, Title = "Settings", Content = panel,
+            PrimaryButtonText = "Save", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary,
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        await Vm.SaveSettingsAsync(new BackupSettings(folder.Text.Length == 0 ? null : folder.Text, (string)mode.SelectedItem, enabled.IsOn, (int)(double.IsNaN(keep.Value) ? 0 : keep.Value)));
+    }
+
+    async void OnHelp(object sender, RoutedEventArgs e)
+    {
+        var steps = new (string Head, string Body)[]
+        {
+            ("What it does", "RepoZest rewrites a repository's Git history so your commits, and the commits of AI agents working for you, are credited to you. AI co-author lines are removed. Other people keep their credit."),
+            ("1. Add repositories", "File > Add Repository picks one repository. File > Scan Folder finds every repository under a folder."),
+            ("2. Set a backup folder", "File > Settings. Choose a folder outside your repositories. Each clean saves a backup there first."),
+            ("3. Preview, then clean", "Pick a repository and use Preview Changes to see what would change. Clean Now rewrites it locally. Clean and Push also pushes the result."),
+            ("4. Undo", "Every clean saves an undo point. Repository > Undo Last Clean puts the old history back."),
+            ("Safe by design", "RepoZest refuses to rewrite a repository with uncommitted changes, never force-pushes over commits you don't have, and never touches a repository whose remote isn't yours."),
+        };
+        var panel = new StackPanel { Spacing = 10 };
+        foreach (var (head, body) in steps)
+        {
+            panel.Children.Add(new TextBlock { Text = head, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            panel.Children.Add(new TextBlock { Text = body, TextWrapping = TextWrapping.WrapWholeWords, Opacity = 0.85 });
+        }
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot, Title = "How RepoZest works", CloseButtonText = "Close",
+            Content = new ScrollViewer { Content = panel, MaxHeight = 460, Width = 460 },
+        };
+        await dialog.ShowAsync();
+    }
+
+    async void OnAbout(object sender, RoutedEventArgs e) =>
+        await ShowMessageAsync("About RepoZest",
+            $"RepoZest for Windows. Free and open source (MIT), from Leftward Labs.\nEngine version: {(Vm.EngineVersion.Length == 0 ? "unknown" : Vm.EngineVersion)}");
+
+    void OnErrorClosed(InfoBar sender, InfoBarClosedEventArgs args) => Vm.DismissError();
+
+    // MARK: dialogs and pickers
+
+    Task<string?> PickFolderAsync(string title = "Choose a folder") =>
+        Task.FromResult(Win32FolderPicker.Pick(WindowNative.GetWindowHandle(this), title));
+
+    async Task<bool> ConfirmAsync(string title, string body, string primary)
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            Title = title,
+            Content = new TextBlock { Text = body, TextWrapping = TextWrapping.WrapWholeWords },
+            PrimaryButtonText = primary,
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+    }
+
+    async Task ShowMessageAsync(string title, string body)
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            Title = title,
+            Content = new TextBlock { Text = body, TextWrapping = TextWrapping.WrapWholeWords },
+            CloseButtonText = "OK",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        await dialog.ShowAsync();
+    }
+}

@@ -1,0 +1,89 @@
+using System.Text.Json;
+
+namespace RepoZest.Engine;
+
+// Typed results for docs/design/serve-protocol.md. Keys are lowerCamelCase in the protocol; the client's
+// serializer options (Web defaults) match them case-insensitively.
+
+public sealed record SetupItem(string Id, string Kind, string Title, string Detail, bool Ok);
+
+public sealed record HelloResult(string Platform, int Protocol, string Version, IReadOnlyList<SetupItem> Setup);
+
+public sealed record AuthorInfo(string Line, string Email, int Commits, bool LikelyYou, string Role);
+
+public sealed record Analysis(int Commits, int Trailers, int Footers, int ToClaim, bool HasYours, IReadOnlyList<AuthorInfo> Authors);
+
+public sealed record Inspection(
+    Analysis Analysis, bool Dirty, int FinderFiles, bool IsClean, DateTimeOffset? LastCommit, string? LatestBackup, string Origin)
+{
+    /// AI co-author lines plus AI footer lines.
+    public int AiLines => Analysis.Trailers + Analysis.Footers;
+
+    /// People other than you whose commits keep their credit.
+    public int KeptContributors => Analysis.Authors.Count(a => a.Role == "kept");
+}
+
+public sealed record RepoEntry(string Path, Inspection? Inspection, string? Error);
+
+public sealed record ListResult(IReadOnlyList<RepoEntry> Repos);
+
+public sealed record PathsResult(IReadOnlyList<string> Paths);
+
+public sealed record InspectResult(Inspection Inspection, string Path);
+
+public sealed record Change(
+    string Author, DateTimeOffset Date, string? NewAuthor, bool NewCommitter,
+    IReadOnlyList<string> RemovedFooters, IReadOnlyList<string> RemovedTrailers, string Sha, string Subject)
+{
+    public string ShortSha => Sha.Length > 8 ? Sha[..8] : Sha;
+
+    /// One line for the Preview page: who gets the credit and which lines go.
+    public string Detail
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (NewAuthor is not null) parts.Add($"Author {Author} becomes {NewAuthor}");
+            else if (NewCommitter) parts.Add("Committer becomes you");
+            var removed = RemovedFooters.Count + RemovedTrailers.Count;
+            if (removed > 0) parts.Add(removed == 1 ? "1 AI line removed" : $"{removed} AI lines removed");
+            return string.Join(". ", parts);
+        }
+    }
+}
+
+public sealed record PreviewResult(IReadOnlyList<Change> Changes, string Path);
+
+public sealed record CleanResult(Inspection Inspection, string Path, bool Pushed);
+
+public sealed record UndoResult(Inspection Inspection, string Path);
+
+/// The protocol does not document the shape of a combined branch, so each entry stays raw JSON.
+public sealed record CombineResult(IReadOnlyList<JsonElement> Branches, Inspection Inspection, string Path);
+
+public sealed record ProfileIdentity(string Name, string Email);
+
+/// `Aliases` and `Folders` are lists of text in the engine; the protocol does not show their items.
+public sealed record Profile(
+    IReadOnlyList<string> Aliases, IReadOnlyList<string> Folders, string Id, ProfileIdentity Identity,
+    string Label, bool SetRepoEmail, bool? Sign);
+
+public sealed record ProfilesResult(string? DefaultID, IReadOnlyList<Profile> Profiles);
+
+public sealed record BackupSettings(string? BackupFolder, string BackupMode, bool BackupsEnabled, int KeepBackups);
+
+/// Events the engine sends before a reply, tagged with the request they belong to.
+public abstract record EngineEvent(int Id);
+
+public sealed record LogEvent(int Id, string Text) : EngineEvent(Id);
+
+public sealed record StatusEvent(int Id, string Text) : EngineEvent(Id);
+
+/// `Total` is an estimate in bytes, or null when unknown.
+public sealed record ProgressEvent(int Id, long Done, long? Total) : EngineEvent(Id);
+
+/// The engine answered with `error.message`, which is user-facing text.
+public class EngineException(string message) : Exception(message);
+
+/// The engine process ended, or could not be reached, before the request was answered.
+public sealed class EngineExitedException(string message) : EngineException(message);

@@ -1,0 +1,456 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+
+namespace RepoZest.Engine.ViewModels;
+
+/// All the main window's logic. The XAML only binds to this and forwards clicks.
+public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
+{
+    /// The engine words a refused clean this way when both sides changed (Engine.swift, RemoteAhead.diverged).
+    /// The protocol has no structured flag for it, so the text is what the window keys on.
+    public const string CombineHint = "Combine with the remote";
+
+    const int LogLimit = 200_000;
+    const int LogKeep = 150_000;
+
+    readonly Func<ServeClient> _startEngine;
+    readonly Action<Action> _post;
+    ServeClient? _client;
+    CancellationTokenSource? _running;
+
+    /// `startEngine` is called once, by <see cref="InitializeAsync"/>. `post` runs an action on the UI thread
+    /// (engine events arrive on a background thread); tests leave it inline.
+    public MainViewModel(Func<ServeClient> startEngine, Action<Action>? post = null)
+    {
+        _startEngine = startEngine;
+        _post = post ?? (a => a());
+        Repos.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(ShowWelcome));
+            OnPropertyChanged(nameof(HasRepos));
+            OnPropertyChanged(nameof(ShowNoSelection));
+        };
+    }
+
+    public ObservableCollection<RepoItemViewModel> Repos { get; } = [];
+    public ObservableCollection<RepoItemViewModel> VisibleRepos { get; } = [];
+    public ObservableCollection<Change> PreviewChanges { get; } = [];
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowWelcome), nameof(ShowNoSelection))]
+    bool _loaded;
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsIdle))]
+    bool _isBusy;
+
+    [ObservableProperty] string _activity = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasError))] string? _errorMessage;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSetupNotice))] string? _setupNotice;
+    [ObservableProperty] bool _needsBackupFolder;
+    [ObservableProperty] string _logText = "";
+    [ObservableProperty] bool _logExpanded;
+    [ObservableProperty] bool _progressVisible;
+    [ObservableProperty] bool _progressIndeterminate = true;
+    [ObservableProperty] double _progressValue;
+    [ObservableProperty] double _progressMax = 1;
+    [ObservableProperty] string _identityName = "No profile found";
+    [ObservableProperty] string _identityDetail = "";
+    [ObservableProperty] string _engineVersion = "";
+    [ObservableProperty] string _previewTitle = "";
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowDetail), nameof(ShowPreviewPage))]
+    bool _showPreview;
+
+    [ObservableProperty] string _filterText = "";
+    [ObservableProperty] bool _onlyNeedsCleaning;
+
+    /// 0 sorts by name, 1 puts repositories that need attention first.
+    [ObservableProperty] int _sortIndex;
+
+    [ObservableProperty] RepoItemViewModel? _selectedRepo;
+
+    public bool IsIdle => !IsBusy;
+    public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
+    public bool HasSetupNotice => !string.IsNullOrEmpty(SetupNotice);
+    public bool HasRepos => Repos.Count > 0;
+    public bool ShowWelcome => Loaded && Repos.Count == 0;
+    public bool ShowNoSelection => Loaded && Repos.Count > 0 && SelectedRepo is null;
+    public bool ShowDetail => SelectedRepo is not null && !ShowPreview;
+    public bool ShowPreviewPage => SelectedRepo is not null && ShowPreview;
+    public bool CanActOnSelection => IsIdle && SelectedRepo is not null;
+    public bool CanCleanSelected => IsIdle && SelectedRepo?.CanClean == true;
+    public bool CanPushSelected => IsIdle && SelectedRepo?.CanPush == true;
+    public bool ShowCombine => SelectedRepo?.NeedsCombine == true;
+
+    ServeClient Client => _client ?? throw new EngineException("RepoZest could not reach its engine.");
+
+    // MARK: change hooks
+
+    partial void OnIsBusyChanged(bool value) => RaiseSelectionState();
+
+    partial void OnFilterTextChanged(string value) => RefreshVisible();
+
+    partial void OnOnlyNeedsCleaningChanged(bool value) => RefreshVisible();
+
+    partial void OnSortIndexChanged(int value) => RefreshVisible();
+
+    partial void OnSelectedRepoChanged(RepoItemViewModel? oldValue, RepoItemViewModel? newValue)
+    {
+        if (oldValue is not null) oldValue.PropertyChanged -= SelectedRepoChanged;
+        if (newValue is not null) newValue.PropertyChanged += SelectedRepoChanged;
+        ShowPreview = false;
+        RaiseSelectionState();
+    }
+
+    void SelectedRepoChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => RaiseSelectionState();
+
+    void RaiseSelectionState()
+    {
+        OnPropertyChanged(nameof(ShowDetail));
+        OnPropertyChanged(nameof(ShowPreviewPage));
+        OnPropertyChanged(nameof(ShowNoSelection));
+        OnPropertyChanged(nameof(CanActOnSelection));
+        OnPropertyChanged(nameof(CanCleanSelected));
+        OnPropertyChanged(nameof(CanPushSelected));
+        OnPropertyChanged(nameof(ShowCombine));
+    }
+
+    // MARK: running a request
+
+    /// Runs one engine job with the busy state, the stop token, and error reporting around it.
+    /// Returns true when it finished without an error or a stop.
+    async Task<bool> Run(string activity, Func<CancellationToken, Task> work)
+    {
+        if (IsBusy) return false;
+        IsBusy = true;
+        ErrorMessage = null;
+        Activity = activity;
+        ProgressVisible = false;
+        var source = _running = new CancellationTokenSource();
+        try
+        {
+            await work(source.Token);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            ErrorMessage = "Stopped.";
+            return false;
+        }
+        catch (Exception e)
+        {
+            ErrorMessage = e.Message; // EngineException text is the engine's own, user-facing wording
+            return false;
+        }
+        finally
+        {
+            _running = null;
+            source.Dispose();
+            IsBusy = false;
+            Activity = "";
+            ProgressVisible = false;
+        }
+    }
+
+    /// Stops the running request. Safe to call when nothing is running.
+    public void Stop()
+    {
+        try { _running?.Cancel(); }
+        catch (ObjectDisposedException) { }
+    }
+
+    void OnEngineEvent(EngineEvent e) => _post(() =>
+    {
+        switch (e)
+        {
+            case LogEvent log:
+                AppendLog(log.Text);
+                break;
+            case StatusEvent status:
+                Activity = status.Text;
+                break;
+            case ProgressEvent progress:
+                ProgressVisible = true;
+                if (progress.Total is > 0)
+                {
+                    ProgressIndeterminate = false;
+                    ProgressMax = progress.Total.Value;
+                    ProgressValue = Math.Min(progress.Done, progress.Total.Value);
+                }
+                else
+                {
+                    ProgressIndeterminate = true;
+                }
+                break;
+        }
+    });
+
+    void AppendLog(string text)
+    {
+        var all = LogText + text;
+        LogText = all.Length > LogLimit ? all[^LogKeep..] : all;
+    }
+
+    // MARK: start up
+
+    public async Task InitializeAsync()
+    {
+        await Run("Starting the engine", async ct =>
+        {
+            _client = _startEngine();
+            _client.EventReceived += OnEngineEvent;
+            var hello = await _client.HelloAsync(ct);
+            EngineVersion = hello.Version;
+            ShowSetup(hello.Setup);
+            await LoadProfileAsync(ct);
+            ApplyList((await _client.ListAsync(ct)).Repos);
+        });
+        Loaded = true;
+        RefreshVisible();
+    }
+
+    IReadOnlyList<SetupItem> _setup = [];
+
+    void ShowSetup(IReadOnlyList<SetupItem> setup)
+    {
+        _setup = setup;
+        var problems = setup.Where(s => !s.Ok).Select(s => $"{s.Title}: {s.Detail}").ToList();
+        SetupNotice = problems.Count == 0 ? null : string.Join("\n", problems);
+        NeedsBackupFolder = setup.Any(s => !s.Ok && s.Kind == "backups");
+    }
+
+    /// The saved backup settings, or null when they could not be read (the error is shown).
+    public async Task<BackupSettings?> LoadSettingsAsync()
+    {
+        BackupSettings? settings = null;
+        return await Run("Reading settings", async ct => settings = await Client.SettingsGetAsync(ct)) ? settings : null;
+    }
+
+    /// Saves every backup setting at once and updates the Setup bar to match.
+    public Task<bool> SaveSettingsAsync(BackupSettings s) =>
+        Run("Saving settings", async ct =>
+        {
+            var saved = await Client.SettingsSetAsync(s.BackupFolder ?? "", s.BackupsEnabled, s.BackupMode, s.KeepBackups, ct);
+            var has = !string.IsNullOrEmpty(saved.BackupFolder);
+            ShowSetup(_setup.Select(i => i.Kind == "backups" ? i with { Ok = has || !saved.BackupsEnabled, Detail = has ? saved.BackupFolder! : "No backup folder chosen" } : i).ToList());
+        });
+
+    /// Saves `folder` as the backup folder. The engine refuses a path that is not a full path; its message is shown.
+    public Task<bool> SetBackupFolderAsync(string folder) =>
+        Run("Saving the backup folder", async ct =>
+        {
+            var saved = await Client.SettingsSetAsync(backupFolder: folder, ct: ct);
+            ShowSetup(_setup.Select(s => s.Kind == "backups" ? s with { Ok = true, Detail = saved.BackupFolder ?? folder } : s).ToList());
+        });
+
+    async Task LoadProfileAsync(CancellationToken ct)
+    {
+        var profiles = await Client.ProfilesGetAsync(ct);
+        var current = profiles.Profiles.FirstOrDefault(p => string.Equals(p.Id, profiles.DefaultID, StringComparison.OrdinalIgnoreCase)) ?? profiles.Profiles.FirstOrDefault();
+        if (current is null)
+        {
+            IdentityName = "No profile found";
+            IdentityDetail = "Cleaning uses your global Git identity.";
+        }
+        else
+        {
+            IdentityName = current.Identity.Name;
+            IdentityDetail = $"{current.Identity.Email} ({current.Label})";
+        }
+    }
+
+    // MARK: the list
+
+    void ApplyList(IReadOnlyList<RepoEntry> entries)
+    {
+        var existing = new Dictionary<string, RepoItemViewModel>();
+        foreach (var r in Repos) existing[PathText.Key(r.Path)] = r;
+        var next = new List<RepoItemViewModel>();
+        foreach (var entry in entries)
+        {
+            if (!existing.TryGetValue(PathText.Key(entry.Path), out var item)) item = new RepoItemViewModel(entry.Path);
+            item.Update(entry.Inspection, entry.Inspection is null ? entry.Error ?? "not available" : entry.Error);
+            next.Add(item);
+        }
+        Repos.Clear();
+        foreach (var item in next) Repos.Add(item);
+        RefreshVisible();
+    }
+
+    void RefreshVisible()
+    {
+        var selected = SelectedRepo;
+        var filter = FilterText.Trim();
+        var shown = Repos.Where(r =>
+            (filter.Length == 0 || r.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)
+                || r.Path.Contains(filter, StringComparison.OrdinalIgnoreCase))
+            && (!OnlyNeedsCleaning || r.Status is RepoStatus.NeedsCleaning or RepoStatus.Problem));
+        shown = SortIndex == 1
+            ? shown.OrderBy(r => Rank(r.Status)).ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+            : shown.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase);
+        var ordered = shown.ToList();
+        if (ordered.SequenceEqual(VisibleRepos)) return;
+        VisibleRepos.Clear();
+        foreach (var r in ordered) VisibleRepos.Add(r);
+        // Clearing the list unselects in the control; put the selection back if the row is still shown.
+        SelectedRepo = selected is not null && ordered.Contains(selected) ? selected : null;
+    }
+
+    static int Rank(RepoStatus s) => s switch
+    {
+        RepoStatus.Problem => 0,
+        RepoStatus.NeedsCleaning => 1,
+        RepoStatus.Checking => 2,
+        _ => 3,
+    };
+
+    public Task<bool> CheckAllAsync() =>
+        Run("Checking every repository", async ct => ApplyList((await Client.ListAsync(ct)).Repos));
+
+    public Task<bool> AddAsync(IEnumerable<string> paths) =>
+        Run("Adding", async ct =>
+        {
+            await Client.AddAsync(paths, ct);
+            ApplyList((await Client.ListAsync(ct)).Repos);
+        });
+
+    /// Repositories under `folder` that are not in the list yet, or null when the scan failed (the error is shown).
+    public async Task<IReadOnlyList<string>?> ScanAsync(string folder)
+    {
+        IReadOnlyList<string>? found = null;
+        var ok = await Run("Scanning", async ct =>
+        {
+            var scanned = await Client.ScanAsync(folder, ct);
+            var saved = Repos.Select(r => PathText.Key(r.Path)).ToHashSet();
+            found = scanned.Paths.Where(p => !saved.Contains(PathText.Key(p))).ToList();
+        });
+        return ok ? found : null;
+    }
+
+    public Task<bool> RemoveSelectedAsync()
+    {
+        var repo = SelectedRepo;
+        if (repo is null) return Task.FromResult(false);
+        return Run("Removing from the list", async ct =>
+        {
+            await Client.RemoveAsync([repo.Path], ct);
+            ApplyList((await Client.ListAsync(ct)).Repos);
+        });
+    }
+
+    // MARK: acting on a repository
+
+    public string DescribeClean(RepoItemViewModel repo, bool push)
+    {
+        var inspection = repo.Inspection;
+        var what = inspection is null
+            ? "rewrite its history"
+            : $"credit {inspection.Analysis.ToClaim} commits to you and remove {inspection.AiLines} AI lines";
+        var text = $"RepoZest will back up {repo.Name} when backups are on, save an undo point, {what}, and check the result.";
+        return push
+            ? text + $" Then it will force-push every branch and tag to {repo.Remote}. Anyone with a copy will need to fetch the rewritten history."
+            : text + " Nothing is pushed.";
+    }
+
+    public string DescribeCombine(RepoItemViewModel repo) =>
+        $"RepoZest will back up {repo.Name}, save an undo point, and combine the branches that changed both here and on the remote.";
+
+    /// The text for the Run confirmation, or null when no repository needs cleaning.
+    public string? DescribeRun()
+    {
+        var n = RunTargets().Count;
+        if (n == 0) return null;
+        return $"RepoZest will clean {(n == 1 ? "1 repository that needs" : $"{n} repositories that need")} it. Each gets a backup when backups are on and an undo point first. Nothing is pushed.";
+    }
+
+    List<RepoItemViewModel> RunTargets() => Repos.Where(r => r.Status == RepoStatus.NeedsCleaning).ToList();
+
+    public async Task<bool> CleanSelectedAsync(bool push)
+    {
+        var repo = SelectedRepo;
+        if (repo is null) return false;
+        return await Run(push ? "Cleaning and pushing" : "Cleaning", async ct =>
+        {
+            try
+            {
+                var result = await Client.CleanAsync(repo.Path, push, true, ct);
+                repo.Update(result.Inspection, null);
+            }
+            catch (EngineException e) when (e is not EngineExitedException && e.Message.Contains(CombineHint, StringComparison.Ordinal))
+            {
+                repo.NeedsCombine = true;
+                throw;
+            }
+        });
+    }
+
+    /// Cleans every repository that needs it, one after another, never pushing. One refusal does not stop the others.
+    public Task<bool> RunAsync() =>
+        Run("Cleaning every repository that needs it", async ct =>
+        {
+            var failures = new List<string>();
+            foreach (var repo in RunTargets())
+            {
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    var result = await Client.CleanAsync(repo.Path, false, true, ct);
+                    repo.Update(result.Inspection, null);
+                }
+                catch (EngineException e) when (e is not EngineExitedException)
+                {
+                    if (e.Message.Contains(CombineHint, StringComparison.Ordinal)) repo.NeedsCombine = true;
+                    failures.Add($"{repo.Name}: {e.Message}");
+                }
+            }
+            if (failures.Count > 0) ErrorMessage = string.Join("\n", failures);
+        });
+
+    public Task<bool> UndoSelectedAsync()
+    {
+        var repo = SelectedRepo;
+        if (repo is null) return Task.FromResult(false);
+        return Run("Undoing the last clean", async ct =>
+        {
+            var result = await Client.UndoAsync(repo.Path, ct);
+            repo.Update(result.Inspection, null);
+        });
+    }
+
+    public Task<bool> CombineSelectedAsync()
+    {
+        var repo = SelectedRepo;
+        if (repo is null) return Task.FromResult(false);
+        return Run("Combining with the remote", async ct =>
+        {
+            var result = await Client.CombineAsync(repo.Path, true, ct);
+            repo.NeedsCombine = false;
+            repo.Update(result.Inspection, null);
+        });
+    }
+
+    public async Task<bool> ShowPreviewAsync()
+    {
+        var repo = SelectedRepo;
+        if (repo is null) return false;
+        var ok = await Run("Reading the changes", async ct =>
+        {
+            var result = await Client.PreviewAsync(repo.Path, ct);
+            PreviewChanges.Clear();
+            foreach (var c in result.Changes) PreviewChanges.Add(c);
+            PreviewTitle = result.Changes.Count == 1 ? "1 commit would change" : $"{result.Changes.Count} commits would change";
+        });
+        if (ok) ShowPreview = true;
+        return ok;
+    }
+
+    public void ClosePreview() => ShowPreview = false;
+
+    public void DismissError() => ErrorMessage = null;
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_client is null) return;
+        _client.EventReceived -= OnEngineEvent;
+        await _client.DisposeAsync();
+    }
+}

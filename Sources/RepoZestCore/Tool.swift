@@ -1,4 +1,7 @@
 import Foundation
+#if os(Windows)
+import WinSDK
+#endif
 
 public struct Failure: Error, LocalizedError, Sendable {
     public let message: String
@@ -37,7 +40,11 @@ public enum Tool {
     /// the untrusted repository while git and filter-repo run. Also minus the Microsoft Store's app aliases: its python.exe
     /// and python3.exe are stubs that open the Store instead of running Python.
     static func searchDirs(_ path: String) -> [String] {
-        path.split(separator: ";").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "\"")) }
+        path.split(separator: ";").map { dir -> String in
+            var d = dir.trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+            while d.count > 3, d.hasSuffix("\\") || d.hasSuffix("/") { d.removeLast() }   // python.org writes "...\Python315\"
+            return d
+        }
             .filter { isAbsolute($0) && !$0.replacingOccurrences(of: "/", with: "\\").lowercased().contains(#"\microsoft\windowsapps"#) }
     }
     #else
@@ -229,5 +236,35 @@ public enum Tool {
         try? errFile?.close()
         if let errURL, let errors { errors(redact(String(decoding: (try? Data(contentsOf: errURL)) ?? Data(), as: UTF8.self))) }
         return (p.terminationStatus, String(decoding: all, as: UTF8.self))
+    }
+}
+
+extension Tool {
+    /// A path in one canonical spelling for comparing two paths. On Windows the 8.3 short form ("C:\Users\ANDREW~1")
+    /// and the long form ("C:\Users\Andrew Gray") name the same folder, so each is expanded (the nearest existing
+    /// ancestor, when the path itself doesn't exist yet), slashes are forward, and case is folded. Elsewhere it
+    /// only resolves symlinks.
+    static func canonicalPath(_ path: String) -> String {
+        #if os(Windows)
+        var existing = path.replacingOccurrences(of: "\\", with: "/"), tail = [String]()
+        while !existing.isEmpty, !FileManager.default.fileExists(atPath: existing) {
+            guard let slash = existing.lastIndex(of: "/") else { break }
+            tail.insert(String(existing[existing.index(after: slash)...]), at: 0)
+            existing = String(existing[..<slash])
+        }
+        var long = existing
+        let wide = Array(existing.replacingOccurrences(of: "/", with: "\\").utf16) + [0]
+        let need = GetLongPathNameW(wide, nil, 0)
+        if need > 0 {
+            var buf = [UInt16](repeating: 0, count: Int(need))
+            let got = GetLongPathNameW(wide, &buf, need)
+            if got > 0, got < need { long = String(decoding: buf.prefix(Int(got)), as: UTF16.self) }
+        }
+        let joined = ([long.replacingOccurrences(of: "\\", with: "/")] + tail).joined(separator: "/")
+        return URL(fileURLWithPath: joined).resolvingSymlinksInPath().path
+            .replacingOccurrences(of: "\\", with: "/").lowercased()
+        #else
+        return URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+        #endif
     }
 }

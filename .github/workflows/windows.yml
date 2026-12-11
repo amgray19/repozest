@@ -30,3 +30,31 @@ jobs:
         run: swift build --build-tests
       - name: Test
         run: swift test
+
+  # The WinUI 3 app and its tests. The integration tests run against the engine this job builds.
+  app:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
+        with:
+          swift-version: swift-6.2-release
+          swift-build: 6.2-RELEASE
+      - uses: actions/checkout@v7
+      - name: Tool versions
+        run: |
+          swift --version
+          git --version
+          python --version
+          dotnet --version
+      - name: Build the engine
+        run: swift build --product RepoZestCLI
+      - name: Point the tests at the engine
+        run: |
+          $bin = swift build --show-bin-path
+          "REPOZEST_ENGINE=$bin\RepoZestCLI.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "RC_FILTER_REPO=$env:GITHUB_WORKSPACE\Resources\git-filter-repo" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Build the solution
+        run: dotnet build windows/RepoZest.sln -c Release -p:Platform=x64
+      - name: Test
+        run: dotnet test windows/RepoZest.Engine.Tests/RepoZest.Engine.Tests.csproj -c Release -p:Platform=x64 --no-build --logger "console;verbosity=normal"

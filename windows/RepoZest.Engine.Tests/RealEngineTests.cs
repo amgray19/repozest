@@ -1,0 +1,185 @@
+using System.Diagnostics;
+using RepoZest.Engine;
+
+namespace RepoZest.Engine.Tests;
+
+/// Runs only when REPOZEST_ENGINE names a built engine; otherwise it is skipped with this reason.
+public sealed class RealEngineFactAttribute : FactAttribute
+{
+    public RealEngineFactAttribute()
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(EngineLocator.EnvironmentVariable)))
+            Skip = $"Set {EngineLocator.EnvironmentVariable} to a built repozest engine (repozest.exe or RepoZestCLI.exe) to run the integration tests.";
+    }
+}
+
+/// A temp folder holding Sam Owner's profile in a data folder, and a git repository to work on.
+sealed class Sandbox : IDisposable
+{
+    const string ProfileId = "3F2A9C54-6B1D-4E8A-9C3B-5D7E1A2B4C60";
+
+    public string Root { get; } = Path.Combine(Path.GetTempPath(), "repozest-" + Guid.NewGuid().ToString("N")[..12]);
+    public string Data => Path.Combine(Root, "data");
+    public string Repo => Path.Combine(Root, "project");
+    public string Remote => Path.Combine(Root, "remote.git");
+
+    public Sandbox()
+    {
+        Directory.CreateDirectory(Data);
+        File.WriteAllText(Path.Combine(Data, "profiles.json"),
+            $$"""{"defaultID":"{{ProfileId}}","profiles":[{"aliases":[],"folders":[],"id":"{{ProfileId}}","identity":{"email":"sam@example.com","name":"Sam Owner"},"label":"Personal","setRepoEmail":false}]}""");
+    }
+
+    public ServeClient Start() => ServeClient.Start(Data);
+
+    /// Three commits (Sam, Claude with a co-author trailer, Pat) pushed to a local bare remote.
+    public void MakeRepository()
+    {
+        Git(Root, "Sam Owner", "sam@example.com", "init", "-b", "main", "project");
+        Commit("a.txt", "Start the project", "Sam Owner", "sam@example.com");
+        Commit("b.txt", "Fix tests", "Claude", "noreply@anthropic.com", "Co-Authored-By: Claude <noreply@anthropic.com>");
+        Commit("c.txt", "Review notes", "Pat Human", "pat@example.com");
+        Git(Root, "Sam Owner", "sam@example.com", "init", "--bare", "-b", "main", "remote.git");
+        Git(Repo, "Sam Owner", "sam@example.com", "remote", "add", "origin", Remote);
+        Git(Repo, "Sam Owner", "sam@example.com", "push", "origin", "main");
+    }
+
+    void Commit(string file, string subject, string author, string email, string? trailer = null)
+    {
+        File.WriteAllText(Path.Combine(Repo, file), subject);
+        Git(Repo, "Sam Owner", "sam@example.com", "add", file);
+        var args = new List<string> { "commit", "-m", subject };
+        if (trailer is not null) { args.Add("-m"); args.Add(trailer); }
+        Git(Repo, "Sam Owner", "sam@example.com", args.ToArray(), author, email);
+    }
+
+    static void Git(string dir, string committer, string committerEmail, params string[] args) =>
+        Git(dir, committer, committerEmail, args, committer, committerEmail);
+
+    static void Git(string dir, string committer, string committerEmail, string[] args, string author, string authorEmail)
+    {
+        var info = new ProcessStartInfo("git")
+        {
+            WorkingDirectory = dir,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        foreach (var a in new[] { "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false" }.Concat(args)) info.ArgumentList.Add(a);
+        info.Environment["GIT_AUTHOR_NAME"] = author;
+        info.Environment["GIT_AUTHOR_EMAIL"] = authorEmail;
+        info.Environment["GIT_COMMITTER_NAME"] = committer;
+        info.Environment["GIT_COMMITTER_EMAIL"] = committerEmail;
+        using var process = Process.Start(info)!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+        process.WaitForExit();
+        Assert.True(process.ExitCode == 0, $"git {string.Join(' ', args)} failed: {error.Result} {output.Result}");
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories))
+                File.SetAttributes(file, FileAttributes.Normal); // git objects are read-only
+            Directory.Delete(Root, recursive: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // A leftover temp folder is not a test failure.
+        }
+    }
+}
+
+public class RealEngineTests
+{
+    [RealEngineFact]
+    public async Task HelloReportsTheWindowsEngineAndItsSetup()
+    {
+        using var sandbox = new Sandbox();
+        await using var client = sandbox.Start();
+
+        var hello = await client.HelloAsync();
+
+        Assert.Equal("windows", hello.Platform);
+        Assert.Equal(1, hello.Protocol);
+        Assert.Equal(new[] { "git", "python", "filter", "identity", "backups" }, hello.Setup.Select(s => s.Id).ToArray());
+        Assert.NotNull(await client.SettingsGetAsync());
+    }
+
+    [RealEngineFact]
+    public async Task AddListAndRemoveWorkOnATempDataFolder()
+    {
+        using var sandbox = new Sandbox();
+        sandbox.MakeRepository();
+        await using var client = sandbox.Start();
+
+        var added = await client.AddAsync([sandbox.Repo]);
+        var saved = Assert.Single(added.Paths);
+        var listed = Assert.Single((await client.ListAsync()).Repos);
+        Assert.Equal("project", Path.GetFileName(saved.TrimEnd('/', '\\')));
+        Assert.Null(listed.Error);
+        Assert.NotNull(listed.Inspection);
+
+        Assert.Empty((await client.RemoveAsync([saved])).Paths);
+        Assert.Empty((await client.ListAsync()).Repos);
+
+        var notARepo = await Assert.ThrowsAsync<EngineException>(() => client.AddAsync([sandbox.Root]));
+        Assert.Contains("is not a Git repository", notARepo.Message);
+    }
+
+    [RealEngineFact]
+    public async Task ScanFindsTheRepositoryUnderAFolder()
+    {
+        using var sandbox = new Sandbox();
+        sandbox.MakeRepository();
+        await using var client = sandbox.Start();
+
+        var found = await client.ScanAsync(sandbox.Root);
+
+        Assert.Contains(found.Paths, p => p.TrimEnd('/', '\\').EndsWith("project", StringComparison.Ordinal));
+    }
+
+    [RealEngineFact]
+    public async Task InspectCountsTheAiCommitAndKeepsThePersonsCredit()
+    {
+        using var sandbox = new Sandbox();
+        sandbox.MakeRepository();
+        await using var client = sandbox.Start();
+
+        var inspection = (await client.InspectAsync(sandbox.Repo)).Inspection;
+
+        Assert.False(inspection.IsClean);
+        Assert.Equal(3, inspection.Analysis.Commits);
+        Assert.True(inspection.Analysis.Trailers >= 1, "the Co-Authored-By line is counted");
+        Assert.True(inspection.Analysis.ToClaim >= 1, "Claude's commit would become Sam's");
+        Assert.Equal(1, inspection.KeptContributors);
+        Assert.False(string.IsNullOrEmpty(inspection.Origin));
+    }
+
+    [RealEngineFact]
+    public async Task CleanWithBackupStreamsEventsAndLeavesTheRepositoryClean()
+    {
+        using var sandbox = new Sandbox();
+        sandbox.MakeRepository();
+        await using var client = sandbox.Start();
+        var events = new List<EngineEvent>();
+        client.EventReceived += e => { lock (events) events.Add(e); };
+        await client.AddAsync([sandbox.Repo]);
+
+        var result = await client.CleanAsync(sandbox.Repo, push: false, backup: true);
+
+        Assert.True(result.Inspection.IsClean);
+        Assert.False(result.Pushed);
+        Assert.Equal(0, result.Inspection.Analysis.Trailers);
+        Assert.True((await client.InspectAsync(sandbox.Repo)).Inspection.IsClean);
+        lock (events)
+        {
+            Assert.Contains(events, e => e is LogEvent { Text.Length: > 0 });
+            Assert.Contains(events, e => e is StatusEvent);
+            Assert.All(events, e => Assert.Equal(events[0].Id, e.Id));
+        }
+    }
+}
