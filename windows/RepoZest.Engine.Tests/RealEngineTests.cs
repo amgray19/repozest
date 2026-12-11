@@ -168,6 +168,8 @@ public class RealEngineTests
         var events = new List<EngineEvent>();
         client.EventReceived += e => { lock (events) events.Add(e); };
         await client.AddAsync([sandbox.Repo]);
+        // The engine refuses to clean with backups on and no folder chosen.
+        await client.SettingsSetAsync(backupFolder: Path.Combine(sandbox.Root, "backups"));
 
         var result = await client.CleanAsync(sandbox.Repo, push: false, backup: true);
 
