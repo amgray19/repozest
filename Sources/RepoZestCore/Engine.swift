@@ -677,8 +677,12 @@ public struct Engine: Sendable {
                 let files = ((try? await git(repo, ["diff", "--name-only", "--diff-filter=U"])) ?? "").split(separator: "\n").prefix(5).joined(separator: ", ")
                 _ = try? await Tool.run("git", ["rebase", "--abort"], in: repo, log: log)
                 await back()
+                // A cleaned copy shares no commit with an uncleaned remote, and git merge refuses unrelated histories.
+                let related = (try? await Tool.run("git", ["merge-base", remote, b], in: repo))?.code == 0
+                let fix = related ? "Merge that branch in Terminal or your Git app."
+                    : "The two histories share no commits (one was cleaned), so git merge won't join them. In Terminal, run git rebase --rebase-merges --onto origin/\(b) \(shared.prefix(8)) \(b), fix the files it stops on, then clean again."
                 throw Failure("Couldn't combine \(b): " + (files.isEmpty ? "git stopped\(Self.cause(redact(r.out))). The console has the details."
-                    : "it and the remote both changed \(files). Merge that branch in Terminal or your Git app.")
+                    : "it and the remote both changed \(files). \(fix)")
                     + " \(b) is as it was.\(combined)")
             }
             done.append(b)

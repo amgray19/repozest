@@ -442,6 +442,25 @@ func setOwner(_ repo: String) async throws {
     try await e.checkRemoteNotAhead(f.repo)
 }
 
+@Test func combineConflictOnUnrelatedHistoriesNamesTheRebaseNotAMerge() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try await setOwner(f.repo)
+    let other = "\(f.tmp)/other"
+    try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
+    let e = f.engine()
+    try await e.rewrite(f.repo)
+    for (dir, name) in [(other, "Teammate"), (f.repo, "Sole Owner")] {
+        try name.write(toFile: "\(dir)/same.txt", atomically: false, encoding: .utf8)
+        try await f.commit(name, name == "Teammate" ? "mate@example.com" : "owner@example.com", "\(name) edit", in: dir)
+    }
+    try await Fixture.git(["push", "-q", "origin", "main"], in: other)
+    do { try await e.combineWithRemote(f.repo); Issue.record("combined a conflict") }
+    catch {
+        let m = Workspace.message(error)
+        #expect(m.contains("same.txt") && m.contains("git rebase --rebase-merges --onto origin/main") && !m.contains("Merge that branch"), "\(m)")
+    }
+}
+
 @Test func combineThatConflictsPutsTheBranchBack() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
     let other = "\(f.tmp)/other"
