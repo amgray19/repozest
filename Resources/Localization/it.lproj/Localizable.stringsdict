@@ -812,6 +812,24 @@
 			<string>%lld repository</string>
 		</dict>
 	</dict>
+	<key>%lld repositories couldn't be checked</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>many</key>
+			<string>Impossibile verificare %lld repository</string>
+			<key>one</key>
+			<string>Impossibile verificare %lld repository</string>
+			<key>other</key>
+			<string>Impossibile verificare %lld repository</string>
+		</dict>
+	</dict>
 	<key>%lld repositories need cleaning</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

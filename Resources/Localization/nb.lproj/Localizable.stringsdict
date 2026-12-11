@@ -722,6 +722,22 @@
 			<string>%lld repoer</string>
 		</dict>
 	</dict>
+	<key>%lld repositories couldn't be checked</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld repo kunne ikke sjekkes</string>
+			<key>other</key>
+			<string>%lld repoer kunne ikke sjekkes</string>
+		</dict>
+	</dict>
 	<key>%lld repositories need cleaning</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

@@ -902,6 +902,26 @@
 			<string>%lld repozitářů</string>
 		</dict>
 	</dict>
+	<key>%lld repositories couldn't be checked</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld repozitáře se nepodařilo zkontrolovat</string>
+			<key>many</key>
+			<string>%lld repozitáře se nepodařilo zkontrolovat</string>
+			<key>one</key>
+			<string>%lld repozitář se nepodařilo zkontrolovat</string>
+			<key>other</key>
+			<string>%lld repozitářů se nepodařilo zkontrolovat</string>
+		</dict>
+	</dict>
 	<key>%lld repositories need cleaning</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
