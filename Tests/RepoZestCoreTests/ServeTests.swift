@@ -210,6 +210,19 @@ private func diverge(_ f: Fixture) async throws {
     #expect(st["backupsEnabled"] as? Bool == true && st["backupMode"] as? String == "archive" && st["backupFolder"] as? String == "\(f.tmp)/backups")
 }
 
+@Test func serveListsAndRemovesWorktreesAndCodesTheRefusal() async throws {
+    let f = try await Fixture.make()
+    let s = try Session(f); defer { s.finish() }
+    await s.add()
+    try await Fixture.git(["worktree", "add", "-q", "-b", "side", "\(f.tmp)/side"], in: f.repo)
+    let refused = await s.ask(s.server, #"{"id":1,"method":"clean","params":{"path":"\#(f.repo)"}}"#)
+    #expect((refused["error"] as? [String: Any])?["code"] as? String == "worktrees", "\(refused)")
+    let listed = s.result(await s.ask(s.server, #"{"id":2,"method":"worktrees.list","params":{"path":"\#(f.repo)"}}"#))
+    #expect((listed["worktrees"] as? [[String: Any]])?.count == 1)
+    let done = s.result(await s.ask(s.server, #"{"id":3,"method":"worktrees.remove","params":{"path":"\#(f.repo)"}}"#))
+    #expect((done["removed"] as? [String])?.count == 1 && (done["worktrees"] as? [Any])?.isEmpty == true)
+}
+
 /// A flag one task sets and another waits on (Mutex cannot be passed around by itself).
 private final class Gate: Sendable {
     private let state = Mutex(false)

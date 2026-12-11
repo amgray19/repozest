@@ -261,6 +261,10 @@ Params `{"path": "...", "backup": true}`. Takes the same safety copy as a clean 
 
 See Order and cancel above. Params `{"target": <id>}`; result `{"canceled": true|false, "reason": "..."|null}`.
 
+### `worktrees.list` and `worktrees.remove`
+
+Params `{"path": "..."}`. Returns `{"path": "...", "removed": [...], "worktrees": [{"path": "...", "keep": null}]}`. `worktrees` is every checkout besides the main folder; `keep` says why one would stay (locked, uncommitted or untracked files, commits on no branch, a drive that isn't connected), or null. `worktrees.remove` moves every one with `keep: null` to the Trash (Recycle Bin on Windows), ignored files included; branches stay. Confirm with the user first. Needs a repository added through `add`. A `clean` or `combine` refused because of extra worktrees fails with `code: "worktrees"`.
+
 ### `profiles.get`
 
 No params. The profiles in `profiles.json`.

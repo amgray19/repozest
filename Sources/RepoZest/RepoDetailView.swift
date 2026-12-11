@@ -179,6 +179,8 @@ struct StatusCard: View {
             if webURL(repo.info.origin) != nil { Button("Open Remote") { model.openRemote(repo.id) } }
         case .failed:
             Button("Push Again") { model.pushNow(repo.id) }.prominent().disabled(model.running)
+        case .error(Engine.extraWorktreesProblem):
+            Button("Remove Extra Worktrees…") { model.removeWorktrees(repo.id) }.prominent().disabled(model.running)
         default:
             EmptyView()
         }

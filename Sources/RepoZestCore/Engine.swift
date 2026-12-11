@@ -452,9 +452,12 @@ public struct Engine: Sendable {
         if !finder.isEmpty { log("Removed \(plural(finder.count, "Finder .DS_Store file", "Finder .DS_Store files")) from inside .git.\n") }
         let own = URL(fileURLWithPath: repo).appendingPathComponent(".git").resolvingSymlinksInPath().path
         let trees = try await git(repo, ["worktree", "list", "--porcelain"]).components(separatedBy: "\n").filter { $0.hasPrefix("worktree ") }
-        guard URL(fileURLWithPath: common).resolvingSymlinksInPath().path == own, trees.count == 1 else {
-            throw Failure("This is a linked worktree or submodule, or has extra worktrees (git worktree list). Remove them first.")
+        guard URL(fileURLWithPath: common).resolvingSymlinksInPath().path == own else {
+            let main = (common as NSString).lastPathComponent == ".git" ? (common as NSString).deletingLastPathComponent : nil
+            throw Failure(main.map { "This is a linked worktree of \($0). Add that folder instead." }
+                          ?? "This is a submodule: its history is inside its parent repository, so it can't be backed up. Clean a separate clone of it.")
         }
+        guard trees.count == 1 else { throw Failure(Self.extraWorktreesProblem) }
         let name = (repo as NSString).lastPathComponent
         let parent = backupFolder(repo)!
         // A backup folder inside the repository would put every backup, and the one being written, into the next one.

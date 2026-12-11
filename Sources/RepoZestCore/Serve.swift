@@ -59,6 +59,7 @@ struct AnyResult: Encodable, @unchecked Sendable {
     func encode(to encoder: Encoder) throws { try value.encode(to: encoder) }
 }
 
+struct WorktreeJSON: Encodable { let path: String, keep: Null<String> }
 struct SetupJSON: Encodable { let id: String, kind: String, title: String, detail: String, ok: Bool }
 struct HelloJSON: Encodable { let `protocol`: Int, version: String, platform: String, setup: [SetupJSON] }
 struct InspectionJSON: Encodable {
@@ -95,7 +96,7 @@ struct ChangeJSON: Encodable {
 struct ProfilesJSON: Encodable { let profiles: [Profile], defaultID: Null<UUID> }
 
 struct Success: Encodable { let id: RequestID, result: AnyResult }
-/// `code` is there only for failures a client acts on by kind ("diverged": offer Combine with Remote).
+/// `code` is there only for failures a client acts on by kind ("diverged": offer Combine with Remote; "worktrees": offer removal).
 struct Failed: Encodable { struct Body: Encodable { let message: String; var code: String? = nil }; let id: RequestID, error: Body }
 struct TextEvent: Encodable { let id: RequestID, event: String, text: String }
 struct ProgressEvent: Encodable { let id: RequestID, event: String, done: Int64, total: Null<Int64> }
@@ -175,7 +176,8 @@ public actor Server {
         catch {
             // After an honored stop every git call is killed, so whatever error surfaces is the stop's doing.
             if flags.withLock({ $0.stopped.contains(id) }) { return Self.failure(id, "Stopped.") }
-            return Self.failure(id, Workspace.message(error), code: (error as? RemoteAhead)?.gap == .diverged ? "diverged" : nil)
+            return Self.failure(id, Workspace.message(error), code: (error as? RemoteAhead)?.gap == .diverged ? "diverged"
+                                : Workspace.message(error) == Engine.extraWorktreesProblem ? "worktrees" : nil)
         }
     }
 
@@ -277,6 +279,12 @@ public actor Server {
             let branches = try await ws.combine(r, backups: p.backup ?? true, log: log, events: events)
             return ["path": AnyResult(value: r), "branches": AnyResult(value: branches),
                     "inspection": AnyResult(value: InspectionJSON(try await ws.engine(for: r, log: log).0.inspect(r)))]
+        case "worktrees.list", "worktrees.remove":
+            let r = try await chosen(try need(p.path, "a path", method), ws, log)
+            let e = await ws.engine(for: r, log: log).0
+            let removed = method == "worktrees.remove" ? try await e.removeExtraWorktrees(r).removed : []
+            return ["path": AnyResult(value: r), "removed": AnyResult(value: removed.map(\.path)),
+                    "worktrees": AnyResult(value: try await e.extraWorktrees(r).map { WorktreeJSON(path: $0.path, keep: Null($0.keep)) })]
         case "profiles.get":
             return ProfilesJSON(profiles: ws.profiles?.profiles ?? [], defaultID: Null(ws.profiles?.defaultID))
         case "repo.set":

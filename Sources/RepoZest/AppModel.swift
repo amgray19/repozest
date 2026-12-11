@@ -955,6 +955,42 @@ struct SavedProfiles: Codable {
                     confirm: "Combine") else { return }
         run(only: [id], job: .combine, confirm: false)
     }
+    /// The fix offered when extra worktrees stop a backup: lists what can safely go, asks, then moves it to the Trash.
+    func removeWorktrees(_ id: String) {
+        guard !running else { return }
+        let engine = engine(for: id), name = (id as NSString).lastPathComponent
+        func kept(_ trees: [Worktree]) -> String {
+            trees.prefix(8).map { "\(($0.path as NSString).lastPathComponent): \($0.keep ?? "")" }.joined(separator: "\n")
+                + (trees.count > 8 ? "\n…and \(trees.count - 8) more (see the console)." : "")
+        }
+        Task {
+            do {
+                let trees = try await engine.extraWorktrees(id)
+                let going = trees.filter { $0.keep == nil }, staying = trees.filter { $0.keep != nil }
+                guard !going.isEmpty else {
+                    if !trees.isEmpty { alert("No worktree in \(name) can be removed safely", kept(staying)); return }
+                    update(id) { $0.status = .inspecting }; await inspect(id); return
+                }
+                guard alert("Move \(plural(going.count, "extra worktree", "extra worktrees")) of \(name) to the Trash?",
+                            "Branches and commits stay in \(name). Each folder goes to the Trash with everything in it, ignored files such as build output included."
+                            + (staying.isEmpty ? "" : "\n\nThese stay, so the backup will still be refused until you deal with them:\n\(kept(staying))"),
+                            confirm: "Move to Trash", destructive: true) else { return }
+                // The alert spins the run loop, so a scheduled clean may have started while it was open.
+                guard !running else { alert("RepoZest is busy", "Another task is running. Try again when it finishes."); return }
+                running = true
+                setStatus(id, "Removing extra worktrees")
+                defer { running = false }
+                let result = try await engine.removeExtraWorktrees(id)
+                append("Moved \(plural(result.removed.count, "worktree", "worktrees")) to the Trash.\n")
+                update(id) { $0.status = result.kept.isEmpty ? .inspecting : .error(Engine.extraWorktreesProblem) }
+                if result.kept.isEmpty { await inspect(id) }
+            } catch {
+                append("ERROR: \(message(error))\n")
+                update(id) { $0.status = .error(message(error)) }
+            }
+        }
+    }
+
     func openInTerminal(_ id: String) {
         NSWorkspace.shared.open([URL(fileURLWithPath: id)], withApplicationAt: URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app"),
                                 configuration: NSWorkspace.OpenConfiguration())
