@@ -410,7 +410,7 @@
 "Notify me when a run finishes or a repository needs cleaning again" = "运行完成或仓库再次需要清理时通知我";
 "OK" = "好";
 "Off" = "关闭";
-"Off for this repository: it uses .mailmap, which never rewrites history." = "对此仓库已关闭：它使用 .mailmap，而 .mailmap 从不重写历史。";
+"Off for this repository: it uses .mailmap, which never rewrites history." = "对此仓库已关闭：它使用 .mailmap，而这种方式从不重写历史。";
 "Off. Each clean keeps a local undo point for 7 days instead." = "关闭。每次清理会改为保留一个 7 天的本地撤销点。";
 "Off: a clean keeps only a 7-day undo point inside the repository. If the folder itself is lost, so is the old history." = "关闭：清理只在仓库内保留一个 7 天的撤销点。如果文件夹本身丢失，旧历史也会随之丢失。";
 "Older Copies" = "较旧的副本";
