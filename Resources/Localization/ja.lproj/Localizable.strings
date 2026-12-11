@@ -410,7 +410,7 @@
 "Notify me when a run finishes or a repository needs cleaning again" = "実行が完了したとき、またはリポジトリに再びクリーンアップが必要になったときに通知";
 "OK" = "OK";
 "Off" = "オフ";
-"Off for this repository: it uses .mailmap, which never rewrites history." = "このリポジトリではオフ: .mailmap を使用しており、履歴は書き換えません。";
+"Off for this repository: it uses .mailmap, which never rewrites history." = "このリポジトリではオフです。.mailmap を使っているため、履歴は書き換えません。";
 "Off. Each clean keeps a local undo point for 7 days instead." = "オフ。代わりに、クリーンアップのたびにローカルの取り消しポイントを7日間保持します。";
 "Off: a clean keeps only a 7-day undo point inside the repository. If the folder itself is lost, so is the old history." = "オフ: クリーンアップはリポジトリ内に7日間の取り消しポイントだけを保持します。フォルダ自体が失われると、古い履歴も失われます。";
 "Older Copies" = "古いコピー";
