@@ -75,6 +75,7 @@ struct RepoRow: View {
             Button("Push Only") { model.pushNow(repo.id) }.disabled(model.running || repo.notYours || repo.info.origin.isEmpty)
             Divider()
             Button("Show in Finder") { model.reveal(repo.id) }
+            Button("Open in Terminal") { model.openInTerminal(repo.id) }
             Button("Open Remote in Browser") { model.openRemote(repo.id) }.disabled(webURL(repo.info.origin) == nil)
             Button("Copy Path") { copyText(repo.id) }
             Button("Copy Status") { copyText("\(repo.name): \(style.title). \(style.detail)") }

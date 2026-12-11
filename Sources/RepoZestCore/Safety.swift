@@ -164,6 +164,15 @@ extension Engine {
         guard try await git(repo, ["--no-optional-locks", "status", "--porcelain", "--", ".", ":(glob,exclude)**/.DS_Store"]).isEmpty else {
             throw Failure(String(localized: "Uncommitted or untracked files, so nothing was undone. Commit them, or set them aside with \("git stash -u"), first."))
         }
+        // status hides ignored files too, and secret removal ignores the copy it keeps: reset --hard would write the old committed file over it.
+        let heads = try await git(repo, ["bundle", "unbundle", point.path]).split(separator: "\n").map { $0.split(separator: " ", maxSplits: 1).map(String.init) }
+        if let current = try? await git(repo, ["symbolic-ref", "--quiet", "HEAD"]), let sha = heads.first(where: { $0.count == 2 && $0[1] == current })?[0] {
+            let ignored = Set(try await git(repo, ["ls-files", "-z", "--others", "--ignored", "--exclude-standard"]).split(separator: "\0").map(String.init))
+            let inTheWay = try await git(repo, ["ls-tree", "-r", "-z", "--name-only", sha]).split(separator: "\0").map(String.init).filter { ignored.contains($0) }
+            guard inTheWay.isEmpty else {
+                throw Failure(String(localized: "Files on this Mac that the restored history would overwrite, so nothing was undone: \(inTheWay.prefix(5).joined(separator: ", ")). Move them aside, then undo."))
+            }
+        }
         let saved = Set(try await git(repo, ["bundle", "list-heads", point.path]).split(separator: "\n")
             .compactMap { $0.split(separator: " ").last.map(String.init) })
         try await must("git", ["fetch", "--quiet", "--update-head-ok", "--force", "--no-tags", point.path,

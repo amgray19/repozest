@@ -274,7 +274,7 @@ public struct Engine: Sendable {
             i.analysis = hit.analysis; i.finderFiles = hit.finderFiles
         } else {
             i.analysis = rules.analyze(try await commits(repo))
-            let finder = (try? await git(repo, ["log", "--all", "--format=%H", "--", Self.finderGlob]))?.split(separator: "\n").count
+            let finder = (try? await git(repo, ["log"] + scope.revisions + ["--format=%H", "--", Self.finderGlob]))?.split(separator: "\n").count
             i.finderFiles = finder ?? 0
             if let key, let finder { let a = i.analysis; Self.history.withLock { $0[repo] = (key, a, finder) }; saveHistoryFile() }
         }
@@ -603,10 +603,15 @@ public struct Engine: Sendable {
     public func checkRemoteNotAhead(_ repo: String) async throws {
         guard await !origin(repo).isEmpty else { return }
         try await must("git", ["fetch", "--prune", "--no-tags", "origin"], in: repo)
-        let gaps = try await remoteGaps(repo)
+        var gaps = try await remoteGaps(repo)
+        let seen = try await seenTips(repo)
+        // A branch still at the tip the last passing check saw differs only by our own earlier rewrite (cleaned, push not done yet).
+        for (b, gap) in gaps where gap != .behind {
+            if try await git(repo, ["rev-parse", "refs/remotes/origin/\(b)"]) == seen[b] { gaps[b] = nil }
+        }
         if let worst = gaps.values.max() { throw RemoteAhead(gap: worst, branches: gaps.filter { $0.value == worst }.keys.sorted()) }
         let tags = scope.tags ? try await remoteTags(repo) : []
-        try checkSeen(tags, try await seenTips(repo))
+        try checkSeen(tags, seen)
         try await recordRemoteTips(repo, tags: tags)
     }
 
@@ -771,7 +776,7 @@ public struct Engine: Sendable {
 
     private func replayBranches(_ repo: String, _ branches: [String], from start: String) async throws -> [String] {
         var done: [String] = []
-        func back() async { _ = try? await Tool.run("git", ["checkout", "--quiet", start], in: repo) }
+        func back() async { _ = try? await Tool.run("git", ["checkout", "--quiet", start, "--"], in: repo) }
         for b in branches {
             let remote = "refs/remotes/origin/\(b)"
             let theirs = Set(try await git(repo, ["log", "--format=%T %at %s", remote]).split(separator: "\n").map(String.init))
@@ -799,14 +804,14 @@ public struct Engine: Sendable {
             let noHooks = FileManager.default.temporaryDirectory.appendingPathComponent("rz-nohooks-\(UUID().uuidString)").path
             try FileManager.default.createDirectory(atPath: noHooks, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(atPath: noHooks) }
-            let r = try await Tool.run("git", ["-c", "core.hooksPath=\(noHooks)", "-c", "core.editor=true", "-c", "commit.gpgsign=false", "rebase", "--no-gpg-sign", "--rebase-merges", "--onto", remote, shared, b],
+            let r = try await Tool.run("git", ["-c", "core.hooksPath=\(noHooks)", "-c", "core.editor=true", "-c", "commit.gpgsign=false", "rebase", "--no-gpg-sign", "--rebase-merges", "--onto", remote, shared, "--", b],   // "--": a branch named like an option is still a branch
                                        in: repo, env: env, log: log)
             guard r.code == 0 else {
                 let files = ((try? await git(repo, ["diff", "--name-only", "--diff-filter=U"])) ?? "").split(separator: "\n").prefix(5).joined(separator: ", ")
                 _ = try? await Tool.run("git", ["rebase", "--abort"], in: repo, log: log)
                 await back()
                 // A cleaned copy shares no commit with an uncleaned remote, and git merge refuses unrelated histories.
-                let related = (try? await Tool.run("git", ["merge-base", remote, b], in: repo))?.code == 0
+                let related = (try? await Tool.run("git", ["merge-base", remote, "refs/heads/\(b)"], in: repo))?.code == 0
                 let fix = related ? String(localized: "Merge that branch in Terminal or your Git app.")
                     : String(localized: "The two histories share no commits (one was cleaned), so git merge won't join them.") + "\n" + Self.rebaseHint(b, shared: shared)
                 throw Failure(files.isEmpty
@@ -820,9 +825,9 @@ public struct Engine: Sendable {
         return done
     }
 
-    /// A branch name comes from the repository and may hold ; $ ` and the like: only a plain one goes into a command to paste.
+    /// A branch name comes from the repository and may hold ; $ ` and the like: only a plain one (not starting with a dash) goes into a command to paste.
     static func rebaseHint(_ branch: String, shared: String) -> String {
-        guard branch.range(of: "^[A-Za-z0-9._/-]+$", options: .regularExpression) != nil else {
+        guard branch.range(of: "^[A-Za-z0-9._/][A-Za-z0-9._/-]*$", options: .regularExpression) != nil else {
             return String(localized: "In your Git app, rebase this branch's commits after \(shared.prefix(8)) onto the remote's copy of it, fix the files it stops on, then clean again.")
         }
         return String(localized: "In Terminal, run \("git rebase --rebase-merges --onto origin/\(branch) \(shared.prefix(8)) \(branch)"), fix the files it stops on, then clean again.")

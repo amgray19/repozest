@@ -123,6 +123,7 @@ struct RunConfirmSheet: View {
     @Environment(AppModel.self) private var model
     let run: PendingRun
     @State private var backupBytes: Int64?
+    @State private var backupRemote = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -157,7 +158,7 @@ struct RunConfirmSheet: View {
             .brandList()
             if run.cleans && model.backupsEnabled {
                 if let bytes = backupBytes {
-                    let e = model.backupEstimate(bytes: bytes)
+                    let e = model.backupEstimate(bytes: bytes, remote: backupRemote)
                     Label(e.text, systemImage: e.slow ? "exclamationmark.triangle.fill" : "clock")
                         .foregroundStyle(e.slow ? Color.orange : .secondary).fixedSize(horizontal: false, vertical: true)
                 } else {
@@ -182,6 +183,7 @@ struct RunConfirmSheet: View {
         .task {
             var total: Int64 = 0
             for (repo, job) in run.jobs { if case .clean = job { total += await Engine.backupSize(repo) } }
+            backupRemote = await model.engine.backupIsRemoteOffMain()
             backupBytes = total
         }
     }

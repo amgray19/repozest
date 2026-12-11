@@ -174,11 +174,11 @@ extension HelpTopic {
 
         ## Uncommitted changes
 
-        Each repository's **Uncommitted changes** setting decides what happens when files Git tracks have changes that aren't committed. Untracked files, like the .DS_Store files Finder makes, don't count: a clean never touches them.
+        Each repository's **Uncommitted changes** setting decides what happens when files Git tracks have changes that aren't committed. Untracked files, like the .DS_Store files Finder makes, don't count: a clean never touches them, except with **Set changes aside**, which sets untracked files aside too and puts them back.
 
         **Skip this repository** leaves it out of the run.
 
-        **Set changes aside, clean, then put them back** stashes the changes, cleans, and restores them afterward, even if the clean fails.
+        **Set changes aside, clean, then put them back** stashes the changes and untracked files, cleans, and restores them afterward, even if the clean fails.
 
         **Force-push as is, without cleaning** pushes the existing commits and leaves your changes alone.
 

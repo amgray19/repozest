@@ -92,7 +92,10 @@ extension Engine {
     }
 
     /// Whether the backup folder is on another machine (a NAS or file server), where the link speed decides how long backups take.
-    public var backupIsRemote: Bool {
+    /// Read off the main thread: a stalled share can hold the volume lookup for tens of seconds.
+    @concurrent public func backupIsRemoteOffMain() async -> Bool { backupIsRemote }
+
+    var backupIsRemote: Bool {
         guard let base = backupBase, !base.isEmpty else { return false }
         return (try? URL(fileURLWithPath: base).resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal) == false
     }

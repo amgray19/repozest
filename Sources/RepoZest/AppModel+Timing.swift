@@ -28,9 +28,8 @@ extension AppModel {
     }
 
     /// One line for the confirm sheet: how much the backups copy and how long that should take.
-    func backupEstimate(bytes: Int64) -> (text: String, slow: Bool) {
+    func backupEstimate(bytes: Int64, remote: Bool) -> (text: String, slow: Bool) {
         let size = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file), folder = backupFolderName
-        let remote = engine.backupIsRemote
         guard let speed = backupSpeed else {
             let slow = remote && link == "Wi-Fi" && bytes > 2_000_000_000
             var text = if !remote {
