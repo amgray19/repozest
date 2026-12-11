@@ -33,9 +33,9 @@ public struct RemoteAhead: LocalizedError, Equatable {
     public var errorDescription: String? {
         let list = branches.joined(separator: ", ")
         return switch gap {
-        case .behind: "The remote has newer commits on \(list). Update from the remote, then clean."
-        case .alreadyRewritten: "The remote already has a cleaned copy of \(list): the same files with rewritten history. This copy is older."
-        case .diverged: "\(list) changed both here and on the remote. Combine with the remote, then clean."
+        case .behind: String(localized: "The remote has newer commits on \(list). Update from the remote, then clean.")
+        case .alreadyRewritten: String(localized: "The remote already has a cleaned copy of \(list): the same files with rewritten history. This copy is older.")
+        case .diverged: String(localized: "\(list) changed both here and on the remote. Combine with the remote, then clean.")
         }
     }
 }
@@ -122,7 +122,7 @@ public struct Engine: Sendable {
         let err = Mutex("")
         let r = try await Tool.run("git", args, in: repo, errors: { s in err.withLock { $0 = s } })
         guard r.code == 0 else {
-            throw Failure("git \(args.first ?? "") failed (exit \(r.code)) in \((repo as NSString).lastPathComponent)\(Self.cause(redact(err.withLock { $0 })))")
+            throw Failure(String(localized: "git \(args.first ?? "") failed (exit \(String(r.code))) in \((repo as NSString).lastPathComponent)\(Self.cause(redact(err.withLock { $0 })))"))
         }
         return r.out.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -138,7 +138,7 @@ public struct Engine: Sendable {
     func must(_ tool: String, _ args: [String], in repo: String? = nil, env: [String: String] = [:], shown: String? = nil) async throws {
         log("$ \(shown ?? "\(tool) \(redact(args.joined(separator: " ")))")\n")
         let r = try await Tool.run(tool, args, in: repo, env: env, log: log)
-        guard r.code == 0 else { throw Failure("\(shown ?? tool) failed (exit \(r.code)). The console has the details.") }
+        guard r.code == 0 else { throw Failure(String(localized: "\(shown ?? tool) failed (exit \(String(r.code))). The console has the details.")) }
     }
 
     // MARK: Identity
@@ -152,10 +152,10 @@ public struct Engine: Sendable {
 
     public static func save(_ id: Identity) async throws {
         // Every caller already checks this; on Windows an empty value would also vanish from git's command line.
-        guard id.isSet else { throw Failure("Set your Git name and email first.") }
+        guard id.isSet else { throw Failure(String(localized: "Set your Git name and email first.")) }
         for (k, v) in [("user.name", id.name), ("user.email", id.email)] {
             guard try await Tool.run("git", ["config", "--global", k, v.trimmingCharacters(in: .whitespaces)]).code == 0 else {
-                throw Failure("Could not save \(k) to your Git config.")
+                throw Failure(String(localized: "Could not save \(k) to your Git config."))
             }
         }
     }
@@ -406,7 +406,7 @@ public struct Engine: Sendable {
 
     /// Future commits in this repo carry the profile's identity, whatever the global setting says.
     public func setLocalIdentity(_ repo: String) async throws {
-        guard rules.identity.isSet else { throw Failure("Set your Git name and email first.") }   // as every caller checks
+        guard rules.identity.isSet else { throw Failure(String(localized: "Set your Git name and email first.")) }   // as every caller checks
         try await must("git", ["config", "user.name", rules.identity.name], in: repo)
         try await must("git", ["config", "user.email", rules.identity.email], in: repo)
     }
@@ -415,14 +415,14 @@ public struct Engine: Sendable {
 
     /// Why backups can't run right now, or nil when they can.
     public var backupProblem: String? {
-        guard let base = backupBase, !base.isEmpty else { return "Choose a backup folder in Settings." }
+        guard let base = backupBase, !base.isEmpty else { return String(localized: "Choose a backup folder in Settings.") }
         // Text only, never URL(fileURLWithPath:): that asks the disk about the path, and a network share that has
         // stopped answering then freezes whoever asked. The sidebar asks on the main thread at launch.
         let parts = base.split(separator: "/")
         if base.hasPrefix("/"), parts.count >= 2, parts[0] == "Volumes" {
             let volume = "/Volumes/\(parts[1])"
             let mounted = (FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil) ?? []).contains { $0.path == volume }
-            if !mounted { return "\(parts[1]) is not connected. Connect it in Finder (Go > Connect to Server), then try again." }
+            if !mounted { return String(localized: "\(parts[1]) is not connected. Connect it in Finder (Go > Connect to Server), then try again.") }
         }
         return nil
     }
@@ -449,13 +449,13 @@ public struct Engine: Sendable {
             .filter { ($0 as NSString).lastPathComponent == ".DS_Store" }.map { "\(common)/\($0)" }
         #endif
         for file in finder { try? FileManager.default.removeItem(atPath: file) }
-        if !finder.isEmpty { log("Removed \(plural(finder.count, "Finder .DS_Store file", "Finder .DS_Store files")) from inside .git.\n") }
+        if !finder.isEmpty { log("Removed \(plural(finder.count, "Finder .DS_Store file", "Finder .DS_Store files", english: true)) from inside .git.\n") }
         let own = URL(fileURLWithPath: repo).appendingPathComponent(".git").resolvingSymlinksInPath().path
         let trees = try await git(repo, ["worktree", "list", "--porcelain"]).components(separatedBy: "\n").filter { $0.hasPrefix("worktree ") }
         guard URL(fileURLWithPath: common).resolvingSymlinksInPath().path == own else {
             let main = (common as NSString).lastPathComponent == ".git" ? (common as NSString).deletingLastPathComponent : nil
-            throw Failure(main.map { "This is a linked worktree of \($0). Add that folder instead." }
-                          ?? "This is a submodule: its history is inside its parent repository, so it can't be backed up. Clean a separate clone of it.")
+            throw Failure(main.map { String(localized: "This is a linked worktree of \($0). Add that folder instead.") }
+                          ?? String(localized: "This is a submodule: its history is inside its parent repository, so it can't be backed up. Clean a separate clone of it."))
         }
         guard trees.count == 1 else { throw Failure(Self.extraWorktreesProblem) }
         let name = (repo as NSString).lastPathComponent
@@ -463,7 +463,7 @@ public struct Engine: Sendable {
         // A backup folder inside the repository would put every backup, and the one being written, into the next one.
         let inside = Tool.canonicalPath(parent), root = Tool.canonicalPath(repo)
         guard inside != root, !inside.hasPrefix(root + "/") else {
-            throw Failure("The backup folder is inside this repository. Choose a backup folder outside it in Settings > Backups.")
+            throw Failure(String(localized: "The backup folder is inside this repository. Choose a backup folder outside it in Settings > Backups."))
         }
         let ext = backupMode == .archive ? ".tar" : ""
         var dest = "\(parent)/backup-\(Self.stamp())"
@@ -600,7 +600,7 @@ public struct Engine: Sendable {
         for (b, gap) in gaps.sorted(by: { $0.key < $1.key }) {
             if b == current {
                 guard try await git(repo, ["--no-optional-locks", "status", "--porcelain"]).isEmpty else {
-                    throw Failure("Uncommitted changes, so \(b) was not updated. Commit or stash them first.")
+                    throw Failure(String(localized: "Uncommitted changes, so \(b) was not updated. Commit or stash them first."))
                 }
                 try await must("git", gap == .behind ? ["merge", "--ff-only", "refs/remotes/origin/\(b)"] : ["reset", "--keep", "refs/remotes/origin/\(b)"], in: repo)
             } else {
@@ -623,7 +623,7 @@ public struct Engine: Sendable {
         guard !branches.isEmpty else { return [] }
         let start = try await Tool.run("git", Tool.gitHardening + ["symbolic-ref", "--quiet", "--short", "HEAD"], in: repo).out
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !start.isEmpty else { throw Failure("No branch is checked out (detached HEAD), so nothing was combined. Check out a branch first.") }
+        guard !start.isEmpty else { throw Failure(String(localized: "No branch is checked out (detached HEAD), so nothing was combined. Check out a branch first.")) }
         // Uncommitted work is set aside for the replay and put back after, whether it succeeds or not.
         let aside = try await setAside(repo) != nil
         if aside { log("Your uncommitted changes are set aside while the branches are combined.\n") }
@@ -634,7 +634,7 @@ public struct Engine: Sendable {
             throw error
         }
         if aside {
-            do { try await putBack(repo) } catch { throw Failure("Combined \(done.joined(separator: ", ")). \(text(error))") }
+            do { try await putBack(repo) } catch { throw Failure(String(localized: "Combined \(done.joined(separator: ", ")). \(text(error))")) }
             log("Your uncommitted changes are back.\n")
         }
         return done
@@ -662,19 +662,19 @@ public struct Engine: Sendable {
             let theirs = Set(try await git(repo, ["log", "--format=%T %at %s", remote]).split(separator: "\n").map(String.init))
             let mine = try await git(repo, ["log", "--topo-order", "--format=%H %T %at %s", "refs/heads/\(b)"]).split(separator: "\n")
                 .map { $0.split(separator: " ", maxSplits: 1).map(String.init) }
-            let combined = done.isEmpty ? "" : " Already combined: \(done.joined(separator: ", "))."
+            let combined = done.isEmpty ? "" : String(localized: " Already combined: \(done.joined(separator: ", ")).")
             guard let shared = mine.first(where: { $0.count == 2 && theirs.contains($0[1]) })?[0] else {
                 await back()
-                throw Failure("\(b) here and \(b) on the remote never held the same files, so they can't be combined automatically.\(combined)")
+                throw Failure(String(localized: "\(b) here and \(b) on the remote never held the same files, so they can't be combined automatically.\(combined)"))
             }
             // The newest local commit already matches an older remote commit (work here was undone again): replaying
             // nothing would drop those commits from the branch without a word.
             guard mine.first?[0] != shared else {
                 await back()
-                throw Failure("\(b) here holds the same files as an earlier commit on the remote, so there is nothing of yours to replay. Update that branch from the remote in Terminal or your Git app.\(combined)")
+                throw Failure(String(localized: "\(b) here holds the same files as an earlier commit on the remote, so there is nothing of yours to replay. Update that branch from the remote in Terminal or your Git app.\(combined)"))
             }
             let count = mine.firstIndex { $0[0] == shared } ?? 0
-            log("\(b): replaying \(plural(count, "commit", "commits")) of yours after \(shared.prefix(8)) on top of the remote.\n")
+            log("\(b): replaying \(plural(count, "commit", "commits", english: true)) of yours after \(shared.prefix(8)) on top of the remote.\n")
             log("$ git rebase --rebase-merges --onto origin/\(b) \(shared.prefix(8)) \(b)\n")
             // No hooks, editor, or signing: this runs unattended, and other people's commits in the range are not ours to sign.
             // An empty folder is the one hooks path that means "no hooks" on every platform (Windows git may not map /dev/null).
@@ -692,11 +692,11 @@ public struct Engine: Sendable {
                 await back()
                 // A cleaned copy shares no commit with an uncleaned remote, and git merge refuses unrelated histories.
                 let related = (try? await Tool.run("git", ["merge-base", remote, b], in: repo))?.code == 0
-                let fix = related ? "Merge that branch in Terminal or your Git app."
-                    : "The two histories share no commits (one was cleaned), so git merge won't join them. " + Self.rebaseHint(b, shared: shared)
-                throw Failure("Couldn't combine \(b): " + (files.isEmpty ? "git stopped\(Self.cause(redact(r.out))). The console has the details."
-                    : "it and the remote both changed \(files). \(fix)")
-                    + " \(b) is as it was.\(combined)")
+                let fix = related ? String(localized: "Merge that branch in Terminal or your Git app.")
+                    : String(localized: "The two histories share no commits (one was cleaned), so git merge won't join them. \(Self.rebaseHint(b, shared: shared))")
+                throw Failure(files.isEmpty
+                    ? String(localized: "Couldn't combine \(b): git stopped\(Self.cause(redact(r.out))). The console has the details. \(b) is as it was.\(combined)")
+                    : String(localized: "Couldn't combine \(b): it and the remote both changed \(files). \(fix) \(b) is as it was.\(combined)"))
             }
             done.append(b)
         }
@@ -708,9 +708,9 @@ public struct Engine: Sendable {
     /// A branch name comes from the repository and may hold ; $ ` and the like: only a plain one goes into a command to paste.
     static func rebaseHint(_ branch: String, shared: String) -> String {
         guard branch.range(of: "^[A-Za-z0-9._/-]+$", options: .regularExpression) != nil else {
-            return "In your Git app, rebase this branch's commits after \(shared.prefix(8)) onto the remote's copy of it, fix the files it stops on, then clean again."
+            return String(localized: "In your Git app, rebase this branch's commits after \(shared.prefix(8)) onto the remote's copy of it, fix the files it stops on, then clean again.")
         }
-        return "In Terminal, run git rebase --rebase-merges --onto origin/\(branch) \(shared.prefix(8)) \(branch), fix the files it stops on, then clean again."
+        return String(localized: "In Terminal, run git rebase --rebase-merges --onto origin/\(branch) \(shared.prefix(8)) \(branch), fix the files it stops on, then clean again.")
     }
 
     /// Changes to tracked files only. filter-repo's cleanup is git reset --hard, which never touches untracked files,
@@ -718,7 +718,7 @@ public struct Engine: Sendable {
     /// .DS_Store changes don't count either: every clean removes those files from history.
     static let trackedChanges = ["--no-optional-locks", "status", "--porcelain", "--untracked-files=no", "--", ".", ":(glob,exclude)**/.DS_Store"]
 
-    static let filesChanged = "Files changed after RepoZest checked this repository, so history was not rewritten. Choose what to do with them under Uncommitted changes, then run again."
+    static let filesChanged = String(localized: "Files changed after RepoZest checked this repository, so history was not rewritten. Choose what to do with them under Uncommitted changes, then run again.")
 
     func runFilterRepo(_ repo: String, _ args: [String], env: [String: String] = [:], shown: String) async throws {
         // filter-repo --force hard-resets the working tree, so uncommitted work would be destroyed.
@@ -775,12 +775,12 @@ public struct Engine: Sendable {
     #endif
 
     public func rewrite(_ repo: String) async throws {
-        guard rules.identity.isSet else { throw Failure("Set your Git name and email first.") }
+        guard rules.identity.isSet else { throw Failure(String(localized: "Set your Git name and email first.")) }
         let f = rules.filterRepoArgs
         let refs = try await scopedRefs(repo)
         try await runFilterRepo(repo, (refs.map { ["--refs"] + $0 } ?? []) + f.args + ["--path-glob", "*.DS_Store", "--invert-paths"], env: f.env,
                                 shown: "git filter-repo (credit commits to \(rules.identity.line), remove AI co-author trailers and footers, remove .DS_Store files)"
-                                    + (refs == nil ? "" : " on \(plural(refs!.count, "ref", "refs"))"))
+                                    + (refs == nil ? "" : " on \(plural(refs!.count, "ref", "refs", english: true))"))
     }
 
     /// The full ref names in scope, or nil for everything.
@@ -789,7 +789,7 @@ public struct Engine: Sendable {
         let heads = try await git(repo, ["for-each-ref", "--format=%(refname)", "refs/heads"]).split(separator: "\n").map(String.init)
         var refs = scope.branches.map { names in heads.filter { names.contains(String($0.dropFirst("refs/heads/".count))) } } ?? heads
         if scope.tags { refs += try await git(repo, ["for-each-ref", "--format=%(refname)", "refs/tags"]).split(separator: "\n").map(String.init) }
-        guard !refs.isEmpty else { throw Failure("None of the chosen branches exist in this repository.") }
+        guard !refs.isEmpty else { throw Failure(String(localized: "None of the chosen branches exist in this repository.")) }
         return refs
     }
 
@@ -799,7 +799,7 @@ public struct Engine: Sendable {
 
     /// Force-pushes every branch and tag in scope; `force: false` pushes only the current branch, as a normal push.
     public func push(_ repo: String, force: Bool = true) async throws -> PushResult {
-        guard await !origin(repo).isEmpty else { return .failed("No origin remote.") }
+        guard await !origin(repo).isEmpty else { return .failed(String(localized: "No origin remote.")) }
         // Every force-push, whichever button started it, refuses to discard remote commits it hasn't seen.
         if force { try await checkForcePushSafe(repo) }
         // Large rewritten repos otherwise time out mid-push.
@@ -825,7 +825,7 @@ public struct Engine: Sendable {
             if let fatal = PushResult.classify(out) { return fatal }
             if attempt < 3 { try await Task.sleep(for: retryDelay) }
         }
-        return .failed("Push failed after 3 attempts. The console has the details.")
+        return .failed(String(localized: "Push failed after 3 attempts. The console has the details."))
     }
 
     // MARK: Setup
@@ -842,10 +842,10 @@ public struct Engine: Sendable {
             SetupItem(id: "git", kind: .tools, title: "Git", detail: git ?? Self.toolSource(git: true), ok: git != nil),
             SetupItem(id: "python", kind: .tools, title: "Python 3", detail: python ?? Self.toolSource(git: false), ok: python != nil),
             SetupItem(id: "filter", kind: .tools, title: "git-filter-repo",
-                      detail: filter == nil ? "The bundled copy needs Git and Python 3." : "Bundled with RepoZest", ok: filter != nil),
-            SetupItem(id: "identity", kind: .identity, title: "Your Git identity",
-                      detail: rules.identity.isSet ? rules.identity.line : "Set the name and email your commits should carry.", ok: rules.identity.isSet),
-            SetupItem(id: "backups", kind: .backups, title: "Backup folder",
+                      detail: filter == nil ? String(localized: "The bundled copy needs Git and Python 3.") : String(localized: "Bundled with RepoZest"), ok: filter != nil),
+            SetupItem(id: "identity", kind: .identity, title: String(localized: "Your Git identity"),
+                      detail: rules.identity.isSet ? rules.identity.line : String(localized: "Set the name and email your commits should carry."), ok: rules.identity.isSet),
+            SetupItem(id: "backups", kind: .backups, title: String(localized: "Backup folder"),
                       detail: backupProblem ?? backupBase ?? "", ok: backupProblem == nil),
         ]
     }
@@ -857,7 +857,7 @@ extension Engine {
         #if os(Windows)
         git ? "Install Git for Windows from git-scm.com." : "Install Python 3 from python.org."
         #else
-        "Comes with Apple's Command Line Tools."
+        String(localized: "Comes with Apple's Command Line Tools.")
         #endif
     }
 

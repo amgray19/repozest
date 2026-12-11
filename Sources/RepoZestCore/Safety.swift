@@ -63,7 +63,7 @@ extension Engine {
         try await must("git", ["bundle", "create", "--quiet", path, "--branches", "--tags"], in: repo, shown: "git bundle create (local undo point)")
         guard try await Tool.run("git", ["bundle", "verify", "--quiet", path], in: repo).code == 0 else {
             try? FileManager.default.removeItem(atPath: path)
-            throw Failure("The undo point could not be verified, so history was not rewritten.")
+            throw Failure(String(localized: "The undo point could not be verified, so history was not rewritten."))
         }
         return path
     }
@@ -99,8 +99,10 @@ extension Engine {
     public struct UndoLoss: Sendable, Equatable {
         public let ref: String, commits: Int, added: Bool
         public var line: String {
-            let name = ref.hasPrefix("refs/heads/") ? "branch \(ref.dropFirst(11))" : "tag \(ref.dropFirst(10))"
-            return "\(name) (\(added ? "created" : "moved") since the clean, \(plural(commits, "commit", "commits")) not in the undo point)"
+            let name = ref.hasPrefix("refs/heads/") ? String(localized: "branch \(String(ref.dropFirst(11)))") : String(localized: "tag \(String(ref.dropFirst(10)))")
+            let count = plural(commits, "commit", "commits")
+            return added ? String(localized: "\(name) (created since the clean, \(count) not in the undo point)")
+                         : String(localized: "\(name) (moved since the clean, \(count) not in the undo point)")
         }
     }
 
@@ -144,15 +146,15 @@ extension Engine {
     /// Puts every branch and tag back where they were before the last clean. Local only: a pushed clean stays on the remote.
     /// Refuses, listing what would be lost, when branches or tags changed after the clean, unless `force` is set.
     public func undo(_ repo: String, force: Bool = false) async throws {
-        guard let point = await undoPoint(repo) else { throw Failure("There's no undo point from the last \(Self.undoDays) days.") }
+        guard let point = await undoPoint(repo) else { throw Failure(String(localized: "There's no undo point from the last \(Self.undoDays) days.")) }
         let losses = try await undoLosses(repo)
         if !force, !losses.isEmpty {
-            throw Failure("Undo would lose work done since the clean, so nothing was undone: " + losses.map(\.line).joined(separator: "; ") + ".")
+            throw Failure(String(localized: "Undo would lose work done since the clean, so nothing was undone: \(losses.map(\.line).joined(separator: "; "))."))
         }
         // Untracked files still count: the restored history can hold a file at the same path (a .env that a clean
         // removed from history but kept on disk) and would overwrite it. Finder's .DS_Store is the one exception.
         guard try await git(repo, ["--no-optional-locks", "status", "--porcelain", "--", ".", ":(glob,exclude)**/.DS_Store"]).isEmpty else {
-            throw Failure("Uncommitted or untracked files, so nothing was undone. Commit them, or set them aside with git stash -u, first.")
+            throw Failure(String(localized: "Uncommitted or untracked files, so nothing was undone. Commit them, or set them aside with git stash -u, first."))
         }
         let saved = Set(try await git(repo, ["bundle", "list-heads", point.path]).split(separator: "\n")
             .compactMap { $0.split(separator: " ").last.map(String.init) })
@@ -191,11 +193,11 @@ extension Engine {
             // and objects set other bits) and fsck named the empty tree and said nothing else at all.
             let excused = code == 2 && found.isEmpty && !lines.isEmpty
             guard code == 0 || excused else {
-                throw Failure("The backup at \(dest) didn't pass git fsck (\(found.first ?? "exit \(code)")), so history was not rewritten.")
+                throw Failure(String(localized: "The backup at \(dest) didn't pass git fsck (\(found.first ?? "exit \(code)")), so history was not rewritten."))
             }
             let n = try? await git(copy, ["rev-list", "--all", "--count"])
             guard n == expected else {
-                throw Failure("The backup at \(dest) has \(n ?? "no readable") commits and the repository has \(expected), so history was not rewritten.")
+                throw Failure(String(localized: "The backup at \(dest) has \(n ?? String(localized: "no readable")) commits and the repository has \(String(describing: expected)), so history was not rewritten."))
             }
             return excused
         }
@@ -272,7 +274,7 @@ extension Engine {
         catch { throw Failure("Couldn't move the current folder aside, so nothing was restored: \(error.localizedDescription)") }
         #else
         do { try fm.trashItem(at: original, resultingItemURL: &trashed) }
-        catch { throw Failure("Couldn't move the current folder to the Trash, so nothing was restored: \(error.localizedDescription)") }
+        catch { throw Failure(String(localized: "Couldn't move the current folder to the Trash, so nothing was restored: \(error.localizedDescription)")) }
         #endif
         do {
             if backup.isArchive {
@@ -287,7 +289,7 @@ extension Engine {
                 try await must("rsync", ["-a", backup.path + "/", repo + "/"], shown: "rsync \(backup.name)")
                 #endif
             }
-            guard fm.fileExists(atPath: "\(repo)/.git") else { throw Failure("The backup didn't contain \(original.lastPathComponent)/.git.") }
+            guard fm.fileExists(atPath: "\(repo)/.git") else { throw Failure(String(localized: "The backup didn't contain \(original.lastPathComponent)/.git.")) }
         } catch {
             try? fm.removeItem(at: original)
             if let t = trashed as URL? {
@@ -299,8 +301,7 @@ extension Engine {
                                   + "it could not be moved back: \(back.localizedDescription)")
                     #else
                     log("Could not put \(original.lastPathComponent) back from the Trash: \(back.localizedDescription)\n")
-                    throw Failure("\(error.localizedDescription) Your original folder is still in the Trash at \(t.path); "
-                                  + "it could not be moved back: \(back.localizedDescription)")
+                    throw Failure(String(localized: "\(error.localizedDescription) Your original folder is still in the Trash at \(t.path); it could not be moved back: \(back.localizedDescription)"))
                     #endif
                 }
             }
@@ -410,7 +411,7 @@ extension Engine {
                 if f.count == 3, f[0] == "blob", let size = Int(f[1]), size > limit { kept.withLock { $0[String(f[2])] = size } }
             }
         }, collect: false)
-        guard r.code == 0 else { throw Failure("git cat-file failed (exit \(r.code)) in \((repo as NSString).lastPathComponent)") }
+        guard r.code == 0 else { throw Failure(String(localized: "git cat-file failed (exit \(String(r.code))) in \((repo as NSString).lastPathComponent)")) }
         var big = kept.withLock { $0 }
         guard !big.isEmpty else { return [] }
         // Only blobs the pushed refs reach count; leftovers from before a rewrite never leave this Mac.

@@ -19,9 +19,9 @@ final class FinderSync: FIFinderSync {
 
     override init() {
         super.init()
-        let badge = NSImage(systemSymbolName: "sparkles", accessibilityDescription: "Needs cleaning")?
+        let badge = NSImage(systemSymbolName: "sparkles", accessibilityDescription: String(localized: "Needs cleaning"))?
             .withSymbolConfiguration(.init(pointSize: 256, weight: .bold).applying(.init(paletteColors: [.systemOrange])))
-        FIFinderSyncController.default().setBadgeImage(badge ?? NSImage(), label: "Needs cleaning", forBadgeIdentifier: "needs")
+        FIFinderSyncController.default().setBadgeImage(badge ?? NSImage(), label: String(localized: "Needs cleaning"), forBadgeIdentifier: "needs")
         load()
         timer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in self?.load() }
     }

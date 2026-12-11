@@ -23,13 +23,13 @@ struct MethodCard: View {
             if repo.method == .rewrite {
                 HStack(spacing: 12) {
                     Menu {
-                        Button { setBranches(nil) } label: { check(repo.scope.branches == nil, "All Branches") }
+                        Button { setBranches(nil) } label: { check(repo.scope.branches == nil, String(localized: "All Branches")) }
                         Divider()
                         ForEach(branches, id: \.self) { b in
                             Button { toggle(b) } label: { check(repo.scope.branches?.contains(b) ?? true, b) }
                         }
                     } label: {
-                        Label(repo.scope.branches.map { $0.count == 1 ? $0[0] : plural($0.count, "branch", "branches") } ?? "All branches",
+                        Label(repo.scope.branches.map { $0.count == 1 ? $0[0] : plural($0.count, "branch", "branches") } ?? String(localized: "All branches"),
                               systemImage: "arrow.triangle.branch")
                     }
                     .fixedSize()
@@ -101,8 +101,9 @@ struct SafetyCard: View {
             Toggle(isOn: Binding(get: { model.autoCleans(repo) }, set: { on in model.update(repo.id) { $0.autoCleanOverride = on } })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Clean unpushed commits on a schedule")
-                    Text("When RepoZest rechecks your list, it cleans the commits you haven't pushed yet, here on this Mac. Your next push is a normal push. Nothing already on GitHub changes, and nothing is pushed for you."
-                         + (model.watchHours == 0 ? " Needs Check the list again turned on in Settings > General." : ""))
+                    Text(model.watchHours == 0
+                         ? "When RepoZest rechecks your list, it cleans the commits you haven't pushed yet, here on this Mac. Your next push is a normal push. Nothing already on GitHub changes, and nothing is pushed for you. Needs Check the list again turned on in Settings > General."
+                         : "When RepoZest rechecks your list, it cleans the commits you haven't pushed yet, here on this Mac. Your next push is a normal push. Nothing already on GitHub changes, and nothing is pushed for you.")
                         .font(.callout).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -170,7 +171,7 @@ struct SafetyCard: View {
                                          set: { on in model.update(repo.id) { if on { $0.removeSecrets.insert(s.id) } else { $0.removeSecrets.remove(s.id) } } })) {
                         HStack {
                             Text(s.label).font(.callout.weight(.medium))
-                            Text(s.kind == .file ? s.path : "\(s.preview) in \(s.path)").font(.callout.monospaced()).foregroundStyle(.secondary)
+                            Text(s.kind == .file ? s.path : String(localized: "\(s.preview) in \(s.path)")).font(.callout.monospaced()).foregroundStyle(.secondary)
                                 .lineLimit(1).truncationMode(.middle)
                         }
                     }
@@ -198,8 +199,8 @@ struct GitHubCard: View {
                 HStack(spacing: 8) {
                     VisibilityPill(isPrivate: g.private)
                     if g.forksCount > 0 { Pill(text: plural(g.forksCount, "fork", "forks"), color: .orange) }
-                    if let p = g.parent { Pill(text: "Fork of \(p.fullName)", color: .orange) }
-                    if g.permissions?.admin == true { Pill(text: "You're an admin", color: .secondary) }
+                    if let p = g.parent { Pill(text: String(localized: "Fork of \(p.fullName)"), color: .orange) }
+                    if g.permissions?.admin == true { Pill(text: String(localized: "You're an admin"), color: .secondary) }
                 }
                 if !g.private || g.forksCount > 0 {
                     Text("Other people may have copies. A force-push leaves their clones and forks on the old history until they clone again.")
@@ -228,7 +229,7 @@ struct GitHubCard: View {
         graph = nil
         guard let g = repo.github else { return }
         if g.parent != nil {
-            graph = ("Commits in a fork count toward your contribution graph only after they're merged into the original repository.", "info.circle", .secondary)
+            graph = (String(localized: "Commits in a fork count toward your contribution graph only after they're merged into the original repository."), "info.circle", .secondary)
             return
         }
         guard let count = try? await model.engine(for: repo.id).graphCount(repo.id, branch: g.defaultBranch), count.yours > 0,
@@ -237,11 +238,11 @@ struct GitHubCard: View {
         let email = model.profile(forPath: repo.id).identity.email.lowercased()
         guard let account = await model.accountEmails(), !Task.isCancelled else { return }
         if account.emails.contains(email) {
-            graph = ("\(n) on \(g.defaultBranch) will count toward your contribution graph.", "square.grid.3x3.fill", .green)
+            graph = (String(localized: "\(n) on \(g.defaultBranch) will count toward your contribution graph."), "square.grid.3x3.fill", .green)
         } else if account.complete {
-            graph = ("\(email) isn't a verified address on your GitHub account, so \(n) on \(g.defaultBranch) won't show on your contribution graph. Add it in GitHub's email settings.", "exclamationmark.triangle", .orange)
+            graph = (String(localized: "\(email) isn't a verified address on your GitHub account, so \(n) on \(g.defaultBranch) won't show on your contribution graph. Add it in GitHub's email settings."), "exclamationmark.triangle", .orange)
         } else {
-            graph = ("\(n) on \(g.defaultBranch) will be yours. They count toward your contribution graph if \(email) is a verified address on your GitHub account.", "square.grid.3x3", .secondary)
+            graph = (String(localized: "\(n) on \(g.defaultBranch) will be yours. They count toward your contribution graph if \(email) is a verified address on your GitHub account."), "square.grid.3x3", .secondary)
         }
     }
 }
@@ -300,10 +301,10 @@ struct AIShareCard: View {
     private func saveImage() {
         guard let share, let png = AIShareImage(name: repo.name, share: share).png() else { return }
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "\(repo.name) AI share.png"
+        panel.nameFieldStringValue = String(localized: "\(repo.name) AI share.png")
         panel.allowedContentTypes = [.png]
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { try png.write(to: url) } catch { model.alert("Couldn't save the image", error.localizedDescription) }
+        do { try png.write(to: url) } catch { model.alert(String(localized: "Couldn't save the image"), error.localizedDescription) }
     }
 }
 
@@ -335,6 +336,15 @@ struct AIShareChart: View {
                                           "Aider": .green, "Google Jules": .pink, "Gemini Code Assist": .cyan, "Devin": .indigo,
                                           "OpenAI Codex": .mint, "Windsurf": .teal, "Other AI": .yellow]
 
+    /// The two buckets that aren't a tool's name; the keys stay English for the colors.
+    private static func display(_ tool: String) -> String {
+        switch tool {
+        case "People": String(localized: "People")
+        case "Other AI": String(localized: "Other AI")
+        default: tool
+        }
+    }
+
     var body: some View {
         let tools = ["People"] + share.byTool.sorted { $0.value > $1.value }.map(\.key)
         VStack(alignment: .leading, spacing: 10) {
@@ -343,13 +353,13 @@ struct AIShareChart: View {
                 .font(standalone ? .headline : .callout).foregroundStyle(standalone ? .primary : .secondary)
             Chart(share.months) { m in
                 BarMark(x: .value("Month", m.month, unit: .month), y: .value("Commits", m.commits))
-                    .foregroundStyle(by: .value("Who", m.tool))
+                    .foregroundStyle(by: .value("Who", Self.display(m.tool)))
             }
-            .chartForegroundStyleScale(domain: tools, range: tools.map { Self.colors[$0] ?? .yellow })
+            .chartForegroundStyleScale(domain: tools.map(Self.display), range: tools.map { Self.colors[$0] ?? .yellow })
             .frame(height: 180)
             if standalone { Text("Made with RepoZest by Leftward Labs").font(.caption).foregroundStyle(.secondary) }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(share.percent) percent of commits involved AI tools: " + share.byTool.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
+        .accessibilityLabel("\(share.percent) percent of commits involved AI tools: \(share.byTool.map { "\(Self.display($0.key)) \($0.value)" }.joined(separator: ", "))")
     }
 }

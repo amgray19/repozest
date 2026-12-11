@@ -9,7 +9,24 @@ public struct Failure: Error, LocalizedError, Sendable {
     public var errorDescription: String? { message }
 }
 
-public func plural(_ n: Int, _ one: String, _ many: String) -> String { "\(n) \(n == 1 ? one : many)" }
+#if !canImport(Darwin)
+extension String {
+    /// Windows Foundation has no String(localized:); the engine's messages stay English there, with the same call sites.
+    init(localized value: String) { self = value }
+}
+#endif
+
+/// "3 commits". In the app, the "%lld <many>" entry in Localizable.stringsdict supplies the wording; without one (the CLI,
+/// tests, Windows) it's the English passed in. `english` is for console and command lines, which are never translated.
+public func plural(_ n: Int, _ one: String, _ many: String, english: Bool = false) -> String {
+    #if canImport(Darwin)
+    if !english {
+        let format = Bundle.main.localizedString(forKey: "%lld \(many)", value: "\u{1}", table: nil)
+        if format != "\u{1}" { return String.localizedStringWithFormat(format, n) }
+    }
+    #endif
+    return "\(n) \(n == 1 ? one : many)"
+}
 
 public typealias Log = @Sendable (String) -> Void
 
@@ -134,7 +151,7 @@ public enum Tool {
     public static func path(_ name: String) throws -> String {
         if name.hasPrefix("/"), FileManager.default.isExecutableFile(atPath: name) { return name }   // absolute: no PATH search
         for d in dirs where FileManager.default.isExecutableFile(atPath: "\(d)/\(name)") { return "\(d)/\(name)" }
-        throw Failure("\(name) was not found. Install Apple's Command Line Tools: xcode-select --install")
+        throw Failure(String(localized: "\(name) was not found. Install Apple's Command Line Tools: xcode-select --install"))
     }
     #endif
 

@@ -42,7 +42,7 @@ struct RepoDetailView: View {
                     Link(destination: url) { Label(redact(repo.info.origin), systemImage: "link") }
                         .font(.callout).foregroundStyle(Color.brandText)
                 } else {
-                    Text(repo.info.origin.isEmpty ? "No origin remote" : redact(repo.info.origin))
+                    Text(repo.info.origin.isEmpty ? String(localized: "No origin remote") : redact(repo.info.origin))
                         .font(.callout).foregroundStyle(.secondary)
                 }
                 Text(repo.id).font(.caption.monospaced()).foregroundStyle(.secondary)
@@ -57,18 +57,18 @@ struct RepoDetailView: View {
     private var stats: some View {
         let a = repo.info.analysis
         let checking = repo.status == .inspecting
-        func value(_ n: Int) -> String { checking ? "…" : "\(n)" }
+        func value(_ n: Int) -> String { checking ? "…" : n.formatted() }
         let backup = repo.info.latestBackup.flatMap(backupDate)
         let cards = [
-            StatCard(title: "AI Lines", symbol: "text.badge.minus", value: value(a.trailers + a.footers),
-                     caption: a.footers > 0 ? "\(a.trailers) co-author, \(plural(a.footers, "footer line", "footer lines")) to remove" : "co-author lines to remove"),
-            StatCard(title: "Commits to Claim", symbol: "person.crop.circle.badge.checkmark", value: value(a.toClaim),
-                     caption: "of \(plural(a.commits, "commit", "commits")) become yours"),
-            StatCard(title: "Contributors Kept", symbol: "person.2", value: value(a.kept),
-                     caption: a.kept == 1 ? "other person keeps their credit" : "other people keep their credit"),
-            StatCard(title: "Last Backup", symbol: "externaldrive",
-                     value: backup?.formatted(.dateTime.month(.abbreviated).day()) ?? "None",
-                     caption: backup?.formatted(.dateTime.year().hour().minute()) ?? "made before each rewrite"),
+            StatCard(title: String(localized: "AI Lines"), symbol: "text.badge.minus", value: value(a.trailers + a.footers),
+                     caption: a.footers > 0 ? String(localized: "\(a.trailers) co-author, \(plural(a.footers, "footer line", "footer lines")) to remove") : String(localized: "co-author lines to remove")),
+            StatCard(title: String(localized: "Commits to Claim"), symbol: "person.crop.circle.badge.checkmark", value: value(a.toClaim),
+                     caption: String(localized: "of \(plural(a.commits, "commit", "commits")) become yours")),
+            StatCard(title: String(localized: "Contributors Kept"), symbol: "person.2", value: value(a.kept),
+                     caption: a.kept == 1 ? String(localized: "other person keeps their credit") : String(localized: "other people keep their credit")),
+            StatCard(title: String(localized: "Last Backup"), symbol: "externaldrive",
+                     value: backup?.formatted(.dateTime.month(.abbreviated).day()) ?? String(localized: "None"),
+                     caption: backup?.formatted(.dateTime.year().hour().minute()) ?? String(localized: "made before each rewrite")),
         ]
         // Four across when they fit, otherwise two by two: never an orphan card on its own row.
         return ViewThatFits(in: .horizontal) {
@@ -194,10 +194,10 @@ struct VerificationCard: View {
         VStack(alignment: .leading, spacing: 10) {
             Label(v.ok ? "Verified Clean" : "Verification Failed", systemImage: v.ok ? "checkmark.shield.fill" : "xmark.shield.fill")
                 .font(.headline).foregroundStyle(v.ok ? .green : .red)
-            line(v.trailers == 0, "\(v.trailers) Co-Authored-By trailers remain from AI tools or you")
-            line(v.footers == 0, "\(v.footers) \"Generated with\" footer lines remain")
-            line(v.toClaim == 0, v.toClaim == 0 ? "Sole author of your commits: \(identity.line)" : "\(plural(v.toClaim, "commit is", "commits are")) still not yours")
-            line(true, "\(plural(v.kept, "other person keeps", "other people keep")) their credit")
+            line(v.trailers == 0, String(localized: "\(v.trailers) Co-Authored-By trailers remain from AI tools or you"))
+            line(v.footers == 0, String(localized: "\(v.footers) \"Generated with\" footer lines remain"))
+            line(v.toClaim == 0, v.toClaim == 0 ? String(localized: "Sole author of your commits: \(identity.line)") : String(localized: "\(plural(v.toClaim, "commit is", "commits are")) still not yours"))
+            line(true, String(localized: "\(plural(v.kept, "other person keeps", "other people keep")) their credit"))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
@@ -243,9 +243,9 @@ struct RunOptionsCard: View {
 
     private var note: String? {
         guard repo.includeOverride == nil, !model.pushOnly else { return nil }
-        if repo.info.isClean { return "Already clean, so it's left out unless you include it." }
+        if repo.info.isClean { return String(localized: "Already clean, so it's left out unless you include it.") }
         if let b = repo.info.latestBackup.flatMap(backupDate) {
-            return "An earlier run backed it up on \(b.formatted(date: .abbreviated, time: .shortened)), so it's left out unless you include it."
+            return String(localized: "An earlier run backed it up on \(b.formatted(date: .abbreviated, time: .shortened)), so it's left out unless you include it.")
         }
         return nil
     }
@@ -275,7 +275,7 @@ struct AuthorsCard: View {
                             .controlSize(.small).disabled(busy).help("Treat \(a.email) as one of your addresses")
                         if a.likelyYou { me.prominent() } else { me }
                     }
-                    Pill(text: a.likelyYou ? "Probably you" : a.role.tag.text, color: a.likelyYou ? .orange : a.role.tag.color)
+                    Pill(text: a.likelyYou ? String(localized: "Probably you") : a.role.tag.text, color: a.likelyYou ? .orange : a.role.tag.color)
                         .frame(width: 150, alignment: .trailing)
                 }
                 if a.id != shown.last?.id { Divider() }
@@ -302,12 +302,12 @@ struct ProfilePicker: View {
                 Text("Automatic (by folder)").tag(nil as Profile.ID?)
                 Divider()
                 ForEach(model.profiles) { p in
-                    Text("\(p.label): \(p.identity.isSet ? p.identity.email : "no identity")").tag(Optional(p.id))
+                    Text("\(p.label): \(p.identity.isSet ? p.identity.email : String(localized: "no identity"))").tag(Optional(p.id))
                 }
             }
             .pickerStyle(.inline).labelsHidden()
         } label: {
-            Label("\(current.label) · \(current.identity.isSet ? current.identity.line : "no identity")", systemImage: "person.crop.circle")
+            Label("\(current.label) · \(current.identity.isSet ? current.identity.line : String(localized: "no identity"))", systemImage: "person.crop.circle")
         }
         .menuStyle(.button).buttonStyle(.borderless).fixedSize()
         .font(.callout)

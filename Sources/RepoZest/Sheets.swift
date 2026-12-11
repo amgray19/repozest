@@ -27,9 +27,9 @@ struct ScanSheet: View {
                                     Pill(text: plural(c.info.analysis.kept, "other contributor", "other contributors"), color: .orange)
                                         .help("Their commits keep their credit, but every commit hash after your first change is rewritten. Anyone with a clone has to clone again.")
                                 }
-                                if c.info.latestBackup != nil { Pill(text: "Backed up before", color: .orange) }
+                                if c.info.latestBackup != nil { Pill(text: String(localized: "Backed up before"), color: .orange) }
                                 if let live = c.olderThan {
-                                    Pill(text: "Older copy", color: .orange)
+                                    Pill(text: String(localized: "Older copy"), color: .orange)
                                         .help("\((live as NSString).abbreviatingWithTildeInPath) has the same remote and is up to date. Clean that one instead.")
                                 }
                             }
@@ -125,9 +125,10 @@ struct RunConfirmSheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(run.jobs.count == 1 ? "Run \((run.jobs[0].repo as NSString).lastPathComponent)?" : "Run \(run.jobs.count) Repositories?")
                     .font(.title2.weight(.bold))
-                Text(run.pushes
-                     ? "Each one gets a safety copy before it changes\(model.backupsEnabled ? " (a backup and a 7-day undo point)" : " (a 7-day undo point)"). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends."
-                     : "Nothing asks again until the run ends.")
+                Text(!run.pushes ? "Nothing asks again until the run ends."
+                     : model.backupsEnabled
+                     ? "Each one gets a safety copy before it changes (a backup and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends."
+                     : "Each one gets a safety copy before it changes (a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends.")
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             List(run.jobs, id: \.repo) { item in
@@ -183,11 +184,11 @@ struct RunConfirmSheet: View {
 
     private func describe(_ job: Job) -> String {
         switch job {
-        case .clean(let commit): commit ? "Commit changes, then clean" : "Clean"
-        case .asIs: "Push as is"
-        case .push: "Push only"
-        case .takeRemote: "Update from remote"
-        case .combine: "Combine with remote"
+        case .clean(let commit): commit ? String(localized: "Commit changes, then clean") : String(localized: "Clean")
+        case .asIs: String(localized: "Push as is")
+        case .push: String(localized: "Push only")
+        case .takeRemote: String(localized: "Update from remote")
+        case .combine: String(localized: "Combine with remote")
         }
     }
 }
@@ -211,14 +212,14 @@ struct RunResultsSheet: View {
                 Text("\(done.count) done, \(other.count) stopped short of pushing, \(needs.count) need attention.").foregroundStyle(.secondary)
             }
             List {
-                if !needs.isEmpty { section("Needs You", needs) }
-                if !done.isEmpty { section("Done", done) }
-                if !other.isEmpty { section("Not Pushed", other) }
+                if !needs.isEmpty { section(String(localized: "Needs You"), needs) }
+                if !done.isEmpty { section(String(localized: "Done"), done) }
+                if !other.isEmpty { section(String(localized: "Not Pushed"), other) }
             }
             .brandList()
             HStack {
                 Button("Export Report…") { model.exportReport() }
-                if done.contains(where: { if case .done("Pushed") = $0.status { true } else { false } }) {
+                if done.contains(where: { if case .done(RepoStatus.pushed) = $0.status { true } else { false } }) {
                     Button("Copy Note for Collaborators") {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(model.collaboratorNote, forType: .string)

@@ -7,7 +7,7 @@ extension Engine {
     public func recoverAside(_ repo: String) async throws -> Bool {
         guard let sha = try? await git(repo, ["rev-parse", "--verify", "--quiet", Self.asideRef]), !sha.isEmpty else { return false }
         guard try await git(repo, Self.trackedChanges).isEmpty else {
-            throw Failure("Uncommitted changes from a clean that was cut short are saved under \(Self.asideRef). Commit or discard your newer edits and check again to get them back, or run git stash apply \(Self.asideRef) in the repository.")
+            throw Failure(String(localized: "Uncommitted changes from a clean that was cut short are saved under \(Self.asideRef). Commit or discard your newer edits and check again to get them back, or run git stash apply \(Self.asideRef) in the repository."))
         }
         try await putBack(repo)
         return true

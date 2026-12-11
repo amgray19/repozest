@@ -5,7 +5,18 @@ import FoundationNetworking   // URLSession off Apple platforms
 
 /// A piece of text you wrote on GitHub that can carry AI footers: a pull request or issue description, or a comment.
 public struct GitHubText: Sendable, Identifiable, Equatable {
-    public enum Kind: String, Sendable { case pull = "Pull request", issue = "Issue", comment = "Comment", review = "Review comment" }
+    public enum Kind: String, Sendable {
+        case pull = "Pull request", issue = "Issue", comment = "Comment", review = "Review comment"
+        /// The name shown in the app; the raw value stays English for the console.
+        public var label: String {
+            switch self {
+            case .pull: String(localized: "Pull request")
+            case .issue: String(localized: "Issue")
+            case .comment: String(localized: "Comment")
+            case .review: String(localized: "Review comment")
+            }
+        }
+    }
     public let kind: Kind
     /// The number for pulls and issues, the comment ID for comments.
     public let number: Int
@@ -111,7 +122,7 @@ extension GitHub {
     public static func startDeviceFlow(clientID: String) async throws -> DeviceCode {
         struct R: Decodable { let deviceCode: String; let userCode: String; let verificationUri: String; let interval: Int; let expiresIn: Int }
         let r: R = try await form("https://github.com/login/device/code", ["client_id": clientID, "scope": "repo user:email"])
-        guard let url = URL(string: r.verificationUri), url.host == "github.com" else { throw Failure("GitHub sent an unexpected sign-in page.") }
+        guard let url = URL(string: r.verificationUri), url.host == "github.com" else { throw Failure(String(localized: "GitHub sent an unexpected sign-in page.")) }
         return DeviceCode(userCode: r.userCode, verificationUri: url, deviceCode: r.deviceCode, interval: r.interval, expiresIn: r.expiresIn)
     }
 
@@ -128,12 +139,12 @@ extension GitHub {
             switch r.error {
             case "authorization_pending": continue
             case "slow_down": wait = (r.interval ?? wait + 5)
-            case "access_denied": throw Failure("Sign-in was canceled on GitHub.")
-            case "expired_token": throw Failure("The code expired. Try again.")
-            default: throw Failure("GitHub sign-in failed: \(r.error ?? "unknown error").")
+            case "access_denied": throw Failure(String(localized: "Sign-in was canceled on GitHub."))
+            case "expired_token": throw Failure(String(localized: "The code expired. Try again."))
+            default: throw Failure(String(localized: "GitHub sign-in failed: \(r.error ?? String(localized: "unknown error"))."))
             }
         }
-        throw Failure("The code expired. Try again.")
+        throw Failure(String(localized: "The code expired. Try again."))
     }
 
     static func form<T: Decodable>(_ url: String, _ fields: [String: String]) async throws -> T {
@@ -144,7 +155,7 @@ extension GitHub {
         var c = URLComponents(); c.queryItems = fields.map { URLQueryItem(name: $0.key, value: $0.value) }
         req.httpBody = Data((c.percentEncodedQuery ?? "").utf8)
         let (data, response) = try await URLSession.shared.data(for: req)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure("GitHub sign-in isn't available right now.") }
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure(String(localized: "GitHub sign-in isn't available right now.")) }
         return try decoder.decode(T.self, from: data)
     }
 }

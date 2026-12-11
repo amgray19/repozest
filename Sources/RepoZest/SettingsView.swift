@@ -32,7 +32,7 @@ struct ProfilesSettings: View {
                             Text(p.label).font(.headline)
                             if p.id == model.defaultProfile.id { Text("Default").font(.caption).foregroundStyle(.secondary) }
                         }
-                        Text(p.identity.isSet ? p.identity.email : "No identity").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(p.identity.isSet ? p.identity.email : String(localized: "No identity")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                     .tag(p.id)
                     .padding(.vertical, 2)
@@ -140,7 +140,7 @@ struct ProfileEditor: View {
         p.canChooseDirectories = true
         p.canChooseFiles = false
         p.directoryURL = FileManager.default.homeDirectoryForCurrentUser
-        p.prompt = "Use Folder"
+        p.prompt = String(localized: "Use Folder")
         return p.runModal() == .OK ? p.url?.path : nil
     }
 }
@@ -161,11 +161,11 @@ struct BackupSettings: View {
             }
             Section {
                 LabeledContent("Folder") {
-                    Text(model.backupFolder.isEmpty ? "Not chosen" : model.backupFolder)
+                    Text(model.backupFolder.isEmpty ? String(localized: "Not chosen") : model.backupFolder)
                         .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                 }
                 LabeledContent("Status") {
-                    Label(problem ?? "Ready", systemImage: problem == nil ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    Label(problem ?? String(localized: "Ready"), systemImage: problem == nil ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .foregroundStyle(problem == nil ? Color.green : Color.orange)
                 }
                 Picker("Method", selection: $model.backupMode) {

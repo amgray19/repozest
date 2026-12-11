@@ -17,7 +17,7 @@ struct PreviewSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("What Cleaning \((id as NSString).lastPathComponent) Changes").font(.title2.weight(.bold))
-                Text(loadError != nil ? "Couldn't read this repository's history." : plan.map { "\(plural($0.count, "commit changes", "commits change")). Every commit after the first change also gets a new hash." } ?? "Reading history…")
+                Text(loadError != nil ? String(localized: "Couldn't read this repository's history.") : plan.map { String(localized: "\(plural($0.count, "commit changes", "commits change")). Every commit after the first change also gets a new hash.") } ?? String(localized: "Reading history…"))
                     .foregroundStyle(.secondary)
             }
             if let loadError {
@@ -80,7 +80,8 @@ extension PreviewSheet {
             if t.ok {
                 Label("The test copy came out exactly as listed, with no AI lines left.", systemImage: "checkmark.seal").foregroundStyle(Color.okText)
             } else {
-                Label("The test copy differs: \(t.mismatches.first ?? "\(t.left.trailers + t.left.footers) AI lines left")\(t.mismatches.count > 1 ? " and \(t.mismatches.count - 1) more" : "")",
+                let first = t.mismatches.first ?? String(localized: "\(t.left.trailers + t.left.footers) AI lines left")
+                Label(t.mismatches.count > 1 ? String(localized: "The test copy differs: \(first) and \(t.mismatches.count - 1) more") : String(localized: "The test copy differs: \(first)"),
                       systemImage: "exclamationmark.triangle").foregroundStyle(Color.warnText).lineLimit(2)
             }
         }
@@ -114,7 +115,7 @@ struct AddressesSheet: View {
                 Toggle(isOn: $p.pick) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(p.line).font(.headline)
-                        Text("\(plural(p.commits, "commit", "commits")) in \(p.repos.prefix(3).joined(separator: ", "))\(p.repos.count > 3 ? " and \(p.repos.count - 3) more" : "") · \(model.profiles.first { $0.id == p.profile }?.label ?? "")\(p.fromGitHub ? " · from your GitHub account" : "")")
+                        Text(detail(p))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -139,6 +140,16 @@ struct AddressesSheet: View {
     }
 }
 
+extension AddressesSheet {
+    private func detail(_ p: AddressSuggestion) -> String {
+        let few = p.repos.prefix(3).joined(separator: ", ")
+        let names = p.repos.count > 3 ? String(localized: "\(few) and \(p.repos.count - 3) more") : few
+        var parts = [String(localized: "\(plural(p.commits, "commit", "commits")) in \(names)"), model.profiles.first { $0.id == p.profile }?.label ?? ""]
+        if p.fromGitHub { parts.append(String(localized: "from your GitHub account")) }
+        return parts.joined(separator: " · ")
+    }
+}
+
 /// Your GitHub repositories that aren't on this Mac yet.
 struct GitHubReposSheet: View {
     /// Normalized remotes by repo id, computed once at load: the row bodies re-run on every keystroke.
@@ -147,7 +158,7 @@ struct GitHubReposSheet: View {
     private var cloneLabel: String {
         let chosen = (all ?? []).filter { picked.contains($0.id) }
         let existing = chosen.filter { onMac?[key($0)] != nil }.count
-        return existing == chosen.count && existing > 0 ? "Add \(existing)" : existing == 0 ? "Clone \(chosen.count)…" : "Add \(existing), Clone \(chosen.count - existing)…"
+        return existing == chosen.count && existing > 0 ? String(localized: "Add \(existing)") : existing == 0 ? String(localized: "Clone \(chosen.count)…") : String(localized: "Add \(existing), Clone \(chosen.count - existing)…")
     }
 
     @Environment(AppModel.self) private var model
@@ -184,13 +195,13 @@ struct GitHubReposSheet: View {
                             } else if let path = onMac?[key(g)] {
                                 Text("On this Mac at \((path as NSString).abbreviatingWithTildeInPath)").font(.caption).foregroundStyle(.secondary)
                             } else {
-                                Text(g.pushedAt.map { "Pushed \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "").font(.caption).foregroundStyle(.secondary)
+                                Text(g.pushedAt.map { String(localized: "Pushed \($0.formatted(date: .abbreviated, time: .omitted))") } ?? "").font(.caption).foregroundStyle(.secondary)
                             }
                         }
                         Spacer()
-                        if onMac?[key(g)] != nil { Pill(text: "On this Mac", color: .green) }
+                        if onMac?[key(g)] != nil { Pill(text: String(localized: "On this Mac"), color: .green) }
                         VisibilityPill(isPrivate: g.private)
-                        if g.fork { Pill(text: "Fork", color: .orange) }
+                        if g.fork { Pill(text: String(localized: "Fork"), color: .orange) }
                     }
                     .tag(g.id)
                     .selectionDisabled(ambiguous[key(g)] != nil)
@@ -228,7 +239,7 @@ struct GitHubReposSheet: View {
         .padding(24)
         .frame(width: 640, height: 520)
         .task {
-            guard let gh = model.gitHub else { error = "Sign in to GitHub in Settings first."; return }
+            guard let gh = model.gitHub else { error = String(localized: "Sign in to GitHub in Settings first."); return }
             do {
                 let local = Set(model.repos.map { Engine.normalizeRemote($0.info.origin) })
                 let repos = try await gh.myRepos()
@@ -253,5 +264,5 @@ struct GitHubReposSheet: View {
 /// Public or Private, each in its own color, wherever a GitHub repository is shown.
 struct VisibilityPill: View {
     let isPrivate: Bool
-    var body: some View { Pill(text: isPrivate ? "Private" : "Public", color: isPrivate ? .purple : .blue) }
+    var body: some View { Pill(text: isPrivate ? String(localized: "Private") : String(localized: "Public"), color: isPrivate ? .purple : .blue) }
 }

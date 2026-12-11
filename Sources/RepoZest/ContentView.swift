@@ -175,7 +175,7 @@ struct ConsoleView: View {
             .padding(12)
             Divider()
             ScrollView {
-                Text(!model.hasLog ? "Output from rsync, git-filter-repo, and git push appears here." : model.logTail)
+                Text(!model.hasLog ? String(localized: "Output from rsync, git-filter-repo, and git push appears here.") : model.logTail)
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(!model.hasLog ? .secondary : .primary)
                     .textSelection(.enabled)

@@ -10,7 +10,7 @@ extension AppModel {
         guard let err = await signIn(token: found.token, source: found.source, save: false) else { return }
         append("GitHub sign-in failed: \(err)\n")
         if err.hasPrefix(GitHub.rejectedPrefix) {
-            alert("GitHub sign-in expired", "The saved token was rejected. Sign in again in Settings > GitHub.")
+            alert(String(localized: "GitHub sign-in expired"), String(localized: "The saved token was rejected. Sign in again in Settings > GitHub."))
         } else {
             // Offline or a GitHub outage: keep the token so GitHub features work once the network is back.
             githubToken = found.token; githubSource = found.source
@@ -48,7 +48,7 @@ extension AppModel {
 
     func signOut() {
         do { try GitHub.saveToken(nil) } catch {
-            alert("Couldn't sign out", message(error))
+            alert(String(localized: "Couldn't sign out"), message(error))
             return
         }
         githubToken = nil; githubLogin = nil; githubSource = nil; githubEmails = nil
@@ -73,9 +73,9 @@ extension AppModel {
     func cloneWarnings(_ r: Repo) -> [String] {
         var w: [String] = []
         if let g = r.github {
-            if !g.private { w.append("Public") }
+            if !g.private { w.append(String(localized: "Public")) }
             if g.forksCount > 0 { w.append(plural(g.forksCount, "fork", "forks")) }
-            if let p = g.parent { w.append("Fork of \(p.fullName)") }
+            if let p = g.parent { w.append(String(localized: "Fork of \(p.fullName)")) }
         }
         if r.info.analysis.kept > 0 { w.append(plural(r.info.analysis.kept, "other contributor", "other contributors")) }
         return w
@@ -91,7 +91,7 @@ extension AppModel {
         Task {
             defer { running = false }
             do {
-                scanning = "Reading your text on GitHub…"
+                scanning = String(localized: "Reading your text on GitHub…")
                 defer { scanning = nil }
                 let texts = try await gh.myPulls(slug.owner, slug.name, login: login)
                     .compactMap { p in p.body.map { GitHubText(kind: .pull, number: p.number, title: p.title, body: $0) } }
@@ -102,18 +102,18 @@ extension AppModel {
                 }
                 scanning = nil
                 guard !changes.isEmpty else {
-                    alert("Already clean on GitHub", "None of your \(plural(texts.count, "description or comment", "descriptions and comments")) in \(r.name) has an AI co-author line or footer.")
+                    alert(String(localized: "Already clean on GitHub"), String(localized: "None of your \(plural(texts.count, "description or comment", "descriptions and comments")) in \(r.name) has an AI co-author line or footer."))
                     return
                 }
-                let list = changes.prefix(8).map { "\($0.0.kind.rawValue)\($0.0.kind == .pull || $0.0.kind == .issue ? " #\($0.0.number)" : ""): \($0.0.title)" }.joined(separator: "\n")
-                guard alert("Clean \(plural(changes.count, "description or comment", "descriptions and comments")) on GitHub?",
-                            "AI co-author lines and \"Generated with\" footers are removed from:\n\n\(list)\(changes.count > 8 ? "\nand \(changes.count - 8) more" : "")\n\nGitHub keeps the old text in each one's edit history.",
-                            confirm: "Clean on GitHub") else { return }
+                let list = changes.prefix(8).map { "\($0.0.kind.label)\($0.0.kind == .pull || $0.0.kind == .issue ? " #\($0.0.number)" : ""): \($0.0.title)" }.joined(separator: "\n")
+                guard alert(String(localized: "Clean \(plural(changes.count, "description or comment", "descriptions and comments")) on GitHub?"),
+                            String(localized: "AI co-author lines and \"Generated with\" footers are removed from:\n\n\(list)\(changes.count > 8 ? "\n" + String(localized: "and \(changes.count - 8) more") : "")\n\nGitHub keeps the old text in each one's edit history."),
+                            confirm: String(localized: "Clean on GitHub")) else { return }
                 for (t, body) in changes {
                     try await gh.setText(slug.owner, slug.name, t, body)
                     append("Cleaned \(t.kind.rawValue.lowercased()): \(t.title)\n")
                 }
-            } catch { alert("Couldn't clean text on GitHub", message(error)) }
+            } catch { alert(String(localized: "Couldn't clean text on GitHub"), message(error)) }
         }
     }
 
@@ -131,11 +131,11 @@ extension AppModel {
     private func putBack(_ l: LiftedProtection, _ gh: GitHub) async -> [String] {
         var left: [String] = []
         for (b, data) in l.branches {
-            guard let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { left.append("branch \(b)"); continue }
-            do { try await gh.restoreProtection(l.owner, l.name, branch: b, body) } catch { left.append("branch \(b)") }
+            guard let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { left.append(String(localized: "branch \(b)")); continue }
+            do { try await gh.restoreProtection(l.owner, l.name, branch: b, body) } catch { left.append(String(localized: "branch \(b)")) }
         }
         for (id, rules) in l.rulesets {
-            do { try await gh.setRulesetRules(l.owner, l.name, id: id, rules) } catch { left.append("ruleset \(l.names[id] ?? "\(id)")") }
+            do { try await gh.setRulesetRules(l.owner, l.name, id: id, rules) } catch { left.append(String(localized: "ruleset \(l.names[id] ?? "\(id)")")) }
         }
         return left
     }
@@ -144,11 +144,11 @@ extension AppModel {
     func restoreLiftedProtection() async {
         let (records, unreadable) = LiftedProtection.loadChecked(Self.liftedURL)
         if let unreadable {
-            alert("Branch protection may still be off", "RepoZest couldn't read its saved protection record after an interrupted push. The file is at \(unreadable.path). Check branch protection in your repositories' settings on GitHub.")
+            alert(String(localized: "Branch protection may still be off"), String(localized: "RepoZest couldn't read its saved protection record after an interrupted push. The file is at \(unreadable.path). Check branch protection in your repositories' settings on GitHub."))
         }
         for l in records {
             guard let gh = gitHub else {
-                alert("Branch protection is still off", "A push through protection on \(l.owner)/\(l.name) was interrupted. Sign in to GitHub in Settings so RepoZest can turn it back on, or turn it back on in the repository's settings on GitHub.")
+                alert(String(localized: "Branch protection is still off"), String(localized: "A push through protection on \(l.owner)/\(l.name) was interrupted. Sign in to GitHub in Settings so RepoZest can turn it back on, or turn it back on in the repository's settings on GitHub."))
                 return
             }
             let left = await putBack(l, gh)
@@ -156,7 +156,7 @@ extension AppModel {
                 do { try saveLifted(nil, owner: l.owner, name: l.name) } catch { append("Couldn't clear the saved protection record for \(l.owner)/\(l.name): \(message(error))\n") }
                 append("Protection on \(l.owner)/\(l.name) put back after an interrupted push.\n")
             }
-            else { alert("Protection is still off on \(l.owner)/\(l.name)", "Couldn't put back: \(left.joined(separator: ", ")). Turn it back on in the repository's settings on GitHub.") }
+            else { alert(String(localized: "Protection is still off on \(l.owner)/\(l.name)"), String(localized: "Couldn't put back: \(left.joined(separator: ", ")). Turn it back on in the repository's settings on GitHub.")) }
         }
     }
 
@@ -164,9 +164,9 @@ extension AppModel {
     /// and puts everything back, even when the push fails.
     func pushThroughProtection(_ id: String) {
         guard let gh = gitHub, let r = repo(id), let slug = GitHub.slug(r.info.origin) else { return }
-        guard alert("Allow force pushes for \(r.name) just for this push?",
-                    "RepoZest turns on \"Allow force pushes\" for its protected branches and lifts only the force-push rule from repository rulesets, pushes, then puts every setting back the way it was.",
-                    confirm: "Push") else { return }
+        guard alert(String(localized: "Allow force pushes for \(r.name) just for this push?"),
+                    String(localized: "RepoZest turns on \"Allow force pushes\" for its protected branches and lifts only the force-push rule from repository rulesets, pushes, then puts every setting back the way it was."),
+                    confirm: String(localized: "Push")) else { return }
         solo(id, "Pushing through branch protection") { engine in
             let branches = try await Tool.run("git", ["for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"], in: id).out
                 .split(separator: "\n").map(String.init)
@@ -195,16 +195,16 @@ extension AppModel {
             } catch { outcome = .failure(error) }
             let left = await self.putBack(lifted, gh)
             if !left.isEmpty {
-                throw Failure("Protection couldn't be put back on \(left.joined(separator: ", ")). RepoZest tries again at its next launch; to be safe, turn it back on in the repository's settings on GitHub now.")
+                throw Failure(String(localized: "Protection couldn't be put back on \(left.joined(separator: ", ")). RepoZest tries again at its next launch; to be safe, turn it back on in the repository's settings on GitHub now."))
             }
             try? self.saveLifted(nil, owner: slug.owner, name: slug.name)
             if !lifted.branches.isEmpty { self.append("Branch protection restored on \(lifted.branches.keys.sorted().joined(separator: ", ")).\n") }
             if !lifted.rulesets.isEmpty { self.append("Force-push rule put back in: \(lifted.names.values.sorted().joined(separator: ", ")).\n") }
             let result = try outcome.get()
             if result != .ok {
-                throw Failure(result != .protected ? "The push failed. The console has the details."
-                              : orgRules.isEmpty ? "GitHub still blocked the push. Check the repository's Rules settings."
-                              : "Your organization's rulesets (\(orgRules.joined(separator: ", "))) block force pushes. Only an organization owner can change them.")
+                throw Failure(result != .protected ? String(localized: "The push failed. The console has the details.")
+                              : orgRules.isEmpty ? String(localized: "GitHub still blocked the push. Check the repository's Rules settings.")
+                              : String(localized: "Your organization's rulesets (\(orgRules.joined(separator: ", "))) block force pushes. Only an organization owner can change them."))
             }
         }
     }
@@ -232,23 +232,23 @@ extension AppModel {
         guard !picks.isEmpty else { return }
         let p = NSOpenPanel()
         p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true
-        p.prompt = "Clone Here"
-        p.message = "Choose where to put the \(plural(picks.count, "repository", "repositories"))."
+        p.prompt = String(localized: "Clone Here")
+        p.message = String(localized: "Choose where to put the \(plural(picks.count, "repository", "repositories")).")
         guard p.runModal() == .OK, let base = p.url else { return }
         showGitHubRepos = false
-        scanning = "Cloning…"
+        scanning = String(localized: "Cloning…")
         Task {
             var added: [URL] = []
             var failed: [String] = []
             for (i, g) in picks.enumerated() {
-                scanning = "Cloning \(i + 1) of \(picks.count)…"
+                scanning = String(localized: "Cloning \(i + 1) of \(picks.count)…")
                 let dest = base.appendingPathComponent(g.name)
                 guard !FileManager.default.fileExists(atPath: dest.path) else { append("Skipped \(g.fullName): \(dest.path) already exists.\n"); continue }
                 let r = try? await Tool.run("git", ["clone", "--quiet", g.cloneUrl, dest.path], log: { [weak self] s in Task { @MainActor in self?.append(s) } })
                 if r?.code == 0 { added.append(dest) } else { append("Couldn't clone \(g.fullName).\n"); failed.append(g.fullName) }
             }
             scanning = nil
-            if !failed.isEmpty { alert("Couldn't clone \(failed.joined(separator: ", "))", "The console has the details. For a private repository, check that you're signed in to GitHub.") }
+            if !failed.isEmpty { alert(String(localized: "Couldn't clone \(failed.joined(separator: ", "))"), String(localized: "The console has the details. For a private repository, check that you're signed in to GitHub.")) }
             add(added, trashAfterPush: !keep)
         }
     }

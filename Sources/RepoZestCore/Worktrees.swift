@@ -8,7 +8,7 @@ public struct Worktree: Sendable, Equatable {
 }
 
 extension Engine {
-    public static let extraWorktreesProblem = "This repository has extra worktrees (git worktree list), so it can't be backed up. Remove them first."
+    public static let extraWorktreesProblem = String(localized: "This repository has extra worktrees (git worktree list), so it can't be backed up. Remove them first.")
 
     /// Every worktree but the main folder.
     public func extraWorktrees(_ repo: String) async throws -> [Worktree] {
@@ -42,18 +42,18 @@ extension Engine {
     }
 
     private func keepReason(_ repo: String, common: String, path: String, head: String?, locked: String?, detached: Bool) async -> String? {
-        if let locked { return locked.isEmpty ? "locked" : "locked: \(locked)" }
+        if let locked { return locked.isEmpty ? String(localized: "locked") : String(localized: "locked: \(locked)") }
         if detached {
             // Commits only this checkout points at would be lost with it.
             let holders = try? await git(repo, ["for-each-ref", "--count=1", "--contains", head ?? "", "refs/heads", "refs/tags"])
-            if holders?.isEmpty != false { return "has commits that are on no branch" }
+            if holders?.isEmpty != false { return String(localized: "has commits that are on no branch") }
         }
-        if Self.holdsSubmodules(common, path) { return "has submodules whose commits would be deleted with it" }
+        if Self.holdsSubmodules(common, path) { return String(localized: "has submodules whose commits would be deleted with it") }
         guard FileManager.default.fileExists(atPath: path) else {
             // A folder on a drive that isn't connected is away, not gone.
             let parts = path.split(separator: "/")
             if path.hasPrefix("/Volumes/"), parts.count > 1, !FileManager.default.fileExists(atPath: "/Volumes/\(parts[1])") {
-                return "on a drive that isn't connected"
+                return String(localized: "on a drive that isn't connected")
             }
             return nil
         }
@@ -61,10 +61,10 @@ extension Engine {
         // reused since: it goes to the Trash only if Git, asked there, says it is a worktree of this repository.
         let here = (try? await git(path, ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"]))?
             .split(separator: "\n").map { Self.real(String($0)) }
-        guard here == [Self.real(path), common] else { return "is no longer a worktree of this repository" }
+        guard here == [Self.real(path), common] else { return String(localized: "is no longer a worktree of this repository") }
         // Not `git(_:_:)`: it trims, which would eat the leading space of " D".
         guard let status = try? await Tool.run("git", Tool.gitHardening + ["status", "--porcelain", "-z", "--untracked-files=normal"], in: path), status.code == 0 else {
-            return "couldn't be checked"
+            return String(localized: "couldn't be checked")
         }
         let loses = status.out.split(separator: "\0").contains { entry in
             // A deleted tracked file is still in git, and an untracked link is only a pointer.
@@ -75,7 +75,7 @@ extension Engine {
             }
             return true
         }
-        return loses ? "has uncommitted or untracked files" : nil
+        return loses ? String(localized: "has uncommitted or untracked files") : nil
     }
 
     /// Moves every worktree that can safely go to the Trash (Recycle Bin on Windows), ignored files included, and forgets it.
@@ -91,7 +91,7 @@ extension Engine {
                 guard code == 0 else { kept.append(Worktree(path: tree.path, keep: "couldn't go to the Recycle Bin (error \(code))")); continue }
                 #else
                 do { try FileManager.default.trashItem(at: URL(fileURLWithPath: tree.path), resultingItemURL: nil) }
-                catch { kept.append(Worktree(path: tree.path, keep: "couldn't go to the Trash: \(error.localizedDescription)")); continue }
+                catch { kept.append(Worktree(path: tree.path, keep: String(localized: "couldn't go to the Trash: \(error.localizedDescription)"))); continue }
                 #endif
             }
             try await must("git", ["worktree", "remove", "--force", tree.path], in: repo)   // the folder is gone: this only forgets it

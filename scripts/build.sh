@@ -27,6 +27,10 @@ cp Info.plist "$APP/Contents/"
 cp Resources/git-filter-repo "$APP/Contents/Resources/"
 cp -R Resources/Brand "$APP/Contents/Resources/"
 cp Resources/Licenses/* "$APP/Contents/Resources/Licenses/"
+# `swift build` doesn't process localizations: the .lproj folders are copied as they are, into the app and the extension.
+mkdir -p "$EXT/Contents/Resources"
+cp -R Resources/Localization/*.lproj "$APP/Contents/Resources/"
+cp -R Resources/Localization/*.lproj "$EXT/Contents/Resources/"
 cp LICENSE "$APP/Contents/Resources/Licenses/RepoZest-LICENSE.txt"
 # The icon is drawn in LeftwardLabs (docs/brand/repozest/repozest-icon.svg); Resources/AppIcon-1024.png is its macOS render.
 mkdir -p build/AppIcon.iconset

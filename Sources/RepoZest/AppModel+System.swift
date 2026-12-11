@@ -24,6 +24,12 @@ extension AppModel {
         }
     }
 
+    /// "a, b, c, d and more": the names a notification has room for.
+    private static func firstFew(_ names: [String]) -> String {
+        let list = names.prefix(4).joined(separator: ", ")
+        return names.count > 4 ? String(localized: "\(list) and more") : list
+    }
+
     // MARK: Watcher
 
     /// Re-reads every repository on a schedule, locally only, and notifies when new AI lines or commits to claim appear.
@@ -62,12 +68,12 @@ extension AppModel {
         lastWatch = Date()
         let failedIDs = Set(failedRepos)
         if !failedIDs.isSubset(of: notifiedFailures) && !failed.isEmpty {
-            notify("Couldn't check \(plural(failed.count, "repository", "repositories"))", "\(failed.prefix(4).joined(separator: ", "))\(failed.count > 4 ? " and more" : "").")
+            notify(String(localized: "Couldn't check \(plural(failed.count, "repository", "repositories"))"), String(localized: "\(Self.firstFew(failed))."))
         }
         notifiedFailures = failedIDs.union(notifiedFailures.subtracting(checked))   // cleared once a repo checks fine again, so a later failure notifies anew
         if !newly.isEmpty {
-            notify(plural(newly.count, "repository needs", "repositories need") + " cleaning again",
-                   "New AI co-author lines or commits to claim in \(newly.prefix(4).joined(separator: ", "))\(newly.count > 4 ? " and more" : "").")
+            notify(String(localized: "\(plural(newly.count, "repository needs", "repositories need")) cleaning again"),
+                   String(localized: "New AI co-author lines or commits to claim in \(Self.firstFew(newly))."))
         }
     }
 
@@ -96,10 +102,10 @@ extension AppModel {
         let failedIDs = Set(failedRepos)
         defer { notifiedCleanFailures = failedIDs }
         if !failed.isEmpty && !failedIDs.isSubset(of: notifiedCleanFailures) {
-            notify("New commits not cleaned", "Couldn't clean: \(failed.prefix(4).joined(separator: ", "))\(failed.count > 4 ? " and more" : ""). See the console.")
+            notify(String(localized: "New commits not cleaned"), String(localized: "Couldn't clean: \(Self.firstFew(failed)). See the console."))
         }
         if !cleaned.isEmpty {
-            notify("New commits cleaned", "Cleaned on this Mac, not pushed: \(cleaned.prefix(4).joined(separator: ", "))\(cleaned.count > 4 ? " and more" : "").")
+            notify(String(localized: "New commits cleaned"), String(localized: "Cleaned on this Mac, not pushed: \(Self.firstFew(cleaned))."))
         }
     }
 
@@ -144,21 +150,21 @@ extension AppModel {
 
     /// Links ~/.local/bin/repozest to the copy inside the app, so it updates with the app.
     func installCLI() {
-        guard let source = Self.cliSource else { alert("The command-line tool isn't in this build", "Install RepoZest with scripts/build.sh."); return }
+        guard let source = Self.cliSource else { alert(String(localized: "The command-line tool isn't in this build"), String(localized: "Install RepoZest with scripts/build.sh.")); return }
         let fm = FileManager.default
         do {
             try fm.createDirectory(at: Self.cliLink.deletingLastPathComponent(), withIntermediateDirectories: true)
             if (try? fm.attributesOfItem(atPath: Self.cliLink.path)) != nil {
                 guard (try? fm.destinationOfSymbolicLink(atPath: Self.cliLink.path)) != nil else {
-                    alert("~/.local/bin/repozest already exists", "It isn't a link RepoZest made, so it was left alone."); return
+                    alert(String(localized: "~/.local/bin/repozest already exists"), String(localized: "It isn't a link RepoZest made, so it was left alone.")); return
                 }
                 try fm.removeItem(at: Self.cliLink)
             }
             try fm.createSymbolicLink(at: Self.cliLink, withDestinationURL: source)
             let path = ProcessInfo.processInfo.environment["PATH"] ?? ""
-            alert("Command-line tool installed", "Run repozest --help in Terminal." + (path.contains("/.local/bin") ? "" : " If Terminal can't find it, add ~/.local/bin to your PATH."))
+            alert(String(localized: "Command-line tool installed"), String(localized: "Run repozest --help in Terminal.") + (path.contains("/.local/bin") ? "" : " " + String(localized: "If Terminal can't find it, add ~/.local/bin to your PATH.")))
             cliRevision += 1
-        } catch { alert("Couldn't install the command-line tool", error.localizedDescription) }
+        } catch { alert(String(localized: "Couldn't install the command-line tool"), error.localizedDescription) }
     }
 
     func removeCLI() {
@@ -177,15 +183,15 @@ extension AppModel {
         UserDefaults.standard.set(Date(), forKey: "lastUpdateCheck")
         do {
             guard let release = try await Updater.latest(repo: repo, token: githubToken), Updater.isNewer(release.version, than: Self.version) else {
-                if userInitiated { alert("RepoZest is up to date", "Version \(Self.version) is the newest.") }
+                if userInitiated { alert(String(localized: "RepoZest is up to date"), String(localized: "Version \(Self.version) is the newest.")) }
                 return
             }
             let a = NSAlert()
-            a.messageText = "RepoZest \(release.version) is available"
-            a.informativeText = "You have \(Self.version).\n\n\(release.notes.prefix(600))"
-            a.addButton(withTitle: release.asset == nil ? "Open Release Page" : "Install and Relaunch")
-            a.addButton(withTitle: "Later")
-            if release.asset != nil { a.addButton(withTitle: "Open Release Page") }
+            a.messageText = String(localized: "RepoZest \(release.version) is available")
+            a.informativeText = String(localized: "You have \(Self.version).\n\n\(String(release.notes.prefix(600)))")
+            a.addButton(withTitle: release.asset == nil ? String(localized: "Open Release Page") : String(localized: "Install and Relaunch"))
+            a.addButton(withTitle: String(localized: "Later"))
+            if release.asset != nil { a.addButton(withTitle: String(localized: "Open Release Page")) }
             switch a.runModal() {
             case .alertFirstButtonReturn:
                 if release.asset == nil { NSWorkspace.shared.open(release.page) } else { await installUpdate(release) }
@@ -193,21 +199,21 @@ extension AppModel {
             default: break
             }
         } catch {
-            if userInitiated { alert("Couldn't check for updates", message(error)) } else { append("Update check failed: \(message(error))\n") }
+            if userInitiated { alert(String(localized: "Couldn't check for updates"), message(error)) } else { append("Update check failed: \(message(error))\n") }
         }
     }
 
     private func installUpdate(_ release: Updater.Release) async {
-        guard !running else { alert("A run is in progress", "Install the update after it finishes."); return }
+        guard !running else { alert(String(localized: "A run is in progress"), String(localized: "Install the update after it finishes.")); return }
         do {
             let app = try await Updater.download(release, token: githubToken)
             try await Updater.checkSignature(of: app, matches: Bundle.main.bundleURL)
             try Updater.checkVersion(of: app, release: release.version, current: Self.version)
-            guard !running else { alert("A run is in progress", "Install the update after it finishes."); return }
+            guard !running else { alert(String(localized: "A run is in progress"), String(localized: "Install the update after it finishes.")); return }
             try Updater.replace(Bundle.main.bundleURL, with: app)
             Updater.relaunch(Bundle.main.bundleURL)
         } catch {
-            alert("The update wasn't installed", message(error) + "\n\nYou can download it from the release page.")
+            alert(String(localized: "The update wasn't installed"), message(error) + "\n\n" + String(localized: "You can download it from the release page."))
             NSWorkspace.shared.open(release.page)
         }
     }
@@ -230,14 +236,15 @@ enum Updater {
             // wrong name). Only the first means up to date, so ask whether the project itself is visible.
             req.url = URL(string: "https://api.github.com/repos/\(repo)")!
             guard ((try await URLSession.shared.data(for: req)).1 as? HTTPURLResponse)?.statusCode == 200 else {
-                throw Failure("GitHub couldn't find RepoZest's releases. If you're signed out of GitHub, sign in under Settings > GitHub and check again.")
+                throw Failure(String(localized: "GitHub couldn't find RepoZest's releases. If you're signed out of GitHub, sign in under Settings > GitHub and check again."))
             }
             return nil
         }
         guard status == 200,
               let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let tag = json["tag_name"] as? String, let page = (json["html_url"] as? String).flatMap(URL.init) else {
-            throw Failure("GitHub didn't answer the update check\(status.map { " (status \($0))" } ?? ""). Try again later.")
+            throw Failure(status.map { String(localized: "GitHub didn't answer the update check (status \(String($0))). Try again later.") }
+                          ?? String(localized: "GitHub didn't answer the update check. Try again later."))
         }
         let asset = (json["assets"] as? [[String: Any]] ?? []).first { ($0["name"] as? String)?.hasSuffix(".zip") == true }
         return Release(version: tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV")), notes: json["body"] as? String ?? "",
@@ -247,7 +254,7 @@ enum Updater {
     static func isNewer(_ a: String, than b: String) -> Bool { isNewerVersion(a, than: b) }
 
     static func download(_ release: Release, token: String?) async throws -> URL {
-        guard let url = release.asset else { throw Failure("The release has no app download.") }
+        guard let url = release.asset else { throw Failure(String(localized: "The release has no app download.")) }
         var req = URLRequest(url: url)
         if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization"); req.setValue("application/octet-stream", forHTTPHeaderField: "Accept") }
         let (file, _) = try await URLSession.shared.download(for: req)
@@ -255,7 +262,7 @@ enum Updater {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         guard try await Tool.run("/usr/bin/ditto", ["-x", "-k", file.path, dir.path]).code == 0,
               let app = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil).first(where: { $0.pathExtension == "app" }) else {
-            throw Failure("The download didn't contain an app.")
+            throw Failure(String(localized: "The download didn't contain an app."))
         }
         return app
     }
@@ -269,14 +276,14 @@ enum Updater {
     /// The update must satisfy this copy's designated requirement (same team and bundle ID, Apple-anchored) and have the same bundle ID.
     static func checkSignature(of new: URL, matches current: URL) async throws {
         guard await team(current) != nil else {
-            throw Failure("This copy of RepoZest isn't signed with a Developer ID, so it can't check who signed the update.")
+            throw Failure(String(localized: "This copy of RepoZest isn't signed with a Developer ID, so it can't check who signed the update."))
         }
         let req = (try? await Tool.run("/usr/bin/codesign", ["-d", "-r-", current.path], log: { _ in }))?.out
             .split(separator: "\n").first { $0.hasPrefix("designated => ") }.map { String($0.dropFirst("designated => ".count)) }
-        guard let req, !req.isEmpty else { throw Failure("Couldn't read this copy's code signing requirement.") }
+        guard let req, !req.isEmpty else { throw Failure(String(localized: "Couldn't read this copy's code signing requirement.")) }
         guard Bundle(url: new)?.bundleIdentifier == Bundle(url: current)?.bundleIdentifier,
               try await Tool.run("/usr/bin/codesign", ["--verify", "--deep", "--strict", "-R=\(req)", new.path], log: { _ in }).code == 0 else {
-            throw Failure("The update isn't signed by the same developer.")
+            throw Failure(String(localized: "The update isn't signed by the same developer."))
         }
     }
 
@@ -284,7 +291,7 @@ enum Updater {
     static func checkVersion(of new: URL, release: String, current: String) throws {
         let v = Bundle(url: new)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         guard versionMatchesRelease(v, release: release, current: current) else {
-            throw Failure("The downloaded app isn't the version this release announced.")
+            throw Failure(String(localized: "The downloaded app isn't the version this release announced."))
         }
     }
 

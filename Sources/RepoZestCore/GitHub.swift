@@ -78,17 +78,17 @@ public struct GitHub: Sendable {
 
     /// Saves the token in the login Keychain, or deletes it when nil.
     public static func saveToken(_ token: String?) throws {
-        if isTestCopy { throw Failure("A test copy doesn't save or remove tokens.") }
+        if isTestCopy { throw Failure(String(localized: "A test copy doesn't save or remove tokens.")) }
         let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]
         let deleted = SecItemDelete(base as CFDictionary)
-        guard deleted == errSecSuccess || deleted == errSecItemNotFound else { throw Failure("Couldn't remove the saved token from the Keychain (\(deleted)).") }
+        guard deleted == errSecSuccess || deleted == errSecItemNotFound else { throw Failure(String(localized: "Couldn't remove the saved token from the Keychain (\(String(deleted))).")) }
         guard let token, !token.isEmpty else { return }
         var add = base
         add[kSecAttrAccount as String] = "github"
         add[kSecValueData as String] = Data(token.utf8)
         add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlocked
         let status = SecItemAdd(add as CFDictionary, nil)
-        guard status == errSecSuccess else { throw Failure("Couldn't save the token to the Keychain (\(status)).") }
+        guard status == errSecSuccess else { throw Failure(String(localized: "Couldn't save the token to the Keychain (\(String(status))).")) }
     }
     #elseif os(Windows)
     // Windows Credential Manager: a generic credential whose target name is the same service string as the Mac's Keychain item.
@@ -96,7 +96,7 @@ public struct GitHub: Sendable {
 
     /// Saves the token in Windows Credential Manager, or deletes it when nil.
     public static func saveToken(_ token: String?) throws {
-        if isTestCopy { throw Failure("A test copy doesn't save or remove tokens.") }
+        if isTestCopy { throw Failure(String(localized: "A test copy doesn't save or remove tokens.")) }
         try saveCredential(token, service)
     }
 
@@ -184,7 +184,7 @@ public struct GitHub: Sendable {
     }
 
     /// Start of the message for a rejected token; the app tells a 401 from an outage by it.
-    public static let rejectedPrefix = "GitHub didn't accept"
+    public static let rejectedPrefix = String(localized: "GitHub didn't accept the token. Sign in again in Settings > GitHub.")
 
     /// Saves the record of what is about to change; the change runs only if the save succeeded.
     nonisolated(nonsending) public static func recordThenChange(_ save: () throws -> Void, _ change: () async throws -> Void) async throws {
@@ -194,7 +194,7 @@ public struct GitHub: Sendable {
 
     static func failure(_ code: Int, _ data: Data) -> Failure {
         let message = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["message"] as? String ?? "HTTP \(code)"
-        return Failure(code == 401 ? "\(rejectedPrefix) the token. Sign in again in Settings > GitHub." : "GitHub said: \(message)")
+        return Failure(code == 401 ? rejectedPrefix : String(localized: "GitHub said: \(message)"))
     }
 
     public func login() async throws -> String {

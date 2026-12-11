@@ -21,15 +21,15 @@ extension Engine {
     // MARK: Secrets
 
     static let tokenPatterns: [(label: String, regex: NSRegularExpression)] = [
-        ("AWS access key", #"\bAKIA[0-9A-Z]{16}\b"#),
-        ("GitHub token", #"\bgh[pousr]_[A-Za-z0-9]{36,}\b"#),
-        ("GitHub token", #"\bgithub_pat_[A-Za-z0-9_]{60,}\b"#),
-        ("Anthropic API key", #"\bsk-ant-[A-Za-z0-9_\-]{20,}"#),
-        ("OpenAI API key", #"\bsk-(?:proj-)?[A-Za-z0-9]{20,}[A-Za-z0-9_\-]*"#),
-        ("Stripe secret key", #"\b[sr]k_live_[0-9A-Za-z]{20,}\b"#),
-        ("Slack token", #"\bxox[baprs]-[A-Za-z0-9\-]{10,}"#),
-        ("Google API key", #"\bAIza[0-9A-Za-z_\-]{35}\b"#),
-        ("Private key", #"-----BEGIN ((?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY)-----(?:[\s\S]*?-----END \1-----)?"#),   // the whole block, so the body goes too
+        (String(localized: "AWS access key"), #"\bAKIA[0-9A-Z]{16}\b"#),
+        (String(localized: "GitHub token"), #"\bgh[pousr]_[A-Za-z0-9]{36,}\b"#),
+        (String(localized: "GitHub token"), #"\bgithub_pat_[A-Za-z0-9_]{60,}\b"#),
+        (String(localized: "Anthropic API key"), #"\bsk-ant-[A-Za-z0-9_\-]{20,}"#),
+        (String(localized: "OpenAI API key"), #"\bsk-(?:proj-)?[A-Za-z0-9]{20,}[A-Za-z0-9_\-]*"#),
+        (String(localized: "Stripe secret key"), #"\b[sr]k_live_[0-9A-Za-z]{20,}\b"#),
+        (String(localized: "Slack token"), #"\bxox[baprs]-[A-Za-z0-9\-]{10,}"#),
+        (String(localized: "Google API key"), #"\bAIza[0-9A-Za-z_\-]{35}\b"#),
+        (String(localized: "Private key"), #"-----BEGIN ((?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY)-----(?:[\s\S]*?-----END \1-----)?"#),   // the whole block, so the body goes too
     ].map { ($0.0, try! NSRegularExpression(pattern: $0.1)) }
 
     /// What kind of secret a file is by its name alone, or nil.
@@ -37,13 +37,13 @@ extension Engine {
         let name = (path as NSString).lastPathComponent.lowercased()
         let ext = (name as NSString).pathExtension
         if name == ".env" || (name.hasPrefix(".env.") && !["example", "sample", "template", "dist", "defaults", "test"].contains(ext)) {
-            return "Environment file"
+            return String(localized: "Environment file")
         }
-        if ["id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"].contains(name) { return "SSH private key" }
-        if ["pem", "key", "p12", "pfx", "keystore", "jks", "p8"].contains(ext) { return "Key or certificate" }
+        if ["id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"].contains(name) { return String(localized: "SSH private key") }
+        if ["pem", "key", "p12", "pfx", "keystore", "jks", "p8"].contains(ext) { return String(localized: "Key or certificate") }
         if ["credentials.json", ".netrc", ".pgpass", "google-services.json", "googleservice-info.plist"].contains(name)
             || (name.hasPrefix("client_secret") && ext == "json") || (name.contains("service-account") && ext == "json") {
-            return "Credentials file"
+            return String(localized: "Credentials file")
         }
         return nil
     }
@@ -78,7 +78,7 @@ extension Engine {
                     DispatchQueue.global().async { inp.fileHandleForWriting.write(request); try? inp.fileHandleForWriting.close() }
                     let data = out.fileHandleForReading.readDataToEndOfFile()
                     p.waitUntilExit()
-                    guard p.terminationStatus == 0 else { throw Failure("git cat-file failed (exit \(p.terminationStatus))") }
+                    guard p.terminationStatus == 0 else { throw Failure(String(localized: "git cat-file failed (exit \(String(p.terminationStatus)))")) }
                     return data
                 })
             }
@@ -125,7 +125,7 @@ extension Engine {
                 let header = String(decoding: data[i..<nl], as: UTF8.self).split(separator: " ")
                 guard header.count == 3, let size = Int(header[2]) else { break }
                 let start = data.index(after: nl)
-                guard size >= 0, data.distance(from: start, to: data.endIndex) >= size else { throw Failure("git cat-file output was cut short") }
+                guard size >= 0, data.distance(from: start, to: data.endIndex) >= size else { throw Failure(String(localized: "git cat-file output was cut short")) }
                 let end = data.index(start, offsetBy: size)
                 let blob = data[start..<end]
                 i = end < data.endIndex ? data.index(after: end) : end   // the newline after each object
@@ -178,7 +178,7 @@ extension Engine {
                 }
             }
             do {
-                try await runFilterRepo(repo, args, shown: "git filter-repo (remove \(plural(files.count, "file", "files")) and \(plural(tokens.count, "key", "keys")) from history)")
+                try await runFilterRepo(repo, args, shown: "git filter-repo (remove \(plural(files.count, "file", "files", english: true)) and \(plural(tokens.count, "key", "keys", english: true)) from history)")
                 try afterFilterForTests?()
             } catch {
                 do { try putBack() }   // the scratch copy is deleted on exit; don't lose the only working copy
@@ -211,7 +211,7 @@ extension Engine {
     /// your own work and your AI tools'. A commit someone else wrote, or one carrying your address without being yours to vouch for,
     /// only gets signed if its author is you. Rewriting dropped the old signatures.
     public func resign(_ repo: String) async throws {
-        guard await canSign(repo) else { throw Failure("No signing key is set (git config user.signingkey), so commits were not signed.") }
+        guard await canSign(repo) else { throw Failure(String(localized: "No signing key is set (git config user.signingkey), so commits were not signed.")) }
         let refs = try await scopedRefs(repo) ?? ["--branches", "--tags"]
         let filter = #"if [ "$GIT_COMMITTER_EMAIL" = "$RC_SIGN_EMAIL" ] && [ "$GIT_AUTHOR_EMAIL" = "$RC_SIGN_EMAIL" ]; then git commit-tree -S "$@"; else git commit-tree "$@"; fi"#
         try await must("git", ["filter-branch", "-f", "--commit-filter", filter, "--tag-name-filter", "cat", "--"] + refs, in: repo,
@@ -248,7 +248,7 @@ extension Engine {
     /// Adds the missing lines to .mailmap and commits only that file. Returns how many were added.
     @discardableResult
     public func writeMailmap(_ repo: String) async throws -> Int {
-        guard rules.identity.isSet else { throw Failure("Set your Git name and email first.") }
+        guard rules.identity.isSet else { throw Failure(String(localized: "Set your Git name and email first.")) }
         let lines = try await mailmapLines(repo)
         guard !lines.isEmpty else { return 0 }
         let path = "\(repo)/.mailmap"
@@ -273,17 +273,17 @@ extension Engine {
 
     public func hookState(_ repo: String) async -> HookState {
         if let custom = try? await git(repo, ["config", "core.hooksPath"]), !custom.isEmpty {
-            return .blocked("This repository keeps its hooks in \(custom) (core.hooksPath), so RepoZest leaves them alone.")
+            return .blocked(String(localized: "This repository keeps its hooks in \(custom) (core.hooksPath), so RepoZest leaves them alone."))
         }
         #if os(Windows)
         // Git for Windows runs commit-msg.exe when there is no commit-msg (its only fallback): that is someone else's hook.
         if let path = try? await hookPath(repo), !FileManager.default.fileExists(atPath: path), FileManager.default.fileExists(atPath: path + ".exe") {
-            return .blocked("This repository already has its own commit-msg hook.")
+            return .blocked(String(localized: "This repository already has its own commit-msg hook."))
         }
         #endif
         guard let path = try? await hookPath(repo), FileManager.default.fileExists(atPath: path) else { return .none }
         let text = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
-        return text.contains(Self.hookMarker) || text.contains(Self.legacyHookMarker) ? .installed : .blocked("This repository already has its own commit-msg hook.")
+        return text.contains(Self.hookMarker) || text.contains(Self.legacyHookMarker) ? .installed : .blocked(String(localized: "This repository already has its own commit-msg hook."))
     }
 
     /// A commit-msg hook that removes AI co-author trailers and "Generated with" footers as you commit, with this profile's rules.

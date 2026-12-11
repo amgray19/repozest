@@ -26,7 +26,7 @@ struct StudioWordmark: View {
 struct AboutView: View {
     private var version: String {
         let info = Bundle.main.infoDictionary
-        return "Version \(info?["CFBundleShortVersionString"] as? String ?? "dev") (\(info?["CFBundleVersion"] as? String ?? "0"))"
+        return String(localized: "Version \(info?["CFBundleShortVersionString"] as? String ?? "dev") (\(info?["CFBundleVersion"] as? String ?? "0"))")
     }
 
     var body: some View {

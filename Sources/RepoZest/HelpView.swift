@@ -81,7 +81,7 @@ extension HelpTopic {
     }
 
     static let all: [HelpTopic] = [
-        HelpTopic(id: "start", title: "Getting Started", symbol: "sparkles", body: """
+        HelpTopic(id: "start", title: String(localized: "Getting Started"), symbol: "sparkles", body: String(localized: """
         RepoZest cleans up who gets credit in your Git history. Commits made by you, or by AI tools working for you, become yours. AI co-author lines like **Co-Authored-By: Claude** and footers like **Generated with Claude Code** are removed. Commits by other people keep their credit, always.
 
         ## Your first clean
@@ -99,9 +99,9 @@ extension HelpTopic {
         ## Before you start
 
         **Setup Check…** in the Repository menu checks Git, Python 3, git-filter-repo, your Git identity, and the backup folder, and offers to install Apple's command line tools if Git or Python is missing.
-        """),
+        """)),
 
-        HelpTopic(id: "changes", title: "What a Clean Changes", symbol: "arrow.triangle.branch", body: """
+        HelpTopic(id: "changes", title: String(localized: "What a Clean Changes"), symbol: "arrow.triangle.branch", body: String(localized: """
         A clean rewrites history. Every commit stays, with the same files, date, and message, except:
 
         **Author.** Commits by any of your profile's addresses, or by a recognized AI tool, get your profile's name and email. Commits by anyone else are left exactly as they were.
@@ -125,9 +125,9 @@ extension HelpTopic {
         ## The other method: .mailmap
 
         In a repository's **How to Clean** card, **Add a .mailmap (no force-push)** leaves history alone and adds a .mailmap file that credits your other addresses and AI identities to you, then pushes normally. Nothing anyone has cloned changes. git log, shortlog, and blame show the corrected names; GitHub's web pages ignore .mailmap, and AI co-author lines stay.
-        """),
+        """)),
 
-        HelpTopic(id: "adding", title: "Adding Repositories", symbol: "plus.rectangle.on.folder", body: """
+        HelpTopic(id: "adding", title: String(localized: "Adding Repositories"), symbol: "plus.rectangle.on.folder", body: String(localized: """
         **Add Repositories…** (⌘O) adds folders you choose. You can also drop folders on the window or the Dock icon, or choose **Services > Clean with RepoZest** on folders selected in Finder.
 
         **Scan Folder…** (⇧⌘F) searches a folder for repositories and lists the ones with something to clean. Caches, tool installs, and repositories with none of your commits are always left out. Turn on **Include hidden folders when scanning** in Settings > Cleaning to also find repositories like ~/.claude.
@@ -139,9 +139,9 @@ extension HelpTopic {
         The sidebar shows each repository's state. The menu at the top filters the list by state, and the button and menu beside it sort it. Right-click a repository for **Clean Now**, **Push Only**, **Show in Finder**, **Open in Terminal**, **Copy Path**, **Copy Status**, and **Remove from List**. Removing a repository from the list never deletes it.
 
         **Check All Again** (⇧⌘R) re-reads every repository, for example after you commit from another app.
-        """),
+        """)),
 
-        HelpTopic(id: "profiles", title: "Profiles and Your Addresses", symbol: "person.crop.circle", body: """
+        HelpTopic(id: "profiles", title: String(localized: "Profiles and Your Addresses"), symbol: "person.crop.circle", body: String(localized: """
         A profile is an identity commits are credited to: a name, an email, and the other addresses that are also you. Most people need one. Add more in Settings > Profiles if, for example, work repositories should be credited to your work address.
 
         **Other Email Addresses** lists addresses whose commits become this profile's. A profile only claims its own addresses: another profile's addresses are kept like anyone else's.
@@ -155,9 +155,9 @@ extension HelpTopic {
         ## Finding your other addresses
 
         **Find My Other Addresses…** looks through your repositories for authors that look like you, such as an old address or a GitHub noreply address. Mark the ones that are yours, choose **Claim**, and their commits become yours too, in every repository. When you're signed in to GitHub, the verified addresses on your GitHub account that appear as authors in your repositories are listed too, ticked and marked as from your GitHub account. Nothing is claimed until you choose Claim.
-        """),
+        """)),
 
-        HelpTopic(id: "running", title: "Running a Clean", symbol: "play.circle", body: """
+        HelpTopic(id: "running", title: String(localized: "Running a Clean"), symbol: "play.circle", body: String(localized: """
         **Run** (⌘R) cleans every repository marked **Include in the next run**, one at a time. Repositories that are already clean are left out unless you include them. **Stop After This Repository** (⌘.) stops once the current one is finished; RepoZest never stops in the middle of a rewrite.
 
         Each repository goes through the same steps: back up, save an undo point, rewrite, check that the result matches the preview, then push. If any step fails, the steps after it don't run, and the repository shows what happened.
@@ -183,17 +183,17 @@ extension HelpTopic {
         ## After a run
 
         **Last Run Results…** (⇧⌘L) shows what happened to each repository. **Export Run Report…** saves it as a file. **Retry Failed Pushes** pushes again every repository whose push didn't go through.
-        """),
+        """)),
 
-        HelpTopic(id: "preview", title: "Previewing and Testing", symbol: "eye", body: """
+        HelpTopic(id: "preview", title: String(localized: "Previewing and Testing"), symbol: "eye", body: String(localized: """
         **Preview Changes…** (⇧⌘P) lists every commit a clean would change and how: the author before and after, and the lines that will be removed. Nothing is changed by looking.
 
         **Test in a Copy**, in the preview, cleans a temporary copy of the repository exactly as the real clean would, then checks the result against the preview. Your repository isn't touched. When it says **The test copy came out exactly as listed, with no AI lines left**, the real clean will do the same.
 
         The **AI in This History** card shows how much of the repository's history involved AI tools, as author, co-author, or footer. **Save Image…** and **Share…** make a picture of it.
-        """),
+        """)),
 
-        HelpTopic(id: "safety", title: "Backups, Undo, and Restore", symbol: "clock.arrow.circlepath", body: """
+        HelpTopic(id: "safety", title: String(localized: "Backups, Undo, and Restore"), symbol: "clock.arrow.circlepath", body: String(localized: """
         RepoZest keeps two kinds of safety copies.
 
         **Undo point.** Before every clean, the repository's branches and tags are saved inside the repository itself. **Undo Last Clean** puts every branch and tag back as they were before the clean. Undo points are kept for 7 days.
@@ -211,9 +211,9 @@ extension HelpTopic {
         Each backup measures how fast it wrote to your backup folder. Before a run, the confirm screen shows how much the backups copy and how long that should take at the last measured speed, and whether a network folder is reached over Wi-Fi or Ethernet. When it will take more than a few minutes, it says so in orange; over Wi-Fi, plugging in Ethernet or choosing a backup folder on this Mac is usually much faster. While a backup runs, the repository shows how much is copied and about how long is left.
 
         If the backup folder is on a drive that isn't connected, the sidebar says so in orange. A clean never rewrites anything without a checked backup, so connect the drive or choose another folder first.
-        """),
+        """)),
 
-        HelpTopic(id: "keep", title: "Keeping It Clean", symbol: "checkmark.seal", body: """
+        HelpTopic(id: "keep", title: String(localized: "Keeping It Clean"), symbol: "checkmark.seal", body: String(localized: """
         Two settings keep new commits clean so you don't have to rewrite history again.
 
         **Keep it clean as you commit** installs a commit hook that removes AI co-author lines and "Generated with" footers from each new commit message, whichever AI tool wrote it. Nothing is rewritten and nothing needs a force-push. RepoZest never replaces a hook it didn't write: a repository with its own commit hook, such as one from Husky or lefthook, keeps it.
@@ -223,9 +223,9 @@ extension HelpTopic {
         ## Every repository, or one at a time
 
         Turn either on for every repository in Settings > Cleaning, under **Every Repository**. That includes repositories you add later. A repository's own switch, in its **Safety** card, overrides the setting either way. **Keep Every Repository Clean as You Commit** in the Repository menu is the same switch as the one in Settings.
-        """),
+        """)),
 
-        HelpTopic(id: "github", title: "GitHub", symbol: "link", body: """
+        HelpTopic(id: "github", title: String(localized: "GitHub"), symbol: "link", body: String(localized: """
         Signing in to GitHub lets RepoZest show forks and visibility, add your GitHub repositories, clean your pull request and issue text, and turn branch protection off and back on around a push. Cleaning and pushing work without it, using the Git sign-in already on your Mac.
 
         ## Signing in
@@ -245,15 +245,15 @@ extension HelpTopic {
         ## The contribution graph
 
         The **GitHub** card says how many commits on the default branch will be yours and whether they count toward your contribution graph. Commits count only when your profile's email is a verified address on your GitHub account; if it isn't, the card says so. In a fork, commits count only after they're merged into the original repository.
-        """),
+        """)),
 
-        HelpTopic(id: "secrets", title: "Secrets and Large Files", symbol: "key", body: """
+        HelpTopic(id: "secrets", title: String(localized: "Secrets and Large Files"), symbol: "key", body: String(localized: """
         **Scan History**, in the **Safety** card, looks through every commit for keys, tokens, and credential files. Anything it finds is listed, with the secret itself masked. Tick the ones to remove, and they are taken out of history in the next clean. Removing a secret from history doesn't make it safe again: revoke or rotate it as well, because copies may already exist.
 
         GitHub refuses files over 100 MB. When a push fails for that reason, the repository shows the largest files, and **Strip Files Over 95 MB…** removes every file over 95 MB from history and pushes again.
-        """),
+        """)),
 
-        HelpTopic(id: "collaborators", title: "Collaborators and Clones", symbol: "person.2", body: """
+        HelpTopic(id: "collaborators", title: String(localized: "Collaborators and Clones"), symbol: "person.2", body: String(localized: """
         A clean rewrites history, so after the force-push, everyone else's clone and every fork still holds the old history. Pushing from an old clone can bring the old commits back.
 
         Before cleaning a repository other people use, tell them. **Copy Note for Collaborators** copies a short note that explains what changed and what anyone with a clone runs after the force-push. The safest thing for them is to clone again.
@@ -261,17 +261,17 @@ extension HelpTopic {
         When a repository has forks or other people's commits, RepoZest warns you before the clean. If you'd rather not rewrite a shared repository at all, use the .mailmap method instead: see **What a Clean Changes**.
 
         **Not Yours** marks a repository whose remote refuses a test push from you. RepoZest never cleans or pushes those.
-        """),
+        """)),
 
-        HelpTopic(id: "ai", title: "AI Tools Recognized", symbol: "cpu", body: """
+        HelpTopic(id: "ai", title: String(localized: "AI Tools Recognized"), symbol: "cpu", body: String(localized: """
         RepoZest recognizes AI tools by their bot addresses and GitHub bot names, never by a person's name, so a person named Claude keeps their credit. Settings > Cleaning lists the tools it recognizes.
 
         **Also Treat as AI** adds your own entries: any author or co-author containing the text, case ignored, is treated as an AI tool.
 
         **Use RepoZest's list of new AI tools** checks RepoZest's GitHub repository once a day for AI tools added since this version. Only exact bot addresses and GitHub [bot] names are used, and the preview shows every change before a clean.
-        """),
+        """)),
 
-        HelpTopic(id: "extras", title: "Menu Bar, Finder, and Terminal", symbol: "menubar.rectangle", body: """
+        HelpTopic(id: "extras", title: String(localized: "Menu Bar, Finder, and Terminal"), symbol: "menubar.rectangle", body: String(localized: """
         **Menu bar.** Turn on **Show RepoZest in the menu bar** in Settings > General, and RepoZest keeps running after you close its window, re-reading your repositories on schedule. Nothing is pushed on its own.
 
         **Notifications.** **Notify me when a run finishes or a repository needs cleaning again** sends a notification for each.
@@ -283,9 +283,9 @@ extension HelpTopic {
         **Command line.** Settings > General installs the repozest command. repozest status, preview, clean, undo, secrets, hook, and share use the same engine and profiles as the app. Run repozest --help for details.
 
         **Updates.** **Check for Updates…** in the RepoZest menu looks for a newer version, and **Check for updates automatically** does it once a day.
-        """),
+        """)),
 
-        HelpTopic(id: "keys", title: "Keyboard Shortcuts", symbol: "keyboard", body: """
+        HelpTopic(id: "keys", title: String(localized: "Keyboard Shortcuts"), symbol: "keyboard", body: String(localized: """
         | ⌘O | Add Repositories
         | ⇧⌘F | Scan Folder
         | ⇧⌘O | Add from GitHub
@@ -299,9 +299,9 @@ extension HelpTopic {
         | ⌥⌘⌫ | Remove from List
         | ⌘, | Settings
         | ⌘? | RepoZest Help
-        """),
+        """)),
 
-        HelpTopic(id: "trouble", title: "Troubleshooting", symbol: "wrench.and.screwdriver", body: """
+        HelpTopic(id: "trouble", title: String(localized: "Troubleshooting"), symbol: "wrench.and.screwdriver", body: String(localized: """
         **Copying an error.** Every message in RepoZest can be selected and copied. Alerts have **Copy Message**, a repository that needs attention has **Copy Message** in its status card, and right-clicking a repository offers **Copy Status**. The **Console** (⌥⌘L) shows every Git command RepoZest ran and its output; **Copy Log** copies all of it.
 
         **Extra worktrees.** A repository with extra worktrees (git worktree list) can't be backed up, so it isn't cleaned. **Remove Extra Worktrees…** in its status card moves the clean, unlocked ones to the Trash and keeps their branches. A worktree with uncommitted work, a lock, or commits on no branch stays, and the message says which.
@@ -319,6 +319,6 @@ extension HelpTopic {
         **Something looks wrong after a clean.** **Undo Last Clean** puts the repository back exactly as it was, for 7 days. After that, use **Restore from Backup**.
 
         **A tool is missing.** **Setup Check…** in the Repository menu shows what's installed and offers to install what isn't.
-        """),
+        """)),
     ]
 }

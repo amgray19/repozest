@@ -79,65 +79,68 @@ struct StatusStyle {
 extension Repo {
     var summary: String {
         let a = info.analysis
-        let lines = a.footers > 0 ? "\(plural(a.trailers, "AI co-author line", "AI co-author lines")) and \(plural(a.footers, "AI footer", "AI footers"))"
-                                  : plural(a.trailers, "AI co-author trailer", "AI co-author trailers")
-        return "\(lines) to remove and \(plural(a.toClaim, "commit", "commits")) to credit to you."
-            + (info.finderFiles > 0 ? " Finder .DS_Store files in \(plural(info.finderFiles, "commit", "commits")) are removed too." : "")
+        let claim = plural(a.toClaim, "commit", "commits")
+        let main = a.footers > 0
+            ? String(localized: "\(plural(a.trailers, "AI co-author line", "AI co-author lines")) and \(plural(a.footers, "AI footer", "AI footers")) to remove and \(claim) to credit to you.")
+            : String(localized: "\(plural(a.trailers, "AI co-author trailer", "AI co-author trailers")) to remove and \(claim) to credit to you.")
+        return info.finderFiles > 0
+            ? main + " " + String(localized: "Finder .DS_Store files in \(plural(info.finderFiles, "commit", "commits")) are removed too.")
+            : main
     }
 
     func style(included: Bool) -> StatusStyle {
         if status == .ready, notYours {
-            return StatusStyle(symbol: "hand.raised.fill", color: .secondary, title: "Not yours",
-                               detail: "The remote doesn't accept pushes from you, so this is someone else's project. RepoZest never rewrites or pushes it.")
+            return StatusStyle(symbol: "hand.raised.fill", color: .secondary, title: String(localized: "Not yours"),
+                               detail: String(localized: "The remote doesn't accept pushes from you, so this is someone else's project. RepoZest never rewrites or pushes it."))
         }
         if status == .ready, let live = olderThan {
-            return StatusStyle(symbol: "doc.on.doc", color: .orange, title: "Older copy",
-                               detail: "Another copy in your list, \((live as NSString).abbreviatingWithTildeInPath), is up to date with the same remote. Clean that one instead.")
+            return StatusStyle(symbol: "doc.on.doc", color: .orange, title: String(localized: "Older copy"),
+                               detail: String(localized: "Another copy in your list, \((live as NSString).abbreviatingWithTildeInPath), is up to date with the same remote. Clean that one instead."))
         }
         return switch status {
         case .inspecting:
-            StatusStyle(symbol: "magnifyingglass", color: .secondary, title: "Checking history", detail: "Reading commits and trailers.")
+            StatusStyle(symbol: "magnifyingglass", color: .secondary, title: String(localized: "Checking history"), detail: String(localized: "Reading commits and trailers."))
         case .ready where info.isClean:
-            StatusStyle(symbol: "checkmark.seal.fill", color: .green, title: "Already clean",
-                        detail: "Every commit from you or your AI tools is yours, and no AI co-author trailers or Finder .DS_Store files remain.")
+            StatusStyle(symbol: "checkmark.seal.fill", color: .green, title: String(localized: "Already clean"),
+                        detail: String(localized: "Every commit from you or your AI tools is yours, and no AI co-author trailers or Finder .DS_Store files remain."))
         case .ready where info.dirty:
-            StatusStyle(symbol: "exclamationmark.triangle.fill", color: .orange, title: "Uncommitted changes",
-                        detail: "Choose what happens to them below. " + summary)
+            StatusStyle(symbol: "exclamationmark.triangle.fill", color: .orange, title: String(localized: "Uncommitted changes"),
+                        detail: String(localized: "Choose what happens to them below. \(summary)"))
         case .ready:
-            included ? StatusStyle(symbol: "sparkles", color: .brandText, title: "Ready to clean", detail: summary)
-                     : StatusStyle(symbol: "minus.circle", color: .secondary, title: "Not in the next run", detail: summary)
+            included ? StatusStyle(symbol: "sparkles", color: .brandText, title: String(localized: "Ready to clean"), detail: summary)
+                     : StatusStyle(symbol: "minus.circle", color: .secondary, title: String(localized: "Not in the next run"), detail: summary)
         case .working(let step):
-            StatusStyle(symbol: "arrow.triangle.2.circlepath", color: .brandText, title: step, detail: "Keep RepoZest open until this finishes.")
+            StatusStyle(symbol: "arrow.triangle.2.circlepath", color: .brandText, title: step, detail: String(localized: "Keep RepoZest open until this finishes."))
         case .done(let s):
             StatusStyle(symbol: "checkmark.circle.fill", color: .green, title: s,
-                        detail: info.origin.isEmpty ? "There's no origin remote, so nothing was pushed." : "The clean history is on the remote.")
+                        detail: info.origin.isEmpty ? String(localized: "There's no origin remote, so nothing was pushed.") : String(localized: "The clean history is on the remote."))
         case .skipped(let s):
-            StatusStyle(symbol: "forward.end.circle", color: .secondary, title: s, detail: "The clean history is only on this Mac. Push it when you're ready.")
+            StatusStyle(symbol: "forward.end.circle", color: .secondary, title: s, detail: String(localized: "The clean history is only on this Mac. Push it when you're ready."))
         case .tooLarge:
-            StatusStyle(symbol: "externaldrive.badge.xmark", color: .red, title: "A file is too large for GitHub",
-                        detail: "GitHub rejects files over 100 MB. Strip files over 95 MB from the history, then push again.")
+            StatusStyle(symbol: "externaldrive.badge.xmark", color: .red, title: String(localized: "A file is too large for GitHub"),
+                        detail: String(localized: "GitHub rejects files over 100 MB. Strip files over 95 MB from the history, then push again."))
         case .protected:
-            StatusStyle(symbol: "lock.fill", color: .red, title: "Branch protection blocked the push",
-                        detail: "Allow force pushes for this repository on GitHub, push again, then turn protection back on.")
+            StatusStyle(symbol: "lock.fill", color: .red, title: String(localized: "Branch protection blocked the push"),
+                        detail: String(localized: "Allow force pushes for this repository on GitHub, push again, then turn protection back on."))
         case .auth:
-            StatusStyle(symbol: "person.crop.circle.badge.exclamationmark", color: .red, title: "Git couldn't sign in to GitHub",
-                        detail: "Run gh auth login in Terminal or add an SSH key, then push again.")
+            StatusStyle(symbol: "person.crop.circle.badge.exclamationmark", color: .red, title: String(localized: "Git couldn't sign in to GitHub"),
+                        detail: String(localized: "Run gh auth login in Terminal or add an SSH key, then push again."))
         case .failed(let m):
-            StatusStyle(symbol: "xmark.octagon.fill", color: .red, title: "Push failed", detail: m)
+            StatusStyle(symbol: "xmark.octagon.fill", color: .red, title: String(localized: "Push failed"), detail: m)
         case .remoteAhead(let gap, let branches):
             switch gap {
             case .behind:
-                StatusStyle(symbol: "arrow.down.circle.fill", color: .orange, title: "The remote has newer commits",
-                            detail: "Update from the remote to bring \(branches.joined(separator: ", ")) up to date, then clean. Nothing here is lost.")
+                StatusStyle(symbol: "arrow.down.circle.fill", color: .orange, title: String(localized: "The remote has newer commits"),
+                            detail: String(localized: "Update from the remote to bring \(branches.joined(separator: ", ")) up to date, then clean. Nothing here is lost."))
             case .alreadyRewritten:
-                StatusStyle(symbol: "checkmark.arrow.trianglehead.counterclockwise", color: .orange, title: "Already cleaned from another copy",
-                            detail: "The remote has the same files with cleaned history, so this copy is out of date. Use the remote's version instead of cleaning again.")
+                StatusStyle(symbol: "checkmark.arrow.trianglehead.counterclockwise", color: .orange, title: String(localized: "Already cleaned from another copy"),
+                            detail: String(localized: "The remote has the same files with cleaned history, so this copy is out of date. Use the remote's version instead of cleaning again."))
             case .diverged:
-                StatusStyle(symbol: "arrow.triangle.branch", color: .red, title: "Changed here and on the remote",
-                            detail: "\(branches.joined(separator: ", ")) has commits in both places. Combine with the remote to keep both, then clean again.")
+                StatusStyle(symbol: "arrow.triangle.branch", color: .red, title: String(localized: "Changed here and on the remote"),
+                            detail: String(localized: "\(branches.joined(separator: ", ")) has commits in both places. Combine with the remote to keep both, then clean again."))
             }
         case .error(let m):
-            StatusStyle(symbol: "xmark.octagon.fill", color: .red, title: "Stopped", detail: m)
+            StatusStyle(symbol: "xmark.octagon.fill", color: .red, title: String(localized: "Stopped"), detail: m)
         }
     }
 }
@@ -154,10 +157,10 @@ struct Pill: View {
 extension AuthorSummary.Role {
     var tag: (text: String, color: Color) {
         switch self {
-        case .you: ("You", .brandText)
-        case .alias: ("Your other address", .blue)
-        case .ai: ("AI, becomes you", .purple)
-        case .kept: ("Keeps credit", .secondary)
+        case .you: (String(localized: "You"), .brandText)
+        case .alias: (String(localized: "Your other address"), .blue)
+        case .ai: (String(localized: "AI, becomes you"), .purple)
+        case .kept: (String(localized: "Keeps credit"), .secondary)
         }
     }
 }

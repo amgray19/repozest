@@ -29,19 +29,34 @@ extension AppModel {
 
     /// One line for the confirm sheet: how much the backups copy and how long that should take.
     func backupEstimate(bytes: Int64) -> (text: String, slow: Bool) {
-        let size = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        let size = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file), folder = backupFolderName
         let remote = engine.backupIsRemote
-        let over = remote ? (link.map { " over \($0)" } ?? " over the network") : ""
         guard let speed = backupSpeed else {
             let slow = remote && link == "Wi-Fi" && bytes > 2_000_000_000
-            return ("Backups copy \(size) to \(backupFolderName)\(over). The first backup measures the speed, so later runs can say how long they'll take."
-                    + (slow ? " That much over Wi-Fi can take a long time." : ""), slow)
+            var text = if !remote {
+                String(localized: "Backups copy \(size) to \(folder). The first backup measures the speed, so later runs can say how long they'll take.")
+            } else if let link {
+                String(localized: "Backups copy \(size) to \(folder) over \(link). The first backup measures the speed, so later runs can say how long they'll take.")
+            } else {
+                String(localized: "Backups copy \(size) to \(folder) over the network. The first backup measures the speed, so later runs can say how long they'll take.")
+            }
+            if slow { text += " " + String(localized: "That much over Wi-Fi can take a long time.") }
+            return (text, slow)
         }
         let seconds = Double(bytes) / speed
         let rate = ByteCountFormatter.string(fromByteCount: Int64(speed), countStyle: .file)
         let slow = seconds > 300
-        var text = "Backups copy \(size) to \(backupFolderName)\(over): \(roughDuration(seconds)) at the last measured \(rate) per second."
-        if slow { text += remote && link == "Wi-Fi" ? " Plug in Ethernet to make it faster, or back up to a folder on this Mac in Settings > Backups." : " Choose a faster backup folder in Settings > Backups to shorten it." }
+        var text = if !remote {
+            String(localized: "Backups copy \(size) to \(folder): \(roughDuration(seconds)) at the last measured \(rate) per second.")
+        } else if let link {
+            String(localized: "Backups copy \(size) to \(folder) over \(link): \(roughDuration(seconds)) at the last measured \(rate) per second.")
+        } else {
+            String(localized: "Backups copy \(size) to \(folder) over the network: \(roughDuration(seconds)) at the last measured \(rate) per second.")
+        }
+        if slow {
+            text += " " + (remote && link == "Wi-Fi" ? String(localized: "Plug in Ethernet to make it faster, or back up to a folder on this Mac in Settings > Backups.")
+                                                     : String(localized: "Choose a faster backup folder in Settings > Backups to shorten it."))
+        }
         return (text, slow)
     }
 

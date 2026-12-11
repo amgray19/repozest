@@ -52,7 +52,7 @@ extension Engine {
                 DispatchQueue.global(qos: .userInitiated).async {
                     done.resume(with: Result {
                         guard Tool.exclusive({ FileManager.default.createFile(atPath: file, contents: nil) }), let out = FileHandle(forWritingAtPath: file) else {
-                            throw Failure("Couldn't create the backup file at \(file).")
+                            throw Failure(String(localized: "Couldn't create the backup file at \(file)."))
                         }
                         #if canImport(Darwin)
                         // Unbuffered: otherwise macOS takes a whole archive into memory in a second and sends it to a
@@ -83,8 +83,8 @@ extension Engine {
                         p.waitUntilExit(); drained.wait()
                         let text = redact(String(decoding: said.withLock { $0 }, as: UTF8.self))
                         if !text.isEmpty { log(text) }
-                        if let failure { throw Failure("Writing the backup failed: \(failure.localizedDescription)") }
-                        guard p.terminationStatus == 0 else { throw Failure("tar failed (exit \(p.terminationStatus)). The console has the details.") }
+                        if let failure { throw Failure(String(localized: "Writing the backup failed: \(failure.localizedDescription)")) }
+                        guard p.terminationStatus == 0 else { throw Failure(String(localized: "tar failed (exit \(String(p.terminationStatus))). The console has the details.")) }
                     })
                 }
             }
@@ -100,9 +100,9 @@ extension Engine {
 
 /// "about 6 minutes", "about 2 hours", "under a minute".
 public func roughDuration(_ seconds: Double) -> String {
-    if seconds < 60 { return "under a minute" }
+    if seconds < 60 { return String(localized: "under a minute") }
     let minutes = Int((seconds / 60).rounded())
-    if minutes < 90 { return "about \(minutes) minute\(minutes == 1 ? "" : "s")" }
+    if minutes < 90 { return minutes == 1 ? String(localized: "about 1 minute") : String(localized: "about \(minutes) minutes") }
     let hours = (seconds / 3600 * 2).rounded() / 2
-    return "about \(hours.formatted(.number.precision(.fractionLength(0...1)))) hours"
+    return String(localized: "about \(hours.formatted(.number.precision(.fractionLength(0...1)))) hours")
 }

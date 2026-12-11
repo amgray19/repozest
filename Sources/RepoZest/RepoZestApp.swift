@@ -57,8 +57,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
         guard AppModel.shared.running else { return .terminateNow }
-        AppModel.shared.alert("A run is in progress",
-                              "Quitting now could leave a repository half rewritten. Choose Stop, wait for the current repository to finish, then quit.")
+        AppModel.shared.alert(String(localized: "A run is in progress"),
+                              String(localized: "Quitting now could leave a repository half rewritten. Choose Stop, wait for the current repository to finish, then quit."))
         return .terminateCancel
     }
 }

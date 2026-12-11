@@ -110,12 +110,12 @@ struct ListControls: View {
         @Bindable var model = model
         HStack {
             Picker(selection: $model.filter) {
-                row(.all, "All")
-                row(.needsCleaning, "Needs Cleaning")
-                row(.problems, "Needs You")
-                row(.done, "Done")
-                row(.notYours, "Not Yours")
-                row(.older, "Older Copies")
+                row(.all, String(localized: "All"))
+                row(.needsCleaning, String(localized: "Needs Cleaning"))
+                row(.problems, String(localized: "Needs You"))
+                row(.done, String(localized: "Done"))
+                row(.notYours, String(localized: "Not Yours"))
+                row(.older, String(localized: "Older Copies"))
                 if model.profiles.count > 1 {
                     Divider()
                     ForEach(model.profiles) { p in row(.profile(p.id), p.label) }
@@ -157,8 +157,8 @@ struct IdentityFooter: View {
                     .background(Color.brand.gradient, in: .circle)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(id.isSet ? id.name : "No Git identity").font(.callout.weight(.semibold)).lineLimit(1)
-                    Text(id.isSet ? id.email : "Cleaned commits need a name and email")
+                    Text(id.isSet ? id.name : String(localized: "No Git identity")).font(.callout.weight(.semibold)).lineLimit(1)
+                    Text(id.isSet ? id.email : String(localized: "Cleaned commits need a name and email"))
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                     if model.profiles.count > 1 {
                         Text(profile.label).font(.caption2.weight(.semibold)).foregroundStyle(Color.brandText)
@@ -179,7 +179,7 @@ struct IdentityFooter: View {
                         .buttonStyle(.link).font(.caption).disabled(model.running)
                 }
                 // The whole path, wrapped across lines, so it is never cut off.
-                Text(model.backupFolder.isEmpty ? "None selected" : (model.backupFolder as NSString).abbreviatingWithTildeInPath)
+                Text(model.backupFolder.isEmpty ? String(localized: "None selected") : (model.backupFolder as NSString).abbreviatingWithTildeInPath)
                     .font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
                 if !model.backupsEnabled {
