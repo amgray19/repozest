@@ -19,6 +19,10 @@ Commits and co-author trailers from other people are never changed.
 - **GitHub.** Removes AI footers from your pull request, issue, and comment text, and lifts branch protection for a push, then puts it back.
 - **No force-push option.** Add a `.mailmap` instead, when other people share the repository.
 
+## Languages
+
+English and 30 others, picked from your Mac's language settings. The translations are machine-made; where one is unclear, the English applies.
+
 ## Download
 
 1. Download `RepoZest-<version>.zip` from the [latest release](https://github.com/amgray19/repozest/releases/latest).
