@@ -218,6 +218,7 @@
 "Couldn't create the backup file at %@." = "สร้างไฟล์ข้อมูลสำรองที่ %@ ไม่ได้";
 "Couldn't install the command-line tool" = "ติดตั้งเครื่องมือบรรทัดคำสั่งไม่ได้";
 "Couldn't move the current folder to the Trash, so nothing was restored: %@" = "ย้ายโฟลเดอร์ปัจจุบันไปถังขยะไม่ได้ จึงไม่ได้กู้คืนสิ่งใด: %@";
+"Couldn't put %@ back on disk, so your copy is saved in %@. Only you can read it. Copy it back, then delete that folder." = "ไม่สามารถวาง %@ กลับลงดิสก์ได้ สำเนาของคุณจึงถูกบันทึกไว้ใน %@ เฉพาะคุณเท่านั้นที่อ่านได้ คัดลอกกลับ แล้วลบโฟลเดอร์นั้น";
 "Couldn't put back: %@. Turn it back on in the repository's settings on GitHub." = "นำกลับคืนไม่ได้: %@ ให้เปิดกลับในการตั้งค่าของรีโพซิทอรีบน GitHub";
 "Couldn't read history" = "อ่านประวัติไม่ได้";
 "Couldn't read this copy's code signing requirement." = "อ่านข้อกำหนดการเซ็นโค้ดของสำเนานี้ไม่ได้";

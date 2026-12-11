@@ -218,6 +218,7 @@
 "Couldn't create the backup file at %@." = "Không thể tạo tệp sao lưu tại %@.";
 "Couldn't install the command-line tool" = "Không thể cài công cụ dòng lệnh";
 "Couldn't move the current folder to the Trash, so nothing was restored: %@" = "Không thể chuyển thư mục hiện tại vào Thùng rác, nên không có gì được khôi phục: %@";
+"Couldn't put %@ back on disk, so your copy is saved in %@. Only you can read it. Copy it back, then delete that folder." = "Không thể ghi lại %@ vào đĩa, nên bản sao của bạn đã được lưu trong %@. Chỉ bạn mới có thể đọc được tệp này. Hãy sao chép lại tệp đó, sau đó xóa thư mục đó đi.";
 "Couldn't put back: %@. Turn it back on in the repository's settings on GitHub." = "Không thể đặt lại: %@. Hãy bật lại trong cài đặt của kho chứa trên GitHub.";
 "Couldn't read history" = "Không thể đọc lịch sử";
 "Couldn't read this copy's code signing requirement." = "Không thể đọc yêu cầu ký mã của bản này.";

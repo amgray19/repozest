@@ -218,6 +218,7 @@
 "Couldn't create the backup file at %@." = "Δεν ήταν δυνατή η δημιουργία του αρχείου αντιγράφου ασφαλείας στη θέση %@.";
 "Couldn't install the command-line tool" = "Δεν ήταν δυνατή η εγκατάσταση του εργαλείου γραμμής εντολών";
 "Couldn't move the current folder to the Trash, so nothing was restored: %@" = "Δεν ήταν δυνατή η μετακίνηση του τρέχοντος φακέλου στον Κάδο, οπότε δεν έγινε καμία επαναφορά: %@";
+"Couldn't put %@ back on disk, so your copy is saved in %@. Only you can read it. Copy it back, then delete that folder." = "Δεν ήταν δυνατή η επαναφορά του %@ στο δίσκο, οπότε το αντίγραφό σας έχει αποθηκευτεί στο %@. Μόνο εσείς μπορείτε να το διαβάσετε. Αντιγράψτε το ξανά και, στη συνέχεια, διαγράψτε αυτόν τον φάκελο.";
 "Couldn't put back: %@. Turn it back on in the repository's settings on GitHub." = "Δεν ήταν δυνατή η επαναφορά: %@. Ενεργοποιήστε την ξανά στις ρυθμίσεις του αποθετηρίου στο GitHub.";
 "Couldn't read history" = "Δεν ήταν δυνατή η ανάγνωση του ιστορικού";
 "Couldn't read this copy's code signing requirement." = "Δεν ήταν δυνατή η ανάγνωση της απαίτησης υπογραφής κώδικα αυτού του αντιγράφου.";

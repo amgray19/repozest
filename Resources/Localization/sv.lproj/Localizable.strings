@@ -218,6 +218,7 @@
 "Couldn't create the backup file at %@." = "Det gick inte att skapa säkerhetskopians fil på %@.";
 "Couldn't install the command-line tool" = "Det gick inte att installera kommandoradsverktyget";
 "Couldn't move the current folder to the Trash, so nothing was restored: %@" = "Det gick inte att flytta den nuvarande mappen till Papperskorgen, så inget återställdes: %@";
+"Couldn't put %@ back on disk, so your copy is saved in %@. Only you can read it. Copy it back, then delete that folder." = "Det gick inte att spara %@ på disken igen, så din kopia har sparats i %@. Endast du kan läsa den. Kopiera tillbaka den och ta sedan bort den mappen.";
 "Couldn't put back: %@. Turn it back on in the repository's settings on GitHub." = "Det gick inte att lägga tillbaka: %@. Slå på det igen i repots inställningar på GitHub.";
 "Couldn't read history" = "Det gick inte att läsa historiken";
 "Couldn't read this copy's code signing requirement." = "Det gick inte att läsa den här kopians kodsigneringskrav.";

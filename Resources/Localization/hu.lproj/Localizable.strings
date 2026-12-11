@@ -218,6 +218,7 @@
 "Couldn't create the backup file at %@." = "Nem sikerült létrehozni a mentési fájlt itt: %@.";
 "Couldn't install the command-line tool" = "Nem sikerült telepíteni a parancssori eszközt";
 "Couldn't move the current folder to the Trash, so nothing was restored: %@" = "Nem sikerült a jelenlegi mappát a Kukába helyezni, ezért semmi sem lett visszaállítva: %@";
+"Couldn't put %@ back on disk, so your copy is saved in %@. Only you can read it. Copy it back, then delete that folder." = "A %@ fájlt nem sikerült visszaírni a lemezre, ezért a másolatod a %@ mappában lett elmentve. Ezt csak te tudod megnyitni. Másold vissza, majd töröld azt a mappát.";
 "Couldn't put back: %@. Turn it back on in the repository's settings on GitHub." = "Nem sikerült visszaállítani: %@. Kapcsolja vissza a tároló beállításaiban a GitHubon.";
 "Couldn't read history" = "Nem sikerült beolvasni az előzményeket";
 "Couldn't read this copy's code signing requirement." = "Nem sikerült beolvasni e másolat kódaláírási követelményét.";

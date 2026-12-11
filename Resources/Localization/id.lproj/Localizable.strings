@@ -218,6 +218,7 @@
 "Couldn't create the backup file at %@." = "Tidak dapat membuat berkas cadangan di %@.";
 "Couldn't install the command-line tool" = "Tidak dapat menginstal alat baris perintah";
 "Couldn't move the current folder to the Trash, so nothing was restored: %@" = "Tidak dapat memindahkan folder saat ini ke Tong Sampah, jadi tidak ada yang dipulihkan: %@";
+"Couldn't put %@ back on disk, so your copy is saved in %@. Only you can read it. Copy it back, then delete that folder." = "Tidak dapat menyimpan %@ kembali ke disk, jadi salinan Anda disimpan di %@. Hanya Anda yang dapat membacanya. Salin kembali file tersebut, lalu hapus folder itu.";
 "Couldn't put back: %@. Turn it back on in the repository's settings on GitHub." = "Tidak dapat mengembalikan: %@. Aktifkan kembali di pengaturan repositori di GitHub.";
 "Couldn't read history" = "Tidak dapat membaca riwayat";
 "Couldn't read this copy's code signing requirement." = "Tidak dapat membaca persyaratan penandatanganan kode salinan ini.";

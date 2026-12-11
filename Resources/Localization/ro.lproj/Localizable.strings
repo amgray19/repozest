@@ -218,6 +218,7 @@
 "Couldn't create the backup file at %@." = "Nu s-a putut crea fișierul copiei de rezervă la %@.";
 "Couldn't install the command-line tool" = "Nu s-a putut instala instrumentul în linia de comandă";
 "Couldn't move the current folder to the Trash, so nothing was restored: %@" = "Dosarul curent nu a putut fi mutat în Coșul de gunoi, așa că nimic nu a fost restaurat: %@";
+"Couldn't put %@ back on disk, so your copy is saved in %@. Only you can read it. Copy it back, then delete that folder." = "Nu s-a putut salva %@ înapoi pe disc, așa că copia ta este salvată în %@. Doar tu o poți citi. Copiaz-o înapoi, apoi șterge acel folder.";
 "Couldn't put back: %@. Turn it back on in the repository's settings on GitHub." = "Nu s-a putut pune la loc: %@. Reactiveaz-o în configurările depozitului pe GitHub.";
 "Couldn't read history" = "Istoricul nu a putut fi citit";
 "Couldn't read this copy's code signing requirement." = "Cerința de semnare a codului pentru această copie nu a putut fi citită.";

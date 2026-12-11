@@ -218,6 +218,7 @@
 "Couldn't create the backup file at %@." = "Súbor zálohy sa nepodarilo vytvoriť na mieste %@.";
 "Couldn't install the command-line tool" = "Nástroj príkazového riadka sa nepodarilo nainštalovať";
 "Couldn't move the current folder to the Trash, so nothing was restored: %@" = "Aktuálny priečinok sa nepodarilo presunúť do Koša, takže sa nič neobnovilo: %@";
+"Couldn't put %@ back on disk, so your copy is saved in %@. Only you can read it. Copy it back, then delete that folder." = "Nepodarilo sa vrátiť súbor %@ späť na disk, preto je vaša kópia uložená v %@. Môžete ju prečítať len vy. Skopírujte ju späť a potom túto zložku vymažte.";
 "Couldn't put back: %@. Turn it back on in the repository's settings on GitHub." = "Nepodarilo sa vrátiť: %@. Zapnite to znova v nastaveniach repozitára na GitHube.";
 "Couldn't read history" = "Nepodarilo sa načítať históriu";
 "Couldn't read this copy's code signing requirement." = "Nepodarilo sa načítať požiadavku na podpis kódu tejto kópie.";

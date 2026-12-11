@@ -547,3 +547,50 @@ private struct Suggestion: Identifiable { let id: String; var pick = true }
     #expect(line?.contains("→") == true)
     #expect(PlannedChange(sha: "x", subject: "s", date: Date(), author: "A", newAuthor: nil, newCommitter: true, removedTrailers: [], removedFooters: []).authorChangeLine == nil)
 }
+
+// MARK: the only copy of an edit
+
+private func keepFolders(_ f: Fixture) -> [String] {
+    ((try? FileManager.default.contentsOfDirectory(atPath: "\(f.repo)/.git/repocleaner")) ?? []).filter { $0.hasPrefix("keep-") }
+}
+
+private func dirtyEnv(_ f: Fixture) async throws {
+    try Tool.exclusive { try "KEY=1".write(toFile: "\(f.repo)/.env", atomically: true, encoding: .utf8) }
+    try await Fixture.git(["add", ".env"], in: f.repo)
+    try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-qm", "env"], in: f.repo)
+    let tracked = try await Fixture.git(["ls-files"], in: f.repo).split(separator: "\n").map(String.init).first { $0 != ".env" }!
+    try Tool.exclusive { try "real edit".write(toFile: "\(f.repo)/\(tracked)", atomically: true, encoding: .utf8) }
+    try Tool.exclusive { try "KEY=2".write(toFile: "\(f.repo)/.env", atomically: true, encoding: .utf8) }
+}
+
+@Test func aFailedWriteBackKeepsTheEditedSecretOwnerOnlyAndNamesWhereItIs() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try await dirtyEnv(f)
+    var e = f.engine()   // unscoped: filter-repo rewrites the set-aside ref and drops .env from it
+    #expect(try await e.setAside(f.repo) != nil)
+    let repo = f.repo
+    e.afterFilterForTests = { try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: repo) }   // the write-back cannot succeed
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: repo) }
+    let finding = SecretFinding(kind: .file, label: "Environment file", path: ".env", preview: "whole file", value: nil)
+    var message = ""
+    do { try await e.removeSecrets(f.repo, [finding]); Issue.record("expected a failure") } catch { message = (error as? Failure)?.message ?? "\(error)" }
+    let folders = keepFolders(f)
+    #expect(folders.count == 1)
+    let dir = "\(f.repo)/.git/repocleaner/\(folders.first ?? "")"
+    #expect(message.contains(dir), "the error names the folder")
+    #expect(try String(contentsOfFile: "\(dir)/.env", encoding: .utf8) == "KEY=2")
+    #expect(try mode("\(dir)/.env") & 0o077 == 0)
+    #expect(try mode(dir) & 0o077 == 0)
+    #expect(!message.contains("KEY=2"), "the contents are never in the message")
+}
+
+@Test func aSuccessfulSecretRemovalLeavesNoSavedCopyBehind() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try await dirtyEnv(f)
+    let e = f.engine()
+    #expect(try await e.setAside(f.repo) != nil)
+    try await e.removeSecrets(f.repo, [SecretFinding(kind: .file, label: "Environment file", path: ".env", preview: "whole file", value: nil)])
+    try await e.putBack(f.repo)
+    #expect(keepFolders(f).isEmpty)
+    #expect(try String(contentsOfFile: "\(f.repo)/.env", encoding: .utf8) == "KEY=2")
+}

@@ -218,6 +218,7 @@
 "Couldn't create the backup file at %@." = "לא ניתן היה ליצור את קובץ הגיבוי ב-%@.";
 "Couldn't install the command-line tool" = "לא ניתן היה להתקין את כלי שורת הפקודה";
 "Couldn't move the current folder to the Trash, so nothing was restored: %@" = "לא ניתן היה להעביר את התיקייה הנוכחית לפח, ולכן דבר לא שוחזר: %@";
+"Couldn't put %@ back on disk, so your copy is saved in %@. Only you can read it. Copy it back, then delete that folder." = "לא ניתן היה להחזיר את %@ לדיסק, ולכן העותק שלך נשמר ב-%@. רק אתה יכול לקרוא אותו. העתק אותו בחזרה, ואז מחק את התיקייה הזו.";
 "Couldn't put back: %@. Turn it back on in the repository's settings on GitHub." = "לא ניתן היה להחזיר: %@. הפעילו מחדש בהגדרות המאגר ב-GitHub.";
 "Couldn't read history" = "לא ניתן היה לקרוא את ההיסטוריה";
 "Couldn't read this copy's code signing requirement." = "לא ניתן היה לקרוא את דרישת חתימת הקוד של העותק הזה.";

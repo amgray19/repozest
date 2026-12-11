@@ -218,6 +218,7 @@
 "Couldn't create the backup file at %@." = "تعذر إنشاء ملف النسخة الاحتياطية في %@.";
 "Couldn't install the command-line tool" = "تعذر تثبيت أداة سطر الأوامر";
 "Couldn't move the current folder to the Trash, so nothing was restored: %@" = "تعذر نقل المجلد الحالي إلى سلة المهملات، لذا لم تتم استعادة أي شيء: %@";
+"Couldn't put %@ back on disk, so your copy is saved in %@. Only you can read it. Copy it back, then delete that folder." = "تعذر إعادة %@ إلى القرص، لذا تم حفظ نسختك في %@. ولا يمكن قراءتها إلا من قبلك. قم بنسخها مرة أخرى، ثم احذف هذا المجلد.";
 "Couldn't put back: %@. Turn it back on in the repository's settings on GitHub." = "تعذرت الإعادة: %@. أعد تشغيلها في إعدادات المستودع على GitHub.";
 "Couldn't read history" = "تعذرت قراءة التاريخ";
 "Couldn't read this copy's code signing requirement." = "تعذرت قراءة متطلب توقيع الرمز لهذه النسخة.";

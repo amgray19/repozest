@@ -173,31 +173,45 @@ extension Engine {
         guard !findings.isEmpty else { return }
         let files = Array(Set(findings.filter { $0.kind == .file }.map(\.path))).sorted()
         let tokens = Array(Set(findings.compactMap(\.value)))
+        // The saved copies live in the repository's own git folder, owner-only, not in the scratch folder that is deleted on exit:
+        // for an edit set aside this run they are the only copy once filter-repo rewrites the set-aside ref. The folder is removed
+        // only after every file is confirmed back on disk, and kept (with its path in the error) when a write-back fails.
+        let keepRoot = try await undoFolder(repo) + "/keep-\(UUID().uuidString)"
         try await scratch { dir in
             let fm = FileManager.default
             var kept: [String] = []
-            for path in files {
-                let copy = "\(dir)/keep/\(path)", disk = "\(repo)/\(path)"
-                // Changes set aside for this run hold the file as the user left it; the tree is back at the committed copy,
-                // and filter-repo rewrites the set-aside ref too, so this is the only place the edit survives.
-                let saved = await asideCopy(repo, path)
-                // Set aside, a tracked file that is in neither commit was deleted by the user: it stays deleted (and still leaves history).
-                // Without it, the disk copy is the committed one and would bring the file back.
-                if saved == nil, await asideExists(repo), (try? await Tool.run("git", Tool.gitHardening + ["cat-file", "-e", "HEAD:\(path)"], in: repo))?.code == 0 { continue }
-                guard saved != nil || fm.fileExists(atPath: disk) else { continue }
-                try fm.createDirectory(atPath: (copy as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-                if let saved {
-                    try saved.data.write(to: URL(fileURLWithPath: copy))
-                    // Disk mode first (a secret kept at 0600 must not widen); the stash's entry only when stash -u removed the file.
-                    let mode = (try? fm.attributesOfItem(atPath: disk))?[.posixPermissions] ?? (saved.executable ? 0o755 : 0o600)
-                    try fm.setAttributes([.posixPermissions: mode], ofItemAtPath: copy)
-                } else {
-                    try fm.copyItem(atPath: disk, toPath: copy)
+            var modes: [String: NSNumber] = [:]
+            func discardKeep() { try? fm.removeItem(atPath: keepRoot) }
+            do {
+                try fm.createDirectory(atPath: keepRoot, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: keepRoot)
+                for path in files {
+                    let copy = "\(keepRoot)/\(path)", disk = "\(repo)/\(path)"
+                    // Changes set aside for this run hold the file as the user left it; the tree is back at the committed copy,
+                    // and filter-repo rewrites the set-aside ref too, so this is the only place the edit survives.
+                    let saved = await asideCopy(repo, path)
+                    // Set aside, a tracked file that is in neither commit was deleted by the user: it stays deleted (and still leaves history).
+                    // Without it, the disk copy is the committed one and would bring the file back.
+                    if saved == nil, await asideExists(repo), (try? await Tool.run("git", Tool.gitHardening + ["cat-file", "-e", "HEAD:\(path)"], in: repo))?.code == 0 { continue }
+                    guard saved != nil || fm.fileExists(atPath: disk) else { continue }
+                    try fm.createDirectory(atPath: (copy as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+                    if let saved {
+                        try saved.data.write(to: URL(fileURLWithPath: copy))
+                        // Disk mode first (a secret kept at 0600 must not widen); the stash's entry only when stash -u removed the file.
+                        modes[path] = ((try? fm.attributesOfItem(atPath: disk))?[.posixPermissions] as? NSNumber) ?? NSNumber(value: saved.executable ? 0o755 : 0o600)
+                    } else {
+                        try fm.copyItem(atPath: disk, toPath: copy)
+                        modes[path] = (try? fm.attributesOfItem(atPath: copy))?[.posixPermissions] as? NSNumber ?? NSNumber(value: 0o600)
+                    }
+                    try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: copy)   // owner-only here; the original mode is applied on restore
+                    kept.append(path)
                 }
-                kept.append(path)
+            } catch {
+                discardKeep()   // nothing has been rewritten yet: the files on disk are untouched
+                throw error
             }
             var args: [String] = []
-            if let refs = try await scopedRefs(repo) { args += ["--refs"] + refs }
+            do { if let refs = try await scopedRefs(repo) { args += ["--refs"] + refs } } catch { discardKeep(); throw error }
             if !files.isEmpty { args += ["--prune-empty", "never", "--invert-paths"] + files.flatMap { ["--path", $0] } }
             if !tokens.isEmpty {
                 let list = "\(dir)/replacements.txt"
@@ -210,18 +224,31 @@ extension Engine {
             func putBack() throws {
                 for path in kept where !fm.fileExists(atPath: "\(repo)/\(path)") {
                     try fm.createDirectory(atPath: ("\(repo)/\(path)" as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-                    try fm.copyItem(atPath: "\(dir)/keep/\(path)", toPath: "\(repo)/\(path)")
+                    try fm.copyItem(atPath: "\(keepRoot)/\(path)", toPath: "\(repo)/\(path)")
+                    if let mode = modes[path] { try fm.setAttributes([.posixPermissions: mode], ofItemAtPath: "\(repo)/\(path)") }
                 }
+            }
+            /// True when every kept file is on disk with the saved bytes: only then is the saved copy not the only one.
+            func restoredEverything() -> Bool {
+                kept.allSatisfy { fm.contents(atPath: "\(repo)/\($0)") == fm.contents(atPath: "\(keepRoot)/\($0)") }
+            }
+            func savedAt(_ cause: Error) -> Failure {
+                let text = (cause as? Failure)?.message ?? cause.localizedDescription
+                log("Could not restore \(kept.joined(separator: ", ")): \(text). The saved copy is in \(keepRoot).\n")
+                return Failure(String(localized: "Couldn't put \(kept.joined(separator: ", ")) back on disk, so your copy is saved in \(keepRoot). Only you can read it. Copy it back, then delete that folder.") )
             }
             do {
                 try await runFilterRepo(repo, args, shown: "git filter-repo (remove \(plural(files.count, "file", "files", english: true)) and \(plural(tokens.count, "key", "keys", english: true)) from history)")
                 try afterFilterForTests?()
             } catch {
-                do { try putBack() }   // the scratch copy is deleted on exit; don't lose the only working copy
-                catch let e { log("Could not restore \(kept.joined(separator: ", ")): \(e.localizedDescription). Your copy is in \(dir)/keep until this run ends; the undo bundle and backup hold the original history.\n") }
+                // Put the files back even though the rewrite failed. Only a confirmed restore removes the saved copy.
+                do { try putBack() } catch let e { throw Failure(((error as? Failure)?.message ?? error.localizedDescription) + "\n" + savedAt(e).message) }
+                if restoredEverything() { discardKeep() }
                 throw error
             }
-            try putBack()
+            do { try putBack() } catch { throw savedAt(error) }
+            if restoredEverything() { discardKeep() }
+            else { log("A file with other contents is already at \(kept.joined(separator: ", ")), so it was left. Your saved copy is in \(keepRoot).\n") }
             if !kept.isEmpty {
                 let exclude = try await git(repo, ["rev-parse", "--path-format=absolute", "--git-path", "info/exclude"])
                 let current = (try? String(contentsOfFile: exclude, encoding: .utf8)) ?? ""

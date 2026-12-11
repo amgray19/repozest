@@ -218,6 +218,7 @@
 "Couldn't create the backup file at %@." = "%@ पर बैकअप फ़ाइल नहीं बनाई जा सकी।";
 "Couldn't install the command-line tool" = "कमांड-लाइन टूल इंस्टॉल नहीं हो सका";
 "Couldn't move the current folder to the Trash, so nothing was restored: %@" = "मौजूदा फ़ोल्डर को ट्रैश में नहीं डाला जा सका, इसलिए कुछ भी रीस्टोर नहीं हुआ: %@";
+"Couldn't put %@ back on disk, so your copy is saved in %@. Only you can read it. Copy it back, then delete that folder." = "%@ को डिस्क पर वापस नहीं रखा जा सका, इसलिए आपकी प्रति %@ में सहेजी गई है। केवल आप ही इसे पढ़ सकते हैं। इसे वापस कॉपी करें, फिर उस फ़ोल्डर को हटा दें।";
 "Couldn't put back: %@. Turn it back on in the repository's settings on GitHub." = "वापस चालू नहीं किया जा सका: %@। GitHub पर रिपॉज़िटरी की सेटिंग्ज़ में इसे फिर चालू करें।";
 "Couldn't read history" = "हिस्ट्री पढ़ी नहीं जा सकी";
 "Couldn't read this copy's code signing requirement." = "इस कॉपी की कोड साइनिंग आवश्यकता पढ़ी नहीं जा सकी।";

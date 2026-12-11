@@ -218,6 +218,7 @@
 "Couldn't create the backup file at %@." = "无法在 %@ 创建备份文件。";
 "Couldn't install the command-line tool" = "无法安装命令行工具";
 "Couldn't move the current folder to the Trash, so nothing was restored: %@" = "无法将当前文件夹移到废纸篓，因此未恢复任何内容：%@";
+"Couldn't put %@ back on disk, so your copy is saved in %@. Only you can read it. Copy it back, then delete that folder." = "无法将 %@ 写回磁盘，因此您的副本已保存在 %@ 中。只有您才能读取该文件。请将其复制回原位置，然后删除该文件夹。";
 "Couldn't put back: %@. Turn it back on in the repository's settings on GitHub." = "无法放回：%@。请在 GitHub 的仓库设置中重新开启。";
 "Couldn't read history" = "无法读取历史";
 "Couldn't read this copy's code signing requirement." = "无法读取此副本的代码签名要求。";

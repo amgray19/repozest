@@ -218,6 +218,7 @@
 "Couldn't create the backup file at %@." = "%@にバックアップファイルを作成できませんでした。";
 "Couldn't install the command-line tool" = "コマンドラインツールをインストールできませんでした";
 "Couldn't move the current folder to the Trash, so nothing was restored: %@" = "現在のフォルダをゴミ箱に入れられなかったため、何も復元されませんでした: %@";
+"Couldn't put %@ back on disk, so your copy is saved in %@. Only you can read it. Copy it back, then delete that folder." = "%@をディスクに書き戻すことができなかったため、コピーは%@に保存されています。このファイルはあなただけが読み取ることができます。コピーを元の場所に戻してから、そのフォルダを削除してください。";
 "Couldn't put back: %@. Turn it back on in the repository's settings on GitHub." = "元に戻せませんでした: %@。GitHubのリポジトリ設定でオンに戻してください。";
 "Couldn't read history" = "履歴を読み取れませんでした";
 "Couldn't read this copy's code signing requirement." = "このコピーのコード署名要件を読み取れませんでした。";

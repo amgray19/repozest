@@ -218,6 +218,7 @@
 "Couldn't create the backup file at %@." = "Varmuuskopiotiedostoa ei voitu luoda sijaintiin %@.";
 "Couldn't install the command-line tool" = "Komentorivityökalua ei voitu asentaa";
 "Couldn't move the current folder to the Trash, so nothing was restored: %@" = "Nykyistä kansiota ei voitu siirtää Roskakoriin, joten mitään ei palautettu: %@";
+"Couldn't put %@ back on disk, so your copy is saved in %@. Only you can read it. Copy it back, then delete that folder." = "%@:ta ei voitu tallentaa takaisin levylle, joten kopiosi on tallennettu kansioon %@. Vain sinä voit lukea sen. Kopioi se takaisin ja poista sitten kyseinen kansio.";
 "Couldn't put back: %@. Turn it back on in the repository's settings on GitHub." = "Ei voitu palauttaa: %@. Ota se taas käyttöön repon asetuksissa GitHubissa.";
 "Couldn't read history" = "Historiaa ei voitu lukea";
 "Couldn't read this copy's code signing requirement." = "Tämän kopion koodin allekirjoitusvaatimusta ei voitu lukea.";

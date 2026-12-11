@@ -218,6 +218,7 @@
 "Couldn't create the backup file at %@." = "Impossibile creare il file di backup in %@.";
 "Couldn't install the command-line tool" = "Impossibile installare lo strumento da riga di comando";
 "Couldn't move the current folder to the Trash, so nothing was restored: %@" = "Impossibile spostare la cartella attuale nel Cestino, quindi non è stato ripristinato nulla: %@";
+"Couldn't put %@ back on disk, so your copy is saved in %@. Only you can read it. Copy it back, then delete that folder." = "Non è stato possibile ripristinare %@ sul disco, quindi la tua copia è stata salvata in %@. Solo tu puoi leggerla. Copiala nuovamente sul disco, quindi elimina quella cartella.";
 "Couldn't put back: %@. Turn it back on in the repository's settings on GitHub." = "Impossibile ripristinare: %@. Riattivala nelle impostazioni del repository su GitHub.";
 "Couldn't read history" = "Impossibile leggere la cronologia";
 "Couldn't read this copy's code signing requirement." = "Impossibile leggere il requisito di firma del codice di questa copia.";
