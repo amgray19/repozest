@@ -94,7 +94,7 @@ extension Engine {
         guard try await !git(repo, Self.trackedChanges).isEmpty else { return nil }
         // A leftover ref holds earlier changes (custom refs have no reflog); overwriting it would lose them.
         if let old = try? await git(repo, ["rev-parse", "--verify", "--quiet", Self.asideRef]), !old.isEmpty {
-            throw Failure(String(localized: "Changes you set aside earlier are still saved under \(Self.asideRef). Put them back first: run git stash apply \(Self.asideRef) in the repository, then git update-ref -d \(Self.asideRef)."))
+            throw Failure(String(localized: "Changes you set aside earlier are still saved under \(Self.asideRef). Put them back first: run \("git stash apply \(Self.asideRef)") in the repository, then \("git update-ref -d \(Self.asideRef)")."))
         }
         let before = (try? await git(repo, ["rev-parse", "--verify", "--quiet", "refs/stash"])) ?? ""
         try await must("git", ["stash", "push", "--include-untracked", "--quiet", "-m", "RepoZest: set aside during a clean"], in: repo)
@@ -112,7 +112,7 @@ extension Engine {
         let r = try await Tool.run("git", ["stash", "apply", "--index", sha], in: repo, log: log)
         let applied = r.code == 0 ? true : (try await Tool.run("git", ["stash", "apply", sha], in: repo, log: log)).code == 0
         guard applied else {
-            throw Failure(String(localized: "Your uncommitted changes couldn't be put back cleanly. They are saved: run git stash apply \(Self.asideRef) in the repository."))
+            throw Failure(String(localized: "Your uncommitted changes couldn't be put back cleanly. They are saved: run \("git stash apply \(Self.asideRef)") in the repository."))
         }
         try await must("git", ["update-ref", "-d", Self.asideRef], in: repo)
     }

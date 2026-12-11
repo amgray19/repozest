@@ -710,7 +710,7 @@ public struct Engine: Sendable {
         guard branch.range(of: "^[A-Za-z0-9._/-]+$", options: .regularExpression) != nil else {
             return String(localized: "In your Git app, rebase this branch's commits after \(shared.prefix(8)) onto the remote's copy of it, fix the files it stops on, then clean again.")
         }
-        return String(localized: "In Terminal, run git rebase --rebase-merges --onto origin/\(branch) \(shared.prefix(8)) \(branch), fix the files it stops on, then clean again.")
+        return String(localized: "In Terminal, run \("git rebase --rebase-merges --onto origin/\(branch) \(shared.prefix(8)) \(branch)"), fix the files it stops on, then clean again.")
     }
 
     /// Changes to tracked files only. filter-repo's cleanup is git reset --hard, which never touches untracked files,

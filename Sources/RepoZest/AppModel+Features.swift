@@ -158,12 +158,15 @@ extension AppModel {
     /// What collaborators run after a force-push, ready to paste into a message.
     var collaboratorNote: String {
         let pushed = lastRun.filter { if case .done(RepoStatus.pushed) = $0.status { true } else { false } }.map(\.name)
+        let commands = """
+            git fetch origin
+            git reset --hard origin/<your branch>
+        """
         guard !pushed.isEmpty else {
             return String(localized: """
             I rewrote the history of the repository to fix commit authors. If you have a clone, save any work you haven't pushed, then run:
 
-                git fetch origin
-                git reset --hard origin/<your branch>
+            \(commands)
 
             Or delete your copy and clone it again.
             """)
@@ -171,8 +174,7 @@ extension AppModel {
         return String(localized: """
         I rewrote the history of \(pushed.joined(separator: ", ")) to fix commit authors. If you have a clone, save any work you haven't pushed, then run:
 
-            git fetch origin
-            git reset --hard origin/<your branch>
+        \(commands)
 
         Or delete your copy and clone it again.
         """)

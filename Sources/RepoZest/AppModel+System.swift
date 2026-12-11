@@ -150,7 +150,7 @@ extension AppModel {
 
     /// Links ~/.local/bin/repozest to the copy inside the app, so it updates with the app.
     func installCLI() {
-        guard let source = Self.cliSource else { alert(String(localized: "The command-line tool isn't in this build"), String(localized: "Install RepoZest with scripts/build.sh.")); return }
+        guard let source = Self.cliSource else { alert(String(localized: "The command-line tool isn't in this build"), String(localized: "Install RepoZest with \("scripts/build.sh").")); return }
         let fm = FileManager.default
         do {
             try fm.createDirectory(at: Self.cliLink.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -162,7 +162,7 @@ extension AppModel {
             }
             try fm.createSymbolicLink(at: Self.cliLink, withDestinationURL: source)
             let path = ProcessInfo.processInfo.environment["PATH"] ?? ""
-            alert(String(localized: "Command-line tool installed"), String(localized: "Run repozest --help in Terminal.") + (path.contains("/.local/bin") ? "" : "\n" + String(localized: "If Terminal can't find it, add ~/.local/bin to your PATH.")))
+            alert(String(localized: "Command-line tool installed"), String(localized: "Run \("repozest --help") in Terminal.") + (path.contains("/.local/bin") ? "" : "\n" + String(localized: "If Terminal can't find it, add ~/.local/bin to your PATH.")))
             cliRevision += 1
         } catch { alert(String(localized: "Couldn't install the command-line tool"), error.localizedDescription) }
     }

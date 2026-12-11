@@ -372,7 +372,7 @@ struct GitHubSettings: View {
             } header: {
                 Text("Account")
             } footer: {
-                Text("If the GitHub CLI is signed in (gh auth login), RepoZest uses its sign-in. Otherwise, paste a token with the repo scope; it's kept in your Keychain. Signing in lets RepoZest show forks and visibility, clean your pull request descriptions, add your GitHub repositories, and turn branch protection off and back on around a push.")
+                Text("If the GitHub CLI is signed in (\("gh auth login")), RepoZest uses its sign-in. Otherwise, paste a token with the repo scope; it's kept in your Keychain. Signing in lets RepoZest show forks and visibility, clean your pull request descriptions, add your GitHub repositories, and turn branch protection off and back on around a push.")
             }
         }
         .formStyle(.grouped)
@@ -448,7 +448,7 @@ struct GeneralSettings: View {
                     else { Button("Install") { model.installCLI() }.disabled(AppModel.cliSource == nil) }
                 }
             } footer: {
-                Text("repozest status, preview, clean, undo, secrets, hook, and share use the same engine and profiles as this app. Run repozest --help.")
+                Text("repozest status, preview, clean, undo, secrets, hook, and share use the same engine and profiles as this app. Run \("repozest --help").")
             }
             Section {
                 Toggle("Check for updates automatically", isOn: $model.autoUpdate)

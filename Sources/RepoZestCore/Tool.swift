@@ -151,7 +151,7 @@ public enum Tool {
     public static func path(_ name: String) throws -> String {
         if name.hasPrefix("/"), FileManager.default.isExecutableFile(atPath: name) { return name }   // absolute: no PATH search
         for d in dirs where FileManager.default.isExecutableFile(atPath: "\(d)/\(name)") { return "\(d)/\(name)" }
-        throw Failure(String(localized: "\(name) was not found. Install Apple's Command Line Tools: xcode-select --install"))
+        throw Failure(String(localized: "\(name) was not found. Install Apple's Command Line Tools: \("xcode-select --install")"))
     }
     #endif
 

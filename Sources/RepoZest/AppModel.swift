@@ -680,7 +680,7 @@ struct SavedProfiles: Codable {
         p.executableURL = URL(fileURLWithPath: "/usr/bin/xcode-select")
         p.arguments = ["--install"]
         do { try p.run() } catch {
-            alert(String(localized: "Couldn't start the installer"), String(localized: "\(message(error))\n\nRun xcode-select --install in Terminal instead."))
+            alert(String(localized: "Couldn't start the installer"), String(localized: "\(message(error))\n\nRun \("xcode-select --install") in Terminal instead."))
         }
     }
 

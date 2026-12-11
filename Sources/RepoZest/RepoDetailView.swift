@@ -61,11 +61,11 @@ struct RepoDetailView: View {
         let backup = repo.info.latestBackup.flatMap(backupDate)
         let cards = [
             StatCard(title: String(localized: "AI Lines"), symbol: "text.badge.minus", value: value(a.trailers + a.footers),
-                     caption: a.footers > 0 ? String(localized: "\(a.trailers) co-author, \(plural(a.footers, "footer line", "footer lines")) to remove") : String(localized: "co-author lines to remove")),
+                     caption: a.footers > 0 ? String(localized: "\(a.trailers) co-author, \(a.footers) footer lines to remove") : String(localized: "\(a.trailers) co-author lines to remove")),
             StatCard(title: String(localized: "Commits to Claim"), symbol: "person.crop.circle.badge.checkmark", value: value(a.toClaim),
                      caption: String(localized: "of \(a.commits) commits become yours")),
             StatCard(title: String(localized: "Contributors Kept"), symbol: "person.2", value: value(a.kept),
-                     caption: a.kept == 1 ? String(localized: "other person keeps their credit") : String(localized: "other people keep their credit")),
+                     caption: String(localized: "\(a.kept) other people keep their credit")),
             StatCard(title: String(localized: "Last Backup"), symbol: "externaldrive",
                      value: backup?.formatted(.dateTime.month(.abbreviated).day()) ?? String(localized: "None"),
                      caption: backup?.formatted(.dateTime.year().hour().minute()) ?? String(localized: "made before each rewrite")),

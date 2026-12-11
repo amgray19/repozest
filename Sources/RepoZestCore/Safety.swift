@@ -162,7 +162,7 @@ extension Engine {
         // Untracked files still count: the restored history can hold a file at the same path (a .env that a clean
         // removed from history but kept on disk) and would overwrite it. Finder's .DS_Store is the one exception.
         guard try await git(repo, ["--no-optional-locks", "status", "--porcelain", "--", ".", ":(glob,exclude)**/.DS_Store"]).isEmpty else {
-            throw Failure(String(localized: "Uncommitted or untracked files, so nothing was undone. Commit them, or set them aside with git stash -u, first."))
+            throw Failure(String(localized: "Uncommitted or untracked files, so nothing was undone. Commit them, or set them aside with \("git stash -u"), first."))
         }
         let saved = Set(try await git(repo, ["bundle", "list-heads", point.path]).split(separator: "\n")
             .compactMap { $0.split(separator: " ").last.map(String.init) })

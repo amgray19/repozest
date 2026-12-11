@@ -124,7 +124,7 @@ extension Repo {
                         detail: String(localized: "Allow force pushes for this repository on GitHub, push again, then turn protection back on."))
         case .auth:
             StatusStyle(symbol: "person.crop.circle.badge.exclamationmark", color: .red, title: String(localized: "Git couldn't sign in to GitHub"),
-                        detail: String(localized: "Run gh auth login in Terminal or add an SSH key, then push again."))
+                        detail: String(localized: "Run \("gh auth login") in Terminal or add an SSH key, then push again."))
         case .failed(let m):
             StatusStyle(symbol: "xmark.octagon.fill", color: .red, title: String(localized: "Push failed"), detail: m)
         case .remoteAhead(let gap, let branches):

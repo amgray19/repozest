@@ -209,7 +209,8 @@ struct RunResultsSheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(needs.isEmpty ? "Run Finished" : "Run Finished: \(needs.count) Repositories Need You")
                     .font(.title2.weight(.bold))
-                Text("\(done.count) done, \(other.count) stopped short of pushing, \(needs.count) need attention.").foregroundStyle(.secondary)
+                Text([plural(done.count, "done", "done"), plural(other.count, "stopped short of pushing", "stopped short of pushing"),
+                      plural(needs.count, "needs attention", "need attention")].joined(separator: ", ") + ".").foregroundStyle(.secondary)
             }
             List {
                 if !needs.isEmpty { section(String(localized: "Needs You"), needs) }

@@ -33,6 +33,50 @@ extra("%lld commits on %@ will be yours. They count toward your contribution gra
 extra("%lld%% of %lld commits had an AI tool as author, co-author, or footer",
       "%1$lld%% of %2$lld commit had an AI tool as author, co-author, or footer",
       "%1$lld%% of %2$lld commits had an AI tool as author, co-author, or footer", counted=2)
+extra("%lld other people keep their credit", "other person keeps their credit", "other people keep their credit")
+extra("%lld co-author lines to remove", "co-author line to remove", "co-author lines to remove")
+extra("%lld co-author, %lld footer lines to remove", "%1$lld co-author, %2$lld footer line to remove",
+      "%1$lld co-author, %2$lld footer lines to remove", counted=2)
+extra("%lld Co-Authored-By trailers remain from AI tools or you", "%lld Co-Authored-By trailer remains from AI tools or you")
+extra('%lld "Generated with" footer lines remain', '%lld "Generated with" footer line remains')
+extra("%lld copies on this Mac: %@. Add the one you mean with Add Repositories.",
+      "%1$lld copy on this Mac: %2$@. Add the one you mean with Add Repositories.",
+      "%1$lld copies on this Mac: %2$@. Add the one you mean with Add Repositories.")
+extra("Undo puts every branch and tag back as they were before the clean on %@. It's kept for %lld days.",
+      "Undo puts every branch and tag back as they were before the clean on %1$@. It's kept for %2$lld day.",
+      "Undo puts every branch and tag back as they were before the clean on %1$@. It's kept for %2$lld days.", counted=2)
+extra("After a clean, Undo is available here for %lld days.", "After a clean, Undo is available here for %lld day.")
+extra("There's no undo point from the last %lld days.", "There's no undo point from the last %lld day.")
+extra("Newest %lld per repository", "Newest %lld per repository")
+for ref in ("Branch", "Tag"):
+    for change in ("created", "moved"):
+        extra(f"{ref} %@: {change} since the clean, %lld commits not in the undo point",
+              f"{ref} %1$@: {change} since the clean, %2$lld commit not in the undo point",
+              f"{ref} %1$@: {change} since the clean, %2$lld commits not in the undo point", counted=2)
+extra("Run %lld Repositories?", "Run %lld Repository?")
+extra("%@, %lld ready", "%1$@, %2$lld ready", "%1$@, %2$lld ready", counted=2)
+extra("Showing the newest %lld.", "Showing the newest %lld.")
+extra("%lld AI lines left", "%lld AI line left")
+extra("%lld percent", "%lld percent")
+extra("%lld percent of commits involved AI tools: %@", "%1$lld percent of commits involved AI tools: %2$@",
+      "%1$lld percent of commits involved AI tools: %2$@")
+extra("and %lld more", "and %lld more")
+extra("…and %lld more.", "…and %lld more.")
+extra("…and %lld more (see the console).", "…and %lld more (see the console).")
+extra("%@ and %lld more", "%1$@ and %2$lld more", "%1$@ and %2$lld more", counted=2)
+extra("The test copy differs: %@ and %lld more", "The test copy differs: %1$@ and %2$lld more",
+      "The test copy differs: %1$@ and %2$lld more", counted=2)
+
+# The languages a translation may be added for, and the plural categories CLDR gives each.
+CATEGORIES = {language: set(forms.split()) for forms, languages in (
+    ("other", "ja zh-Hans zh-Hant ko id vi th"),
+    ("one other", "en de nl tr hi hu el da sv nb fi"),
+    ("one many other", "es fr it pt-BR pt-PT"),
+    ("one two other", "he"),
+    ("one few other", "ro"),
+    ("one few many other", "ru uk pl cs sk"),
+    ("zero one two few many other", "ar"),
+) for language in languages.split()}
 # Info.plist text is localized by file name, not through Localizable.strings.
 PLIST_TABLES = ("InfoPlist.strings", "ServicesMenu.strings")
 SPECIFIER = re.compile(r"%(?:(\d+)\$)?(%|@|lld|llu|ld|lu|lf|d|u|f)")
@@ -40,7 +84,7 @@ SPECIFIER = re.compile(r"%(?:(\d+)\$)?(%|@|lld|llu|ld|lu|lf|d|u|f)")
 TOKENS = [re.compile(p, re.M) for p in (
     r"\*\*", r"`[^`]*`", r"^## ", r"\|", r"\n\n", r"\*\*\*REMOVED\*\*\*",
     r"(?<![\w-])--[a-z][a-z-]*", r"~/[\w./-]*\w", r"\.mailmap\b", r"\.DS_Store\b", r"\bnode_modules\b",
-    r"\bgit (?:config|fsck|log|stash|rebase|worktree|merge|update-ref|filter-repo|shortlog)\b", r"\bgh auth login\b",
+    r"\bgit (?:config|fsck|log|stash|rebase|worktree|merge|update-ref|filter-repo|shortlog|reset|fetch|apply)\b", r"\borigin/", r"\bgh auth login\b",
     r"\bxcode-select\b", r"\brepozest\b", r"\buser\.signingkey\b", r"\bcore\.hooksPath\b", r"\bgithub_pat_|\bghp_",
     r"scripts/build\.sh", r"<[^<>\n]+@[^<>\n]+>", r"[\w.+-]+@example\.com",
 )]
@@ -59,6 +103,50 @@ def specifiers(s):
 
 def tokens(s):
     return collections.Counter((p.pattern, m) for p in TOKENS for m in p.findall(s))
+
+
+def stray_percent(s):
+    """A % that is neither %% nor a specifier the app formats with (%s, %.2f, %n, a lone "100 %"): a crash or garbage."""
+    return "%" in SPECIFIER.sub("", s)
+
+
+def check_plural(language, key, english, entry):
+    """Problems with one stringsdict entry. `english` is (counted argument, one, other)."""
+    counted, _, english_other = english
+    format_key = entry.get("NSStringLocalizedFormatKey", "")
+    variables = {name: value for name, value in entry.items() if isinstance(value, dict)}
+    problems, referenced, position = [], {}, 0
+    for number, name, kind in re.findall(r"%(?:(\d+)\$)?(?:#@(\w+)@|(%|@|lld|llu|ld|lu|lf|d|u|f))", format_key):
+        if kind == "%":
+            continue
+        position += 1
+        if name:
+            referenced[int(number) if number else position] = name
+    if referenced.get(counted) not in variables:
+        problems.append(f"NSStringLocalizedFormatKey needs a variable at argument {counted}: {format_key!r}")
+    problems += [f"NSStringLocalizedFormatKey names a missing variable {name!r}" for name in referenced.values() if name not in variables]
+    outside = re.sub(r"%(\d+\$)?#@\w+@", "", format_key)
+    texts, used = [outside], specifiers(outside)
+    for name, variable in variables.items():
+        if variable.get("NSStringFormatSpecTypeKey") != "NSStringPluralRuleType":
+            problems.append(f"{name} needs NSStringFormatSpecTypeKey = NSStringPluralRuleType")
+        if variable.get("NSStringFormatValueTypeKey") != "lld":
+            problems.append(f"{name} needs NSStringFormatValueTypeKey = lld")
+        missing = CATEGORIES[language] - set(variable)
+        if missing:
+            problems.append(f"{name} is missing the {', '.join(sorted(missing))} form")
+        for form, value in variable.items():
+            if form in ("zero", "one", "two", "few", "many", "other"):
+                texts.append(value)
+                if form == "other":
+                    used.update(specifiers(value))
+    allowed = specifiers(key)
+    # A form may leave the number out ("one file"), but may not add or retype an argument.
+    if any(allowed.get(i) != kind for text in texts for i, kind in specifiers(text).items()) or any(
+            used.get(i) != kind for i, kind in specifiers(english_other).items()):
+        problems.append("format specifiers differ")
+    problems += [f"stray % in {text!r}" for text in texts if stray_percent(text)]
+    return problems
 
 
 def compiled_keys():
@@ -140,6 +228,9 @@ def read(folder):
 
 def check_language(folder, keys, plurals, tables):
     name = os.path.basename(folder)
+    language = name.removesuffix(".lproj")
+    if language not in CATEGORIES:
+        return [f"{name}: not a supported language; add its plural categories to CATEGORIES"]
     try:
         strings, plural_entries = read(folder)
     except (OSError, ValueError, plistlib.InvalidFileException) as error:
@@ -158,52 +249,62 @@ def check_language(folder, keys, plurals, tables):
         problems += [f"{name}/{table}: unknown {k!r}" for k in sorted(have - set(english))]
     for key in sorted(keys & set(strings)):
         value = strings[key]
+        if SPECIFIER.search(key) and stray_percent(value):
+            problems.append(f"{name}: stray % in {key!r}: {value!r}")
         if specifiers(value) != specifiers(key):
             problems.append(f"{name}: format specifiers differ in {key!r}: {value!r}")
         if tokens(value) != tokens(key):
             problems.append(f"{name}: Markdown or command text differs in {key!r}: {value!r}")
     for key in sorted(set(plurals) & set(plural_entries)):
-        entry = plural_entries[key]
-        variables = [v for v in entry.values() if isinstance(v, dict)]
-        forms = {k: v for variable in variables for k, v in variable.items() if k in ("zero", "one", "two", "few", "many", "other")}
-        if "other" not in forms or not re.search(r"%(\d+\$)?#@", entry.get("NSStringLocalizedFormatKey", "")):
-            problems.append(f"{name}: plural {key!r} needs NSStringLocalizedFormatKey and an 'other' form")
-        for form, value in forms.items():
-            # A form may leave the number out ("one file"), but may not add or retype an argument.
-            allowed, got = specifiers(key), specifiers(value)
-            if any(allowed.get(i) != kind for i, kind in got.items()) or (form == "other" and got != allowed):
-                problems.append(f"{name}: format specifiers differ in plural {key!r} ({form}): {value!r}")
+        problems += [f"{name}: plural {key!r}: {p}" for p in check_plural(language, key, plurals[key], plural_entries[key])]
     return problems
 
 
 def self_test():
-    """The checker itself: a faithful translation passes; a missing key or a broken placeholder doesn't."""
-    keys = {"Move %1$@ to %2$@", "Run **Clean** with git stash", "%lld of %lld"}
-    plurals = {"%lld files": (1, "%lld file", "%lld files")}
+    """The checker itself: a faithful translation passes; each way of breaking one doesn't."""
+    keys = {"Move %1$@ to %2$@", "Run **Clean** with git stash", "%lld of %lld", "Reset to %@"}
+    plurals = {"%@: %lld files": (2, "%1$@: %2$lld file", "%1$@: %2$lld files")}
     tables = {"ServicesMenu.strings": {"Clean": "Clean"}}
-    good = {"Move %1$@ to %2$@": "%2$@ <- %1$@", "Run **Clean** with git stash": "git stash: **X**", "%lld of %lld": "%lld / %lld"}
+    good = {"Move %1$@ to %2$@": "%2$@ <- %1$@", "Run **Clean** with git stash": "git stash: **X**",
+            "%lld of %lld": "%lld / %lld", "Reset to %@": "100 %% %@"}
     broken = {
         "missing key": {k: v for k, v in good.items() if k != "%lld of %lld"},
         "dropped placeholder": {**good, "%lld of %lld": "%lld"},
         "retyped placeholder": {**good, "%lld of %lld": "%lld / %@"},
         "lost Markdown": {**good, "Run **Clean** with git stash": "git stash: X"},
         "translated command": {**good, "Run **Clean** with git stash": "git cache: **X**"},
+        **{f"stray percent {bad!r}": {**good, "Reset to %@": bad} for bad in ("%@ %s", "%@ %2$s", "%@ %.2f", "%@ %n", "100 % %@")},
+    }
+    form = "%1$@: %2$lld x"
+    variable = {"NSStringFormatSpecTypeKey": "NSStringPluralRuleType", "NSStringFormatValueTypeKey": "lld",
+                "one": form, "few": form, "many": form, "other": form}
+    entry = {"NSStringLocalizedFormatKey": "%2$#@c@", "c": variable}
+    broken_plurals = {
+        "missing category": {**entry, "c": {k: v for k, v in variable.items() if k != "few"}},
+        "missing variable": {**entry, "NSStringLocalizedFormatKey": "%2$#@d@"},
+        "wrong argument position": {**entry, "NSStringLocalizedFormatKey": "%#@c@"},
+        "missing spec type": {**entry, "c": {k: v for k, v in variable.items() if k != "NSStringFormatSpecTypeKey"}},
+        "wrong value type": {**entry, "c": {**variable, "NSStringFormatValueTypeKey": "d"}},
+        "dropped argument": {**entry, "c": {**variable, "other": "%2$lld x"}},
+        "stray percent": {**entry, "c": {**variable, "few": form + " %s"}},
     }
     with tempfile.TemporaryDirectory() as tmp:
-        def problems(strings, menu={"Clean": "x"}):
-            folder = os.path.join(tmp, "xx.lproj")
+        def problems(strings=good, plural=entry, menu={"Clean": "x"}, language="ru"):
+            folder = os.path.join(tmp, f"{language}.lproj")
             os.makedirs(folder, exist_ok=True)
-            with open(os.path.join(folder, "Localizable.strings"), "w", encoding="utf-8") as f:
-                f.writelines(f"{quoted(k)} = {quoted(v)};\n" for k, v in strings.items())
+            for name, table in (("Localizable.strings", strings), ("ServicesMenu.strings", menu)):
+                with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
+                    f.writelines(f"{quoted(k)} = {quoted(v)};\n" for k, v in table.items())
             with open(os.path.join(folder, "Localizable.stringsdict"), "wb") as f:
-                plistlib.dump({"%lld files": {"NSStringLocalizedFormatKey": "%#@c@", "c": {"one": "x", "other": "%lld x"}}}, f)
-            with open(os.path.join(folder, "ServicesMenu.strings"), "w", encoding="utf-8") as f:
-                f.writelines(f"{quoted(k)} = {quoted(v)};\n" for k, v in menu.items())
+                plistlib.dump({"%@: %lld files": plural}, f)
             return check_language(folder, keys, plurals, tables)
-        assert problems(good) == [], problems(good)
+        assert problems() == [], problems()
         for what, strings in broken.items():
             assert problems(strings), f"the checker accepted a {what}"
-        assert problems(good, menu={}), "the checker accepted a missing Services menu title"
+        for what, plural in broken_plurals.items():
+            assert problems(plural=plural), f"the checker accepted a plural with a {what}"
+        assert problems(menu={}), "the checker accepted a missing Services menu title"
+        assert problems(language="xx"), "the checker accepted an unsupported language"
 
 
 def main():
