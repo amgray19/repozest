@@ -1203,3 +1203,44 @@ private func cleanedWithAMovedPagesBranch(_ f: Fixture, _ e: Engine, localWork: 
     #expect(try await Fixture.git(["rev-parse", "main"], in: f.repo) == (try await Fixture.git(["rev-parse", "origin/main"], in: f.repo)))
     #expect(await e.undoPoints(f.repo).count == before + 1, "a safety copy was saved before the reset")
 }
+
+// MARK: tags of an unpushed clean survive Update from Remote
+
+/// v1 is pushed; main is cleaned here (v1 moves with it) and not pushed; gh-pages is amended on the remote (same tree, new hash).
+private func cleanedWithARewrittenPagesBranch(_ f: Fixture, _ e: Engine) async throws {
+    try await Fixture.git(["checkout", "-q", "--orphan", "gh-pages"], in: f.repo)
+    try await Fixture.git(["rm", "-rfq", "."], in: f.repo)
+    try await f.commit("Other Person", "other@example.com", "pages")
+    try await Fixture.git(["push", "-q", "origin", "gh-pages"], in: f.repo)
+    try await Fixture.git(["checkout", "-q", "main"], in: f.repo)
+    _ = try await cleanedLocally(f, e)
+    let other = "\(f.tmp)/collab"
+    try await Fixture.git(["clone", "-q", "-b", "gh-pages", f.bare, other], in: f.tmp)
+    try await Fixture.git(["-c", "user.name=Other Person", "-c", "user.email=other@example.com", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null",
+                           "commit", "-q", "--amend", "--date=2020-01-01T00:00:00", "-m", "pages, amended"], in: other)
+    try await Fixture.git(["push", "-q", "--force", "origin", "gh-pages"], in: other)
+}
+
+@Test func updateFromRemoteKeepsTheCleanedTagsOfAnUnpushedClean() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    let oldV1 = try await Fixture.git(["rev-parse", "v1"], in: f.repo)
+    try await cleanedWithARewrittenPagesBranch(f, e)
+    let cleanedV1 = try await Fixture.git(["rev-parse", "v1"], in: f.repo)
+    #expect(cleanedV1 != oldV1)
+    try await e.takeRemote(f.repo)
+    #expect(try await Fixture.git(["rev-parse", "v1"], in: f.repo) == cleanedV1, "the clean's tag is not reset to the remote's old commit")
+    _ = try await e.combineWithRemote(f.repo)
+    #expect(try await Fixture.git(["rev-parse", "v1"], in: f.repo) == cleanedV1)
+}
+
+@Test func discardingTheCleanStillMovesTagsAfterAnUndoPoint() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    let oldV1 = try await Fixture.git(["rev-parse", "v1"], in: f.repo)
+    try await cleanedWithARewrittenPagesBranch(f, e)
+    let before = await e.undoPoints(f.repo).count
+    try await e.takeRemote(f.repo, discardingCleans: true)
+    #expect(try await Fixture.git(["rev-parse", "v1"], in: f.repo) == oldV1)
+    #expect(await e.undoPoints(f.repo).count == before + 1)
+}

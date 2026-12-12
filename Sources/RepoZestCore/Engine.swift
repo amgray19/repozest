@@ -794,7 +794,19 @@ public struct Engine: Sendable {
             }
         }
         // A cleaned remote's tags point at its rewritten commits: take them too.
-        if gaps.values.contains(.alreadyRewritten) { try await must("git", ["fetch", "--tags", "--force", "origin"], in: repo) }
+        // With an unpushed clean of our own kept, no existing tag is overwritten: the clean moved some, and they must stay on its commits.
+        if gaps.values.contains(.alreadyRewritten) {
+            let keepOwn = !claimed.own.isEmpty && !discardingCleans
+            if keepOwn {
+                // Only tags this copy lacks: `fetch --tags` without --force would refuse (and fail on) every tag that differs.
+                let have = Set(try await git(repo, ["for-each-ref", "--format=%(refname)", "refs/tags"]).split(separator: "\n").map(String.init))
+                let new = try await git(repo, ["ls-remote", "--tags", "--refs", "origin"]).split(separator: "\n")
+                    .compactMap { $0.split(separator: "\t").last.map(String.init) }.filter { !have.contains($0) }
+                if !new.isEmpty { try await must("git", ["fetch", "--no-tags", "origin"] + new.map { "\($0):\($0)" }, in: repo) }
+            } else {
+                try await must("git", ["fetch", "--tags", "--force", "origin"], in: repo)
+            }
+        }
         if discardingCleans, !claimed.own.isEmpty { await recordUndoTips(repo) }   // Undo can then tell this move from later work
     }
 
