@@ -235,7 +235,9 @@ func pushRejectionsAreClassified(output: String, expected: PushResult) {
         func add(_ s: String) { lock.lock(); text += s; lock.unlock() }
     }
     let c = Collected()
-    _ = try await Tool.run(unix("sh"), ["-c", "printf 'remote: https://user:sec'; sleep 0.3; printf 'ret@github.com/o/r\\n'"], log: c.add)
+    // Python does the pause itself: a shell's `sleep` is not on every PATH, and its error message would split the line.
+    let script = "import sys, time; w = sys.stdout; w.write('remote: https://user:sec'); w.flush(); time.sleep(0.3); w.write('ret@github.com/o/r\\n')"
+    _ = try await Tool.run("python3", ["-c", script], log: c.add)
     #expect(c.text.contains("https://github.com/o/r"))
     #expect(!c.text.contains("sec"))
 }
