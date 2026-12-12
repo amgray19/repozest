@@ -30,6 +30,16 @@ Copy this to the top of "Blocks" and fill it in. Get the HEAD line from `git log
 
 ## Blocks
 
+## RESUME HERE (Windows 2026-12-12, parity screens and bridge methods)
+- **Agent:** claude · claude-sonnet-5-5
+- **HEAD:** the commit holding this block · windows-handoff (pushed)
+- **In flight:** none
+- **Done this block:** engine and `docs/design/serve-protocol.md`: saved choice for uncommitted changes, `profiles.set`, `profiles.claim`, `push`, `largeFiles.strip`, push failure codes, `safety.get`, `hook.set`, `restore`, `secrets.scan` with `clean` `removeSecrets`, `trial`, `share`. Windows app: How to Clean, Authors with This Is Me, uncommitted-changes card, Settings (Profiles, Backups), Help window, About, app icon, shortcuts, Push Only, failed-push states, Safety card, Test in a Copy.
+- **Verified:** `checked:` 41 .NET tests pass with the real engine; Swift on Windows 317 tests with 13 named failures (12 are the known symlink, mode, and path-spelling ones; one is an error 32 file-lock flake that passes alone). Screens captured in `docs/design/windows-parity/`. `reported only:` none. The Mac suite has not run on any of this.
+- **Next move:** _needs you_ on a Mac, run `swift test` on `windows-handoff` before it goes near `main`.
+- **Do not stage:** none
+- **Watch out:** still missing from the Mac app: GitHub (sign-in, repo cards, clone, text cleanup, protection), watching, scheduled cleaning and notifications, the AI-tools and General settings, run results and report, Find My Other Addresses, AI share card (`share` exists, no screen), profile picker in the header, branch picker, Setup Check screen, scan results page, MSIX, and the Store listing. No keyboard-only, Narrator, or 150% scaling pass yet. Help ships only the text for features that exist; a test holds it to `docs/design/windows-help.md`.
+
 ## RESUME HERE (Windows 2026-12-12, Mac look)
 - **Agent:** claude · claude-sonnet-5-5
 - **HEAD:** the commit holding this block · windows-handoff (pushed)
