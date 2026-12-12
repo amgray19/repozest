@@ -228,7 +228,7 @@ public sealed partial class MainWindow : Window
                 XamlRoot = Content.XamlRoot, Title = "Before You Start", Content = new ScrollViewer { Content = panel },
                 PrimaryButtonText = "Check Again", CloseButtonText = "Done", DefaultButton = ContentDialogButton.Close,
             };
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            if (await ShowAsync(dialog) != ContentDialogResult.Primary) return;
         }
     }
 
@@ -410,7 +410,7 @@ public sealed partial class MainWindow : Window
             PrimaryButtonText = "Export Run Report...", SecondaryButtonText = "Copy Note for Collaborators",
             CloseButtonText = "Done", DefaultButton = ContentDialogButton.Close,
         };
-        var answer = await dialog.ShowAsync();
+        var answer = await ShowAsync(dialog);
         if (answer == ContentDialogResult.Secondary) Copy(Vm.CollaboratorNote);
         if (answer != ContentDialogResult.Primary) return;
         var folder = Win32FolderPicker.Pick(WindowNative.GetWindowHandle(this), "Save the Report In");
@@ -444,7 +444,7 @@ public sealed partial class MainWindow : Window
             XamlRoot = Content.XamlRoot, Title = "Find My Other Addresses", Content = new ScrollViewer { Content = panel, MaxHeight = 360 },
             PrimaryButtonText = "Claim", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close,
         };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await ShowAsync(dialog) != ContentDialogResult.Primary) return;
         var picks = boxes.Where(b => b.Box.IsChecked == true).Select(b => b.Row).ToList();
         if (picks.Count > 0) await Vm.ClaimAllAsync(picks);
     }
@@ -513,6 +513,13 @@ public sealed partial class MainWindow : Window
         if (folder is not null) await Vm.SetBackupFolderAsync(folder);
     }
 
+    /// A dialog is a popup, so it takes the window's theme only when told to.
+    Windows.Foundation.IAsyncOperation<ContentDialogResult> ShowAsync(ContentDialog dialog)
+    {
+        dialog.RequestedTheme = Root.ActualTheme;
+        return dialog.ShowAsync();
+    }
+
     async void OnScan(object sender, RoutedEventArgs e)
     {
         var folder = await PickFolderAsync("Find Repositories In");
@@ -569,7 +576,7 @@ public sealed partial class MainWindow : Window
             foreach (var i in picked) if (!list.SelectedItems.Contains(i)) list.SelectedItems.Add(i);
             Label();
         };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        if (await ShowAsync(dialog) == ContentDialogResult.Primary)
             await Vm.AddAsync(list.SelectedItems.Cast<ListViewItem>().Select(i => (string)i.Tag).ToList());
     }
 
@@ -615,7 +622,7 @@ public sealed partial class MainWindow : Window
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close,
         };
-        var answer = await dialog.ShowAsync();
+        var answer = await ShowAsync(dialog);
         if (answer == ContentDialogResult.Primary) await Vm.RunAsync(push);
         else if (answer == ContentDialogResult.Secondary) await Vm.RunAsync();
     }
@@ -734,7 +741,7 @@ public sealed partial class MainWindow : Window
         // Five tabs need more than a dialog's usual width, and smaller headers than a page's.
         dialog.Resources["ContentDialogMaxWidth"] = 640.0;
         tabs.Resources["PivotHeaderItemFontSize"] = 16.0;
-        var chosen = await dialog.ShowAsync();
+        var chosen = await ShowAsync(dialog);
         closeGitHub();
         if (chosen != ContentDialogResult.Primary) return;
         var edited = profiles.Result();
@@ -840,7 +847,7 @@ public sealed partial class MainWindow : Window
                 new HyperlinkButton { Content = "leftwardlabs.com", NavigateUri = new Uri("https://leftwardlabs.com"), HorizontalAlignment = HorizontalAlignment.Center, FontSize = 12 },
             },
         };
-        await new ContentDialog { XamlRoot = Content.XamlRoot, Content = panel, CloseButtonText = "Close", DefaultButton = ContentDialogButton.Close }.ShowAsync();
+        await ShowAsync(new ContentDialog { XamlRoot = Content.XamlRoot, Content = panel, CloseButtonText = "Close", DefaultButton = ContentDialogButton.Close });
     }
 
     void OnErrorClosed(InfoBar sender, InfoBarClosedEventArgs args) => Vm.DismissError();
@@ -861,7 +868,7 @@ public sealed partial class MainWindow : Window
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close,
         };
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+        return await ShowAsync(dialog) == ContentDialogResult.Primary;
     }
 
     async Task ShowMessageAsync(string title, string body)
@@ -875,6 +882,6 @@ public sealed partial class MainWindow : Window
             SecondaryButtonText = "Copy Message",
             DefaultButton = ContentDialogButton.Close,
         };
-        if (await dialog.ShowAsync() == ContentDialogResult.Secondary) CopyText($"{title}\n{body}");
+        if (await ShowAsync(dialog) == ContentDialogResult.Secondary) CopyText($"{title}\n{body}");
     }
 }

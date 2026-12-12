@@ -118,7 +118,7 @@ public sealed partial class MainWindow
             Label();
         }
         Look();
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await ShowAsync(dialog) != ContentDialogResult.Primary) return;
         var existing = picked.Where(onPC.ContainsKey).Select(n => onPC[n][0]).ToList();
         var toClone = picked.Where(n => !onPC.ContainsKey(n)).ToList();
         string? folder = null;
