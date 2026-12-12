@@ -685,7 +685,7 @@ struct SavedProfiles: Codable {
     func checkSetup(showIfNeeded: Bool = false) async {
         setupItems = await engine.setup().map { item in
             guard item.kind == .backups, !backupsEnabled else { return item }
-            return SetupItem(id: item.id, kind: item.kind, title: item.title, detail: String(localized: "Off. Each clean keeps a local undo point for 7 days (longer while it has not been pushed) instead."), ok: true)
+            return SetupItem(id: item.id, kind: item.kind, title: item.title, detail: String(localized: "Off. Each clean keeps a local undo point for 7 days instead."), ok: true)
         }
         if showIfNeeded, setupItems.contains(where: { !$0.ok }) { showSetup = true }
     }
@@ -1238,7 +1238,7 @@ struct SavedProfiles: Codable {
         guard alert(String(localized: "Strip large files from \(r.name)?"),
                     backupsEnabled
                         ? String(localized: "RepoZest backs it up first, then removes every file over 95 MB from its entire history and pushes again. Only the backup can bring those files back.")
-                        : String(localized: "Backups are off, so only an undo point is saved first. RepoZest then removes every file over 95 MB from its entire history and pushes again. Undo Last Clean can bring those files back for 7 days, or longer while the clean has not been pushed (at most 180 days). After that they are gone."),
+                        : String(localized: "Backups are off, so only an undo point is saved first. RepoZest then removes every file over 95 MB from its entire history and pushes again. Undo Last Clean can bring those files back for 7 days. After that they are gone."),
                     confirm: String(localized: "Strip and Push"), destructive: true) else { return }
         // The alert spins the run loop, so a scheduled clean may have started while it was open.
         guard !running else { alert(String(localized: "RepoZest is busy"), String(localized: "Another task is running. Try again when it finishes.")); return }

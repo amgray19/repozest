@@ -613,9 +613,7 @@ public struct Engine: Sendable {
     public func checkRemoteNotAhead(_ repo: String) async throws {
         guard await !origin(repo).isEmpty else { return }
         try await must("git", ["fetch", "--prune", "--no-tags", "origin"], in: repo)
-        var gaps = try await remoteGaps(repo)
-        let seen = try await seenTips(repo)
-        for b in try await ownRewrites(repo, gaps, seen: seen) { gaps[b] = nil }   // cleaned here, push not done yet
+        let (gaps, _, seen) = try await claimedGaps(repo)   // branches cleaned here and not pushed yet are left out
         if let worst = gaps.values.max() { throw RemoteAhead(gap: worst, branches: gaps.filter { $0.value == worst }.keys.sorted()) }
         let tags = scope.tags ? try await remoteTags(repo) : []
         try checkSeen(tags, seen)
@@ -720,10 +718,7 @@ public struct Engine: Sendable {
     /// for tags. Returns a lease for each remote ref the push must overwrite, so git refuses if it moves after this check.
     func checkForcePushSafe(_ repo: String) async throws -> [String] {
         try await must("git", ["fetch", "--prune", "--no-tags", "origin"], in: repo)
-        let gaps = try await remoteGaps(repo)
-        let seen = try await seenTips(repo)
-        let own = try await ownRewrites(repo, gaps, seen: seen)
-        let moved = gaps.filter { !own.contains($0.key) }
+        let (moved, _, seen) = try await claimedGaps(repo)
         if let worst = moved.values.max() { throw RemoteAhead(gap: worst, branches: moved.filter { $0.value == worst }.keys.sorted()) }
         var leases: [String] = []
         let remote = try await git(repo, ["for-each-ref", "--format=%(refname:lstrip=3) %(objectname)", "refs/remotes/origin"])
@@ -739,6 +734,15 @@ public struct Engine: Sendable {
             leases += tags.filter { $0.remote != $0.local }.map { "--force-with-lease=\($0.ref):\($0.remote)" }
         }
         return leases
+    }
+
+    /// The one reading of the remote every check and every move of local branches goes by: `gaps` are the branches where origin
+    /// differs, minus `own`, the ones whose gap is only this app's own unpushed rewrite. Call after a fetch.
+    func claimedGaps(_ repo: String) async throws -> (gaps: [String: RemoteGap], own: Set<String>, seen: [String: String]) {
+        let raw = try await remoteGaps(repo)
+        let seen = try await seenTips(repo)
+        let own = try await ownRewrites(repo, raw, seen: seen)
+        return (raw.filter { !own.contains($0.key) }, own, seen)
     }
 
     /// Branches where origin has commits the local branch lacks, and how they differ. Call after a fetch.
@@ -763,9 +767,17 @@ public struct Engine: Sendable {
 
     /// Moves local branches to origin's: a fast-forward when behind, a reset when origin holds the same files
     /// under rewritten history. Refuses diverged branches and uncommitted work. Back up first for a reset.
-    public func takeRemote(_ repo: String) async throws {
+    /// A branch this app cleaned and has not pushed is left alone: only `discardingCleans` moves it to origin's version, and then an
+    /// undo point is saved first, whatever else the caller does.
+    public func takeRemote(_ repo: String, discardingCleans: Bool = false) async throws {
         try await must("git", ["fetch", "--prune", "--no-tags", "origin"], in: repo)
-        let gaps = try await remoteGaps(repo)
+        let claimed = try await claimedGaps(repo)
+        var gaps = claimed.gaps
+        if discardingCleans {
+            let raw = try await remoteGaps(repo)
+            for b in claimed.own { gaps[b] = raw[b] }
+            if !claimed.own.isEmpty { try await saveUndo(repo) }
+        }
         if let b = gaps.first(where: { $0.value == .diverged })?.key {
             throw RemoteAhead(gap: .diverged, branches: [b])
         }
@@ -783,6 +795,7 @@ public struct Engine: Sendable {
         }
         // A cleaned remote's tags point at its rewritten commits: take them too.
         if gaps.values.contains(.alreadyRewritten) { try await must("git", ["fetch", "--tags", "--force", "origin"], in: repo) }
+        if discardingCleans, !claimed.own.isEmpty { await recordUndoTips(repo) }   // Undo can then tell this move from later work
     }
 
     /// For every branch that changed both here and on origin: replays this copy's own commits on top of origin's, so
@@ -793,7 +806,7 @@ public struct Engine: Sendable {
     @discardableResult
     public func combineWithRemote(_ repo: String) async throws -> [String] {
         try await must("git", ["fetch", "--prune", "--no-tags", "origin"], in: repo)
-        let branches = try await remoteGaps(repo).filter { $0.value == .diverged }.keys.sorted()
+        let branches = try await claimedGaps(repo).gaps.filter { $0.value == .diverged }.keys.sorted()
         guard !branches.isEmpty else { return [] }
         let start = try await Tool.run("git", Tool.gitHardening + ["symbolic-ref", "--quiet", "--short", "HEAD"], in: repo).out
             .trimmingCharacters(in: .whitespacesAndNewlines)

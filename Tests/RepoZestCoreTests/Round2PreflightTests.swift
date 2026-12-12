@@ -1120,3 +1120,86 @@ private func linkedUndoFolder(_ f: Fixture) throws -> (target: String, victim: S
     _ = try await e.inspect(f.repo)
     #expect(!exists(point))
 }
+
+// MARK: status text uses the readable theme tokens
+
+private let appSources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    .appendingPathComponent("Sources/RepoZest")
+
+@Test func statusTextTokensPassContrastOnEveryBackdropStop() throws {
+    let theme = try String(contentsOf: appSources.appendingPathComponent("Theme.swift"), encoding: .utf8)
+    // Backdrop stops, light and dark, read from the same file.
+    let stops = theme.matches(of: /adaptive\(0x([0-9A-Fa-f]{6}), 0x([0-9A-Fa-f]{6})\)/)
+    let backdrop = stops.filter { _ in true }.suffix(9).map { (Int($0.1, radix: 16)!, Int($0.2, radix: 16)!) }
+    #expect(backdrop.count == 9)
+    for token in ["warnText", "okText", "dangerText"] {
+        let m = try #require(theme.firstMatch(of: try Regex("static let \(token) = adaptive\\(0x([0-9A-Fa-f]{6}), 0x([0-9A-Fa-f]{6})\\)")))
+        let light = Int(try #require(m.output[1].substring), radix: 16)!, dark = Int(try #require(m.output[2].substring), radix: 16)!
+        for (lightBG, darkBG) in backdrop {
+            #expect(Palette.contrast(light, lightBG) >= 4.5, "\(token) on light \(String(lightBG, radix: 16))")
+            #expect(Palette.contrast(dark, darkBG) >= 4.5, "\(token) on dark \(String(darkBG, radix: 16))")
+        }
+    }
+}
+
+@Test func noViewDrawsTextInARawSystemColor() throws {
+    let raw = /\.foregroundStyle\([^)]*\b(?:Color)?\.(?:red|green|orange|yellow|blue|gray)\b/
+    var offenders: [String] = []
+    for file in try FileManager.default.contentsOfDirectory(atPath: appSources.path) where file.hasSuffix(".swift") {
+        let lines = try String(contentsOf: appSources.appendingPathComponent(file), encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false)
+        for (i, line) in lines.enumerated() where line.firstMatch(of: raw) != nil {
+            // An icon (an Image, or a line marked "// icon") may keep the system hue; words may not.
+            if line.contains("Image(") || line.contains("// icon") || (i > 0 && lines[i - 1].contains("Image(systemName") && !lines[i - 1].contains("Label(")) { continue }
+            offenders.append("\(file):\(i + 1)")
+        }
+    }
+    #expect(offenders.isEmpty, "raw system color on text (use warnText, okText, or dangerText): \(offenders)")
+}
+
+// MARK: Update from Remote and Combine never undo an unpushed clean
+
+/// main is cleaned here and not pushed; gh-pages (untouched by the clean) then moves on the remote, and, with `localWork`, here too.
+private func cleanedWithAMovedPagesBranch(_ f: Fixture, _ e: Engine, localWork: Bool = false) async throws {
+    try await Fixture.git(["checkout", "-q", "--orphan", "gh-pages"], in: f.repo)
+    try await Fixture.git(["rm", "-rfq", "."], in: f.repo)
+    try await f.commit("Other Person", "other@example.com", "pages")
+    try await Fixture.git(["push", "-q", "origin", "gh-pages"], in: f.repo)
+    try await Fixture.git(["checkout", "-q", "main"], in: f.repo)
+    _ = try await cleanedLocally(f, e)
+    let other = "\(f.tmp)/collab"
+    try await Fixture.git(["clone", "-q", "-b", "gh-pages", f.bare, other], in: f.tmp)
+    try await f.commit("Other Person", "other@example.com", "pages two", in: other)
+    try await Fixture.git(["push", "-q", "origin", "gh-pages"], in: other)
+    if localWork { try await Fixture.git(["checkout", "-q", "gh-pages"], in: f.repo); try await f.commit("Sole Owner", "owner@example.com", "local pages"); try await Fixture.git(["checkout", "-q", "main"], in: f.repo) }
+}
+
+@Test func updateFromRemoteLeavesACleanedUnpushedBranchAlone() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    try await cleanedWithAMovedPagesBranch(f, e)
+    let main = try await Fixture.git(["rev-parse", "main"], in: f.repo)
+    await #expect(throws: RemoteAhead.self) { try await e.checkRemoteNotAhead(f.repo) }   // gh-pages is behind; main is not reported
+    try await e.takeRemote(f.repo)
+    #expect(try await Fixture.git(["rev-parse", "main"], in: f.repo) == main, "the cleaned main is untouched")
+    #expect(try await Fixture.git(["rev-parse", "gh-pages"], in: f.repo) == (try await Fixture.git(["rev-parse", "origin/gh-pages"], in: f.repo)))
+}
+
+@Test func combineLeavesACleanedUnpushedBranchAlone() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    try await cleanedWithAMovedPagesBranch(f, e, localWork: true)
+    let main = try await Fixture.git(["rev-parse", "main"], in: f.repo)
+    let done = try await e.combineWithRemote(f.repo)
+    #expect(done == ["gh-pages"])
+    #expect(try await Fixture.git(["rev-parse", "main"], in: f.repo) == main)
+}
+
+@Test func explicitlyDiscardingACleanSavesAnUndoPointFirst() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    try await cleanedWithAMovedPagesBranch(f, e)
+    let before = await e.undoPoints(f.repo).count
+    try await e.takeRemote(f.repo, discardingCleans: true)
+    #expect(try await Fixture.git(["rev-parse", "main"], in: f.repo) == (try await Fixture.git(["rev-parse", "origin/main"], in: f.repo)))
+    #expect(await e.undoPoints(f.repo).count == before + 1, "a safety copy was saved before the reset")
+}

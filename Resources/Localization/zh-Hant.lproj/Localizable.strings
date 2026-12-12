@@ -107,7 +107,7 @@
 "Backups" = "備份";
 "Backups are off, so only an undo point is saved first (Undo Last Clean restores it). Then its branches are moved to the remote's cleaned history. The files stay the same." = "備份已關閉，因此會先只儲存一個還原點（「還原上次清理」可將其回復）。然後它的分支會被移到遠端已清理的歷史紀錄上。檔案維持不變。";
 "Backups are off, so only an undo point is saved first (Undo Last Clean restores it). Then your commits that the remote lacks are replayed on top of the remote's, branch by branch, so neither side loses work. If the same lines changed in both places, that branch is put back as it was and you're told which files. Uncommitted changes are set aside and put back. Nothing is pushed." = "備份已關閉，因此只會先儲存一個還原點（「還原上次清理」可將它回復）。接著，遠端缺少的你的提交會逐一分支在遠端的提交之上重新套用，因此任何一方都不會遺失工作。如果兩處更改了相同的行，該分支會回復原狀，並告訴你是哪些檔案。未提交的變更會先擱置再放回。不會推送任何內容。";
-"Backups are off, so only an undo point is saved first. RepoZest then removes every file over 95 MB from its entire history and pushes again. Undo Last Clean can bring those files back for 7 days, or longer while the clean has not been pushed (at most 180 days). After that they are gone." = "備份已關閉，因此會先只儲存一個還原點。然後 RepoZest 會從整個歷史紀錄中移除所有超過 95 MB 的檔案，並再次推送。7 天內，或在清理尚未推送時更久（最多 180 天），「還原上次清理」可以把這些檔案找回來。之後它們就徹底消失了。";
+"Backups are off, so only an undo point is saved first. RepoZest then removes every file over 95 MB from its entire history and pushes again. Undo Last Clean can bring those files back for 7 days. After that they are gone." = "備份已關閉，因此會先只儲存一個還原點。然後 RepoZest 會從整個歷史紀錄中移除所有超過 95 MB 的檔案，並再次推送。7 天內，「還原上次清理」可以把這些檔案找回來。之後它們就徹底消失了。";
 "Backups aren't available" = "無法使用備份";
 "Backups copy %@ to %@ over %@." = "備份會透過 %3$@ 將 %1$@ 拷貝到 %2$@。";
 "Backups copy %@ to %@ over %@. The first backup measures the speed, so later runs can say how long they'll take." = "備份會透過 %3$@ 將 %1$@ 拷貝到 %2$@。第一次備份會測量速度，之後的執行即可顯示需要多久。";
@@ -244,7 +244,7 @@
 "Deletes the token from your Keychain" = "從鑰匙圈刪除權杖";
 "Done" = "完成";
 "Drop repository folders here." = "將儲存庫檔案夾拖到這裡。";
-"Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps an undo point inside the repository for 7 days, or longer while it has not been pushed (at most 180)." = "在更改歷史紀錄之前，每個備份都會用 git fsck 和提交數量進行檢查。每次清理也會在儲存庫內保留一個還原點，保留 7 天，或在尚未推送時更久（最多 180 天）。";
+"Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps a 7-day undo point inside the repository." = "在更改歷史紀錄之前，每個備份都會用 git fsck 和提交數量進行檢查。每次清理也會在儲存庫內保留一個 7 天的還原點。";
 "Each one gets a .mailmap file that credits your addresses, committed and pushed normally. History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed. Nothing asks again until the run ends." = "每個儲存庫都會取得一個把功勞記到你的地址名下的 .mailmap 檔案，並以正常方式提交和推送。歷史紀錄不會被重寫，因此沒有備份或還原點，也不會強制推送任何內容。在執行結束前不會再次詢問。";
 "Each one gets a safety copy before it changes (a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "每個儲存庫在更改前都會取得一個安全拷貝（一個 7 天的還原點）。強制推送會取代遠端上的分支和標籤，在執行結束前不會再次詢問。";
 "Each one gets a safety copy before it changes (a backup and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "每個儲存庫在更改前都會取得一個安全拷貝（一個備份和一個 7 天的還原點）。強制推送會取代遠端上的分支和標籤，在執行結束前不會再次詢問。";
@@ -417,8 +417,8 @@
 "OK" = "好";
 "Off" = "關閉";
 "Off for this repository: it uses .mailmap, which never rewrites history." = "對此儲存庫已關閉：它使用 .mailmap，而這種方式從不重寫歷史紀錄。";
-"Off. Each clean keeps a local undo point for 7 days (longer while it has not been pushed) instead." = "關閉。每次清理會改為保留一個 7 天的本機還原點（尚未推送時更久）。";
-"Off: a clean keeps only an undo point inside the repository, for 7 days or longer while it has not been pushed (at most 180). If the folder itself is lost, so is the old history." = "關閉：清理只在儲存庫內保留一個還原點，保留 7 天，或在尚未推送時更久（最多 180 天）。如果檔案夾本身遺失，舊的歷史紀錄也會隨之遺失。";
+"Off. Each clean keeps a local undo point for 7 days instead." = "關閉。每次清理會改為保留一個 7 天的本機還原點。";
+"Off: a clean keeps only a 7-day undo point inside the repository. If the folder itself is lost, so is the old history." = "關閉：清理只在儲存庫內保留一個 7 天的還原點。如果檔案夾本身遺失，舊的歷史紀錄也會隨之遺失。";
 "Older Copies" = "較舊的拷貝";
 "Older backups are deleted only after a new one checks out." = "只有在新備份通過檢查後，才會刪除較舊的備份。";
 "Older copy" = "較舊的拷貝";

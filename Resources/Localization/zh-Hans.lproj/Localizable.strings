@@ -107,7 +107,7 @@
 "Backups" = "备份";
 "Backups are off, so only an undo point is saved first (Undo Last Clean restores it). Then its branches are moved to the remote's cleaned history. The files stay the same." = "备份已关闭，因此会先只存储一个撤销点（“撤销上次清理”可将其恢复）。然后它的分支会被移到远程已清理的历史上。文件保持不变。";
 "Backups are off, so only an undo point is saved first (Undo Last Clean restores it). Then your commits that the remote lacks are replayed on top of the remote's, branch by branch, so neither side loses work. If the same lines changed in both places, that branch is put back as it was and you're told which files. Uncommitted changes are set aside and put back. Nothing is pushed." = "备份已关闭，因此只会先存储一个撤销点（“撤销上次清理”可将其恢复）。然后，远程缺少的你的提交会逐个分支地在远程的提交之上重新应用，因此任何一方都不会丢失工作。如果两处更改了相同的行，该分支会恢复原样，并告诉你是哪些文件。未提交的更改会先搁置再放回。不会推送任何内容。";
-"Backups are off, so only an undo point is saved first. RepoZest then removes every file over 95 MB from its entire history and pushes again. Undo Last Clean can bring those files back for 7 days, or longer while the clean has not been pushed (at most 180 days). After that they are gone." = "备份已关闭，因此会先只存储一个撤销点。然后 RepoZest 会从整个历史中移除所有超过 95 MB 的文件，并再次推送。7 天内，或在清理尚未推送时更久（最多 180 天），“撤销上次清理”可以把这些文件找回来。之后它们就彻底没有了。";
+"Backups are off, so only an undo point is saved first. RepoZest then removes every file over 95 MB from its entire history and pushes again. Undo Last Clean can bring those files back for 7 days. After that they are gone." = "备份已关闭，因此会先只存储一个撤销点。然后 RepoZest 会从整个历史中移除所有超过 95 MB 的文件，并再次推送。7 天内，“撤销上次清理”可以把这些文件找回来。之后它们就彻底没有了。";
 "Backups aren't available" = "备份不可用";
 "Backups copy %@ to %@ over %@." = "备份会通过 %3$@ 将 %1$@ 拷贝到 %2$@。";
 "Backups copy %@ to %@ over %@. The first backup measures the speed, so later runs can say how long they'll take." = "备份会通过 %3$@ 将 %1$@ 拷贝到 %2$@。第一次备份会测量速度，之后的运行即可显示需要多长时间。";
@@ -244,7 +244,7 @@
 "Deletes the token from your Keychain" = "从钥匙串中删除令牌";
 "Done" = "完成";
 "Drop repository folders here." = "将仓库文件夹拖到此处。";
-"Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps an undo point inside the repository for 7 days, or longer while it has not been pushed (at most 180)." = "在更改历史之前，每个备份都会用 git fsck 和提交数进行检查。每次清理还会在仓库内保留一个撤销点，保留 7 天，或在尚未推送时更久（最多 180 天）。";
+"Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps a 7-day undo point inside the repository." = "在更改历史之前，每个备份都会用 git fsck 和提交数进行检查。每次清理还会在仓库内保留一个 7 天的撤销点。";
 "Each one gets a .mailmap file that credits your addresses, committed and pushed normally. History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed. Nothing asks again until the run ends." = "每个仓库都会获得一个把功劳记到你的地址名下的 .mailmap 文件，并按正常方式提交和推送。历史不会被重写，因此没有备份或撤销点，也不会强制推送任何内容。在运行结束前不会再次询问。";
 "Each one gets a safety copy before it changes (a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "每个仓库在更改前都会获得一个安全副本（一个 7 天的撤销点）。强制推送会替换远程上的分支和标签，在运行结束前不会再次询问。";
 "Each one gets a safety copy before it changes (a backup and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "每个仓库在更改前都会获得一个安全副本（一个备份和一个 7 天的撤销点）。强制推送会替换远程上的分支和标签，在运行结束前不会再次询问。";
@@ -417,8 +417,8 @@
 "OK" = "好";
 "Off" = "关闭";
 "Off for this repository: it uses .mailmap, which never rewrites history." = "对此仓库已关闭：它使用 .mailmap，而这种方式从不重写历史。";
-"Off. Each clean keeps a local undo point for 7 days (longer while it has not been pushed) instead." = "关闭。每次清理会改为保留一个 7 天的本地撤销点（尚未推送时更久）。";
-"Off: a clean keeps only an undo point inside the repository, for 7 days or longer while it has not been pushed (at most 180). If the folder itself is lost, so is the old history." = "关闭：清理只在仓库内保留一个撤销点，保留 7 天，或在尚未推送时更久（最多 180 天）。如果文件夹本身丢失，旧历史也会随之丢失。";
+"Off. Each clean keeps a local undo point for 7 days instead." = "关闭。每次清理会改为保留一个 7 天的本地撤销点。";
+"Off: a clean keeps only a 7-day undo point inside the repository. If the folder itself is lost, so is the old history." = "关闭：清理只在仓库内保留一个 7 天的撤销点。如果文件夹本身丢失，旧历史也会随之丢失。";
 "Older Copies" = "较旧的副本";
 "Older backups are deleted only after a new one checks out." = "只有新备份通过检查后，才会删除较旧的备份。";
 "Older copy" = "较旧的副本";

@@ -84,7 +84,7 @@ struct SetupView: View {
                 ForEach(model.setupItems) { item in
                     HStack(spacing: 12) {
                         Image(systemName: item.ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                            .font(.title2).foregroundStyle(item.ok ? Color.green : Color.orange)
+                            .font(.title2).foregroundStyle(item.ok ? Color.green : Color.orange)   // icon
                             .accessibilityLabel(item.ok ? "Ready" : "Needs attention")
                         VStack(alignment: .leading, spacing: 2) {
                             Text(item.title).font(.headline)
@@ -157,7 +157,7 @@ struct RunConfirmSheet: View {
                 if let bytes = backupBytes {
                     let e = model.backupEstimate(bytes: bytes, remote: backupRemote)
                     Label(e.text, systemImage: e.slow ? "exclamationmark.triangle.fill" : "clock")
-                        .foregroundStyle(e.slow ? Color.orange : .secondary).fixedSize(horizontal: false, vertical: true)
+                        .foregroundStyle(e.slow ? Color.warnText : .secondary).fixedSize(horizontal: false, vertical: true)
                 } else {
                     HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Measuring the backups…").foregroundStyle(.secondary) }
                 }

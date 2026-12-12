@@ -107,7 +107,7 @@
 "Backups" = "백업";
 "Backups are off, so only an undo point is saved first (Undo Last Clean restores it). Then its branches are moved to the remote's cleaned history. The files stay the same." = "백업이 꺼져 있어 실행 취소 지점만 먼저 저장됩니다(마지막 정리 실행 취소로 복원). 그런 다음 브랜치가 원격의 정리된 기록으로 이동합니다. 파일은 그대로입니다.";
 "Backups are off, so only an undo point is saved first (Undo Last Clean restores it). Then your commits that the remote lacks are replayed on top of the remote's, branch by branch, so neither side loses work. If the same lines changed in both places, that branch is put back as it was and you're told which files. Uncommitted changes are set aside and put back. Nothing is pushed." = "백업이 꺼져 있으므로 먼저 실행 취소 지점만 저장합니다(마지막 정리 실행 취소로 복원). 그런 다음 원격에 없는 내 커밋을 브랜치별로 원격 커밋 위에 다시 적용하므로 어느 쪽의 작업도 사라지지 않습니다. 양쪽에서 같은 줄이 변경되었다면 해당 브랜치는 원래대로 되돌리고 어떤 파일인지 알려줍니다. 커밋되지 않은 변경사항은 따로 두었다가 되돌려 놓습니다. 아무것도 푸시하지 않습니다.";
-"Backups are off, so only an undo point is saved first. RepoZest then removes every file over 95 MB from its entire history and pushes again. Undo Last Clean can bring those files back for 7 days, or longer while the clean has not been pushed (at most 180 days). After that they are gone." = "백업이 꺼져 있어 실행 취소 지점만 먼저 저장됩니다. 그런 다음 RepoZest가 전체 기록에서 95MB를 초과하는 모든 파일을 제거하고 다시 푸시합니다. 마지막 정리 실행 취소로 7일 동안, 또는 정리가 푸시되지 않은 동안에는 그보다 오래(최대 180일) 그 파일을 되돌릴 수 있습니다. 그 이후에는 영구히 사라집니다.";
+"Backups are off, so only an undo point is saved first. RepoZest then removes every file over 95 MB from its entire history and pushes again. Undo Last Clean can bring those files back for 7 days. After that they are gone." = "백업이 꺼져 있어 실행 취소 지점만 먼저 저장됩니다. 그런 다음 RepoZest가 전체 기록에서 95MB를 초과하는 모든 파일을 제거하고 다시 푸시합니다. 마지막 정리 실행 취소로 7일 동안은 그 파일을 되돌릴 수 있습니다. 그 이후에는 영구히 사라집니다.";
 "Backups aren't available" = "백업을 사용할 수 없습니다";
 "Backups copy %@ to %@ over %@." = "백업은 %3$@을(를) 통해 %1$@을(를) %2$@(으)로 복사합니다.";
 "Backups copy %@ to %@ over %@. The first backup measures the speed, so later runs can say how long they'll take." = "백업은 %3$@을(를) 통해 %1$@을(를) %2$@(으)로 복사합니다. 첫 백업에서 속도를 측정하므로 이후 실행에서는 예상 시간을 알려줄 수 있습니다.";
@@ -244,7 +244,7 @@
 "Deletes the token from your Keychain" = "키체인에서 토큰을 삭제합니다";
 "Done" = "완료";
 "Drop repository folders here." = "저장소 폴더를 여기에 드롭하십시오.";
-"Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps an undo point inside the repository for 7 days, or longer while it has not been pushed (at most 180)." = "기록을 변경하기 전에 각 백업을 git fsck 검사와 커밋 수로 확인합니다. 또한 모든 정리는 저장소 안에 실행 취소 지점을 7일간, 또는 푸시되지 않은 동안에는 그보다 오래(최대 180일) 보관합니다.";
+"Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps a 7-day undo point inside the repository." = "기록을 변경하기 전에 각 백업을 git fsck 검사와 커밋 수로 확인합니다. 또한 모든 정리는 저장소 안에 7일간의 실행 취소 지점을 보관합니다.";
 "Each one gets a .mailmap file that credits your addresses, committed and pushed normally. History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed. Nothing asks again until the run ends." = "각 저장소에는 내 주소를 작성자로 인정하는 .mailmap 파일이 추가되며, 일반적인 방식으로 커밋하고 푸시합니다. 기록을 재작성하지 않으므로 백업이나 실행 취소 지점이 없고, 강제 푸시도 하지 않습니다. 실행이 끝날 때까지 다시 묻지 않습니다.";
 "Each one gets a safety copy before it changes (a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "각 저장소는 변경 전에 안전 사본(7일간의 실행 취소 지점)을 만듭니다. 강제 푸시는 원격의 브랜치와 태그를 대체하며, 실행이 끝날 때까지 다시 묻지 않습니다.";
 "Each one gets a safety copy before it changes (a backup and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends." = "각 저장소는 변경 전에 안전 사본(백업 및 7일간의 실행 취소 지점)을 만듭니다. 강제 푸시는 원격의 브랜치와 태그를 대체하며, 실행이 끝날 때까지 다시 묻지 않습니다.";
@@ -417,8 +417,8 @@
 "OK" = "확인";
 "Off" = "끔";
 "Off for this repository: it uses .mailmap, which never rewrites history." = "이 저장소에서는 꺼져 있음: .mailmap 방식을 사용하며, 이 방식은 기록을 재작성하지 않습니다.";
-"Off. Each clean keeps a local undo point for 7 days (longer while it has not been pushed) instead." = "끔. 대신 각 정리는 로컬 실행 취소 지점을 7일간(푸시되지 않은 동안에는 그보다 오래) 보관합니다.";
-"Off: a clean keeps only an undo point inside the repository, for 7 days or longer while it has not been pushed (at most 180). If the folder itself is lost, so is the old history." = "끔: 정리는 저장소 안에 실행 취소 지점만 7일간, 또는 푸시되지 않은 동안에는 그보다 오래(최대 180일) 보관합니다. 폴더 자체를 잃으면 이전 기록도 사라집니다.";
+"Off. Each clean keeps a local undo point for 7 days instead." = "끔. 대신 각 정리는 로컬 실행 취소 지점을 7일간 보관합니다.";
+"Off: a clean keeps only a 7-day undo point inside the repository. If the folder itself is lost, so is the old history." = "끔: 정리는 저장소 안에 7일간의 실행 취소 지점만 보관합니다. 폴더 자체를 잃으면 이전 기록도 사라집니다.";
 "Older Copies" = "오래된 사본";
 "Older backups are deleted only after a new one checks out." = "이전 백업은 새 백업이 확인을 통과한 후에만 삭제됩니다.";
 "Older copy" = "오래된 사본";

@@ -120,7 +120,7 @@ struct ProfileEditor: View {
                 Text("Setting the identity means new commits in those repositories carry it even when your global Git setting is different. Signing uses the GPG or SSH key in git config user.signingkey and signs only commits you both wrote and committed, so GitHub shows them as Verified again.")
             }
             HStack {
-                if let error { Text(error).foregroundStyle(.red) }
+                if let error { Text(error).foregroundStyle(Color.dangerText) }
                 Spacer()
                 Button("Revert") { draft = original }.disabled(draft == original)
                 Button("Save") {
@@ -156,8 +156,8 @@ struct BackupSettings: View {
                 Toggle("Back up to a folder before each clean", isOn: $model.backupsEnabled)
             } footer: {
                 Text(model.backupsEnabled
-                     ? "Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps an undo point inside the repository for 7 days, or longer while it has not been pushed (at most 180)."
-                     : "Off: a clean keeps only an undo point inside the repository, for 7 days or longer while it has not been pushed (at most 180). If the folder itself is lost, so is the old history.")
+                     ? "Each backup is checked with git fsck and a commit count before history changes. Every clean also keeps a 7-day undo point inside the repository."
+                     : "Off: a clean keeps only a 7-day undo point inside the repository. If the folder itself is lost, so is the old history.")
             }
             Section {
                 LabeledContent("Folder") {
@@ -166,7 +166,7 @@ struct BackupSettings: View {
                 }
                 LabeledContent("Status") {
                     Label(problem ?? String(localized: "Ready"), systemImage: problem == nil ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                        .foregroundStyle(problem == nil ? Color.green : Color.orange)
+                        .foregroundStyle(problem == nil ? Color.okText : Color.warnText)
                 }
                 Picker("Method", selection: $model.backupMode) {
                     Text("One archive file (fastest)").tag(BackupMode.archive)
@@ -209,7 +209,7 @@ struct CleaningSettings: View {
                 Toggle("Keep it clean as you commit", isOn: $model.hookAll)
                 Toggle("Clean unpushed commits on a schedule", isOn: $model.autoCleanAll)
                 if model.autoCleanAll && model.watchHours == 0 {
-                    Text("Needs Check the list again turned on in General.").font(.callout).foregroundStyle(.orange)
+                    Text("Needs Check the list again turned on in General.").font(.callout).foregroundStyle(Color.warnText)
                 }
             } header: {
                 Text("Every Repository")
@@ -358,7 +358,7 @@ struct GitHubSettings: View {
                         }
                     }
                     SecureField("Personal access token", text: $token, prompt: Text("github_pat_… or ghp_…"))
-                    if let error { Text(error).foregroundStyle(.red) }
+                    if let error { Text(error).foregroundStyle(Color.dangerText) }
                     HStack {
                         Link("Create a Token on GitHub", destination: URL(string: "https://github.com/settings/tokens/new?scopes=repo&description=RepoZest")!)
                         Spacer()

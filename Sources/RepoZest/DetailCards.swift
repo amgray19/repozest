@@ -168,7 +168,7 @@ struct SafetyCard: View {
         }
         if let found = repo.secrets {
             if found.isEmpty {
-                Label("No keys, tokens, or credential files found.", systemImage: "checkmark.shield").foregroundStyle(.green)
+                Label("No keys, tokens, or credential files found.", systemImage: "checkmark.shield").foregroundStyle(Color.okText)
                 Text("Files over 1 MB and binary files aren't searched for keys.").font(.callout).foregroundStyle(.secondary)
             } else {
                 LazyVStack(alignment: .leading) { ForEach(found) { s in
@@ -185,7 +185,7 @@ struct SafetyCard: View {
                 Text(repo.method == .mailmap
                      ? "Removing secrets rewrites history: switch How to Clean to Rewrite history."
                      : "Ticked items are removed in the next clean: files from every commit (your copy here stays), keys replaced with ***REMOVED***. Removing a key from history doesn't make it safe. Revoke or rotate each one.")
-                    .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                    .font(.callout).foregroundStyle(Color.warnText).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -243,9 +243,9 @@ struct GitHubCard: View {
         let email = model.profile(forPath: repo.id).identity.email.lowercased()
         guard let account = await model.accountEmails(), !Task.isCancelled else { return }
         if account.emails.contains(email) {
-            graph = (String(localized: "\(n) commits on \(g.defaultBranch) will count toward your contribution graph."), "square.grid.3x3.fill", .green)
+            graph = (String(localized: "\(n) commits on \(g.defaultBranch) will count toward your contribution graph."), "square.grid.3x3.fill", Color.okText)
         } else if account.complete {
-            graph = (String(localized: "\(email) isn't a verified address on your GitHub account, so \(n) commits on \(g.defaultBranch) won't show on your contribution graph. Add it in GitHub's email settings."), "exclamationmark.triangle", .orange)
+            graph = (String(localized: "\(email) isn't a verified address on your GitHub account, so \(n) commits on \(g.defaultBranch) won't show on your contribution graph. Add it in GitHub's email settings."), "exclamationmark.triangle", Color.warnText)
         } else {
             graph = (String(localized: "\(n) commits on \(g.defaultBranch) will be yours. They count toward your contribution graph if \(email) is a verified address on your GitHub account."), "square.grid.3x3", .secondary)
         }
@@ -277,7 +277,7 @@ struct AIShareCard: View {
             if let share {
                 AIShareChart(name: repo.name, share: share)
             } else if let failure {
-                Label("Couldn't read history", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                Label("Couldn't read history", systemImage: "exclamationmark.triangle").foregroundStyle(Color.warnText)
                 Text(failure).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } else {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 120)

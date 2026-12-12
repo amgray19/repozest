@@ -193,7 +193,7 @@ struct VerificationCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label(v.ok ? "Verified Clean" : "Verification Failed", systemImage: v.ok ? "checkmark.shield.fill" : "xmark.shield.fill")
-                .font(.headline).foregroundStyle(v.ok ? .green : .red)
+                .font(.headline).foregroundStyle(v.ok ? Color.okText : Color.dangerText)
             line(v.trailers == 0, String(localized: "\(v.trailers) Co-Authored-By trailers remain from AI tools or you"))
             line(v.footers == 0, String(localized: "\(v.footers) \"Generated with\" footer lines remain"))
             line(v.toClaim == 0, v.toClaim == 0 ? String(localized: "Sole author of your commits: \(identity.line)") : plural(v.toClaim, "commit is still not yours", "commits are still not yours"))
