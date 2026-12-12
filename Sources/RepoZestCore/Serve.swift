@@ -438,6 +438,8 @@ public actor Server {
             return ["repos": await Engine.backupUsage(in: base).map { UsageJSON(name: $0.repo, count: $0.count, bytes: $0.bytes) }]
         case "github.repos":
             return ["repos": try await listRepos(ws)]
+        case "github.local":
+            return ["repos": await localCopies(under: p.folder ?? FileManager.default.homeDirectoryForCurrentUser.path, ws)]
         case "github.clone":
             guard let names = p.repos, !names.isEmpty else { throw Failure("github.clone needs repos.") }
             let o = try await cloneListed(names, into: try need(p.folder, "a folder", method), ws, log, events)

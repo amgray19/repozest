@@ -96,6 +96,8 @@ public sealed class ServeClient : IAsyncDisposable
     public Task<GitHubInfoResult> GitHubInfoAsync(IEnumerable<string> paths, CancellationToken ct = default) =>
         CallAsync<GitHubInfoResult>("github.info", new { paths = paths.ToArray() }, ct);
 
+    public Task<LocalCopies> GitHubLocalAsync(string? folder = null, CancellationToken ct = default) => CallAsync<LocalCopies>("github.local", new { folder }, ct);
+
     public Task<GraphNote> GitHubGraphAsync(string path, CancellationToken ct = default) => CallAsync<GraphNote>("github.graph", new { path }, ct);
 
     public Task<BackupUsageResult> BackupUsageAsync(CancellationToken ct = default) => CallAsync<BackupUsageResult>("backup.usage", null, ct);

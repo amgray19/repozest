@@ -11,10 +11,10 @@ sealed class TrayIcon : IDisposable
     readonly IntPtr _window, _icon;
     readonly SubclassProc _proc;   // held so it is not collected while Windows still calls it
     readonly Action _open;
-    readonly (string Text, Action Run)[] _menu;
+    readonly Func<IReadOnlyList<(string Text, Action? Run)>> _menu;
     bool _gone;
 
-    public TrayIcon(IntPtr window, string iconPath, Action open, params (string Text, Action Run)[] menu)
+    public TrayIcon(IntPtr window, string iconPath, Action open, Func<IReadOnlyList<(string Text, Action? Run)>> menu)
     {
         (_window, _open, _menu) = (window, open, menu);
         _icon = LoadImage(IntPtr.Zero, iconPath, 1, 16, 16, 0x10);
@@ -63,12 +63,15 @@ sealed class TrayIcon : IDisposable
     void ShowMenu()
     {
         var menu = CreatePopupMenu();
-        for (var i = 0; i < _menu.Length; i++) AppendMenu(menu, 0, (nuint)(i + 1), _menu[i].Text);
+        var items = _menu();
+        // No action means a line to read, not to choose; an empty one is a separator.
+        for (var i = 0; i < items.Count; i++)
+            AppendMenu(menu, items[i].Text.Length == 0 ? 0x800u : items[i].Run is null ? 0x1u : 0u, (nuint)(i + 1), items[i].Text.Replace("&", "&&"));
         GetCursorPos(out var at);
         SetForegroundWindow(_window);   // so the menu closes when the user clicks elsewhere
         var chosen = TrackPopupMenu(menu, 0x100 /* return the command */, at.X, at.Y, 0, _window, IntPtr.Zero);
         DestroyMenu(menu);
-        if (chosen > 0 && chosen <= _menu.Length) _menu[chosen - 1].Run();
+        if (chosen > 0 && chosen <= items.Count) items[chosen - 1].Run?.Invoke();
     }
 
     public void Dispose()

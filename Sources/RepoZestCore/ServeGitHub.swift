@@ -9,6 +9,7 @@ extension Server {
     struct TextJSON: Encodable { let id: String, label: String, number: Int?, title: String }
     struct TextsJSON: Encodable { let total: Int, changes: [TextJSON] }
     struct GraphJSON: Encodable { let fork: Bool, yours: Int, branch: String, email: String, verified: Bool?, known: Bool }
+    struct LocalJSON: Encodable { let fullName: String, paths: [String] }
     struct ClonedJSON: Encodable { let paths: [String], failed: [String] }
 
     func gitHub() async throws -> GitHub {
@@ -62,6 +63,18 @@ extension Server {
                                     parent: info.parent?.fullName, canPush: info.permissions?.push, admin: info.permissions?.admin))
         }
         return out
+    }
+
+    /// Copies of the listed repositories already under `folder`. Only their configured origin is read: none is chosen yet.
+    func localCopies(under folder: String, _ ws: Workspace) async -> [LocalJSON] {
+        var wanted: [String: String] = [:]
+        for g in listed { wanted[Engine.normalizeRemote(g.cloneUrl)] = g.fullName }
+        var found: [String: [String]] = [:]
+        for path in await Engine.findReposInBackground(under: URL(fileURLWithPath: folder).standardizedFileURL, hidden: false) {
+            guard let name = wanted[Engine.normalizeRemote(await ws.engine(for: path, log: { _ in }).0.origin(path))] else { continue }
+            found[name, default: []].append(path)
+        }
+        return found.map { LocalJSON(fullName: $0.key, paths: $0.value.sorted()) }.sorted { $0.fullName < $1.fullName }
     }
 
     /// Your repositories that aren't in the list.

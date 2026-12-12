@@ -71,6 +71,8 @@ public sealed partial class MainViewModel
 
     public int NeedingCleaning => Repos.Count(r => r.Status == RepoStatus.NeedsCleaning);
 
+    public IReadOnlyList<string> NeedingNames() => Repos.Where(r => r.Status == RepoStatus.NeedsCleaning).Select(r => r.Name).ToList();
+
     bool _ranSomething;
 
     /// True once after a run, so it is announced once.

@@ -324,6 +324,9 @@ The token is found as the Mac app finds it (the saved one, then the GitHub CLI's
 | `github.signOut` | | the status; the GitHub CLI stays signed in but isn't used until you sign in again |
 | `github.info` | `paths` (added repositories) | `repos`: `path`, `fullName`, `private`, `forks`, `parent`, `canPush`, `admin` |
 | `github.repos` | | your repositories that aren't in the list |
+| `github.local` | `folder` (default: the home folder) | `repos`: `fullName` and the `paths` of copies already there |
+| `github.graph` | `path` | `fork`, `yours`, `branch`, `email`, `verified`, `known` |
+| `backup.usage` | | `repos`: `name`, `count`, `bytes` |
 | `github.clone` | `repos` (names from the last listing), `folder` | `paths` cloned and added, `failed` |
 | `github.texts`, then `github.cleanTexts` | `path` | `total` and the `changes` to approve; then exactly those are written |
 | `github.pushProtected` | `path` | like `push`, lifting only what blocks a force push and putting it back |

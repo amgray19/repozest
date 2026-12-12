@@ -30,6 +30,16 @@ Copy this to the top of "Blocks" and fill it in. Get the HEAD line from `git log
 
 ## Blocks
 
+## RESUME HERE (Windows 2026-12-12, parity table sweep)
+- **Agent:** claude · claude-sonnet-5-5
+- **HEAD:** the commit holding this block · windows-handoff (pushed)
+- **In flight:** none
+- **Done this block:** contribution graph line, Measure Space Used, full Help for built features, notification-area menu with names and Check Now, quit refused mid-run, Copy Message, Add from GitHub finds copies on this PC and can recycle a clone after it is pushed.
+- **Verified:** `checked:` 48 .NET tests pass; recycling a throwaway folder puts it in the Recycle Bin. `reported only:` none. The new dialogs and buttons have not been clicked or seen. Mac suite not run.
+- **Next move:** packaging (MSIX layout, `repozest` alias).
+- **Do not stage:** none
+- **Watch out:** the recycle-after-push marks live in `%APPDATA%\RepoZest\recycle-after-push`.
+
 ## RESUME HERE (Windows 2026-12-12, remaining actions)
 - **Agent:** claude · claude-sonnet-5-5
 - **HEAD:** the commit holding this block · windows-handoff (pushed)

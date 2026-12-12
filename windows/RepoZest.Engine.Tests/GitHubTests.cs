@@ -99,6 +99,11 @@ public class GitHubTests
             var listed = await client.GitHubReposAsync();
             Assert.Equal("sam/project", Assert.Single(listed.Repos).FullName);
 
+            // Nothing under an empty folder, so everything would be cloned.
+            var empty = Path.Combine(box.Root, "empty");
+            Directory.CreateDirectory(empty);
+            Assert.Empty((await client.GitHubLocalAsync(empty)).Repos);
+
             var into = Path.Combine(box.Root, "clones");
             Directory.CreateDirectory(into);
             var cloned = await client.GitHubCloneAsync(["sam/project"], into);

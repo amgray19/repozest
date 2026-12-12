@@ -496,6 +496,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             try
             {
                 var result = await Client.CleanAsync(repo.Path, push, true, ct, TickedSecrets(repo));
+                if (result.Pushed) _pushed.Add(repo.Path);
                 _secretsOwner = null;
                 Secrets = null;
                 repo.Update(result.Inspection, null);
@@ -532,7 +533,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             try
             {
-                repo.Update((await send(repo, ct)).Inspection, null);
+                var sent = await send(repo, ct);
+                if (sent.Pushed) _pushed.Add(repo.Path);
+                repo.Update(sent.Inspection, null);
             }
             catch (EngineException e) when (IsPushCode(e.Code))
             {
@@ -556,6 +559,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 try
                 {
                     var result = await Client.CleanAsync(repo.Path, push && repo.HasRemote, true, ct);
+                    if (result.Pushed) _pushed.Add(repo.Path);
                     repo.Update(result.Inspection, null);
                     Record(repo, result.Pushed ? "Pushed" : "Cleaned, not pushed");
                 }

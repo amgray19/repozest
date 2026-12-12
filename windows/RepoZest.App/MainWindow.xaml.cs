@@ -51,6 +51,7 @@ public sealed partial class MainWindow : Window
         SetRecheck(LoadRecheckHours());
         _notify = ReadChoice("notify") == "1";
         AutoPushItem.IsChecked = ReadChoice("auto-push") == "1";
+        Vm.SetRecycle(ReadChoice("recycle-after-push").Split('\n', StringSplitOptions.RemoveEmptyEntries));
         SetTray(ReadChoice("tray") == "1");
         AppWindow.Closing += OnClosingWindow;
         Closed += (_, _) => _tray?.Dispose();
@@ -59,6 +60,8 @@ public sealed partial class MainWindow : Window
         {
             if (args.PropertyName is nameof(Vm.Subtitle) or nameof(Vm.IsBusy)) UpdateTray();
             if (args.PropertyName != nameof(Vm.IsBusy)) return;
+            if (!Vm.IsBusy) _lastChecked = DateTime.Now;
+            if (!Vm.IsBusy) _ = RecyclePushedClones();
             if (busy && !Vm.IsBusy && _notify && Vm.TookRun()) _tray?.Notify("RepoZest", "The run finished.");
             busy = Vm.IsBusy;
         };
@@ -300,8 +303,7 @@ public sealed partial class MainWindow : Window
     {
         if (on && _tray is null)
         {
-            _tray = new TrayIcon(WindowNative.GetWindowHandle(this), IconPath, ShowFromTray,
-                ("Open RepoZest", ShowFromTray), ("Check All Again", () => OnCheckAll(this, new RoutedEventArgs())), ("Quit RepoZest", Quit));
+            _tray = new TrayIcon(WindowNative.GetWindowHandle(this), IconPath, ShowFromTray, TrayMenu);
             UpdateTray();
         }
         else if (!on && _tray is not null)
@@ -309,6 +311,25 @@ public sealed partial class MainWindow : Window
             _tray.Dispose();
             _tray = null;
         }
+    }
+
+    DateTime _lastChecked = DateTime.Now;
+
+    IReadOnlyList<(string Text, Action? Run)> TrayMenu()
+    {
+        var needing = Vm.NeedingNames();
+        var items = new List<(string, Action?)>
+        {
+            (needing.Count == 0 ? "Everything is clean" : needing.Count == 1 ? "1 repository needs cleaning" : $"{needing.Count} repositories need cleaning", null),
+        };
+        items.AddRange(needing.Take(10).Select(n => ("    " + n, (Action?)ShowFromTray)));
+        if (needing.Count > 10) items.Add(($"    and {needing.Count - 10} more", null));
+        items.Add(($"Last checked {_lastChecked:t}", null));
+        items.Add(("", null));
+        items.Add(("Check Now", () => OnCheckAll(this, new RoutedEventArgs())));
+        items.Add(("Open RepoZest", ShowFromTray));
+        items.Add(("Quit RepoZest", Quit));
+        return items;
     }
 
     void ShowFromTray()
@@ -339,6 +360,14 @@ public sealed partial class MainWindow : Window
         {
             args.Cancel = true;
             sender.Hide();
+        }
+        // Quitting mid-run could leave a rewrite half done, so it is refused.
+        else if (Vm.IsBusy)
+        {
+            args.Cancel = true;
+            _quitting = false;
+            ShowFromTray();
+            _ = ShowMessageAsync("RepoZest is busy", "Wait for the current task to finish, or choose Stop After This Repository, then quit.");
         }
     }
 
@@ -807,8 +836,9 @@ public sealed partial class MainWindow : Window
             Title = title,
             Content = new TextBlock { Text = body, TextWrapping = TextWrapping.WrapWholeWords },
             CloseButtonText = "OK",
+            SecondaryButtonText = "Copy Message",
             DefaultButton = ContentDialogButton.Close,
         };
-        await dialog.ShowAsync();
+        if (await dialog.ShowAsync() == ContentDialogResult.Secondary) CopyText($"{title}\n{body}");
     }
 }

@@ -134,3 +134,6 @@ public sealed record AutoCleanResult(IReadOnlyList<AutoCleaned> Cleaned, IReadOn
 public sealed record GraphNote(bool Fork, int Yours, string Branch, string Email, bool? Verified, bool Known);
 public sealed record BackupUse(string Name, int Count, long Bytes);
 public sealed record BackupUsageResult(IReadOnlyList<BackupUse> Repos);
+
+public sealed record LocalCopy(string FullName, IReadOnlyList<string> Paths);
+public sealed record LocalCopies(IReadOnlyList<LocalCopy> Repos);

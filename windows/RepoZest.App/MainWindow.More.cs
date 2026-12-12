@@ -10,6 +10,18 @@ namespace RepoZest.App;
 /// The smaller actions: the remote ahead, the browser, Auto-Push, retries, diagnostics, and the share image.
 public sealed partial class MainWindow
 {
+    static void CopyText(string text)
+    {
+        var data = new Windows.ApplicationModel.DataTransfer.DataPackage();
+        data.SetText(text);
+        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
+    }
+
+    void OnCopyStatus(object sender, RoutedEventArgs e)
+    {
+        if (Vm.SelectedRepo is { } r) CopyText($"{r.Name}: {r.StatusText}\n{r.StatusDetail}");
+    }
+
     async void OnAutoClean(object sender, RoutedEventArgs e) => await Vm.SetAutoCleanAsync(((ToggleSwitch)sender).IsOn);
 
     async void OnUpdateFromRemote(object sender, RoutedEventArgs e) => await Vm.TakeRemoteAsync();

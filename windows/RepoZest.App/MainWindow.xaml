@@ -60,7 +60,6 @@
                 <ToggleMenuFlyoutItem x:Name="AutoPushItem" Text="Auto-Push" Click="OnAutoPush" />
                 <MenuFlyoutItem Text="Retry Failed Pushes" Click="OnRetryFailed" />
                 <MenuFlyoutItem Text="Keep Every Repository Clean as You Commit" Click="OnHookAll" />
-                <MenuFlyoutItem Text="Export Diagnostics..." Click="OnExportDiagnostics" />
                 <MenuFlyoutItem Text="Check All Again" Click="OnCheckAll" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" AutomationProperties.Name="Check All Again">
                     <MenuFlyoutItem.KeyboardAccelerators>
                         <KeyboardAccelerator Key="F5" />
@@ -100,6 +99,7 @@
                 </MenuFlyoutItem>
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="About RepoZest" Click="OnAbout" AutomationProperties.Name="About RepoZest" />
+                <MenuFlyoutItem Text="Export Diagnostics..." Click="OnExportDiagnostics" />
             </MenuBarItem>
         </MenuBar>
 
@@ -304,6 +304,7 @@
                                     <Button Content="Allow Force Push and Push..." Click="OnLiftProtection" HorizontalAlignment="Stretch" Visibility="{x:Bind Vm.ShowLiftProtection, Mode=OneWay}" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" AutomationProperties.Name="Allow Force Push and Push" />
                                     <Button Content="Update from Remote" Click="OnUpdateFromRemote" HorizontalAlignment="Stretch" Visibility="{x:Bind Vm.ShowUpdateFromRemote, Mode=OneWay}" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" AutomationProperties.Name="Update from Remote" />
                                     <Button Content="Use Remote Version..." Click="OnUseRemote" HorizontalAlignment="Stretch" Visibility="{x:Bind Vm.ShowUseRemote, Mode=OneWay}" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" AutomationProperties.Name="Use Remote Version" />
+                                    <Button Content="Copy Message" Click="OnCopyStatus" HorizontalAlignment="Stretch" Visibility="{x:Bind Vm.ShowCopyStatus, Mode=OneWay}" AutomationProperties.Name="Copy Message" />
                                     <Button Content="Sign-In Help" Click="OnSignInHelp" HorizontalAlignment="Stretch" Visibility="{x:Bind Vm.ShowSignInHelp, Mode=OneWay}" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" AutomationProperties.Name="Sign-In Help" />
                                     <Button Content="Strip Files Over 95 MB..." Click="OnStripLarge" HorizontalAlignment="Stretch" Visibility="{x:Bind Vm.ShowStripLarge, Mode=OneWay}" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" AutomationProperties.Name="Strip Files Over 95 MB..." />
                                     <Button Content="Remove Extra Worktrees..." Click="OnWorktrees" HorizontalAlignment="Stretch" Visibility="{x:Bind Vm.ShowWorktrees, Mode=OneWay}" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" />

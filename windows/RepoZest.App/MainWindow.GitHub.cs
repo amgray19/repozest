@@ -1,7 +1,9 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using RepoZest.Engine;
 using Windows.ApplicationModel.DataTransfer;
+using WinRT.Interop;
 
 namespace RepoZest.App;
 
@@ -48,8 +50,11 @@ public sealed partial class MainWindow
         }
         if (await Vm.ListGitHubAsync() is not { } repos) return;
         var picked = new HashSet<string>();
+        var onPC = new Dictionary<string, IReadOnlyList<string>>();
         var list = new ListView { SelectionMode = ListViewSelectionMode.Multiple, Height = 320 };
         var search = new TextBox { PlaceholderText = "Search" };
+        var looking = new TextBlock { Text = "Looking for copies already on this PC…", Opacity = 0.7, FontSize = 12 };
+        var keep = new RadioButtons { Header = "After cleaning", Items = { "Keep the local copies", "Move them to the Recycle Bin once they're cleaned and pushed" }, SelectedIndex = 0 };
         var filling = false;
         void Fill()
         {
@@ -57,7 +62,17 @@ public sealed partial class MainWindow
             list.Items.Clear();
             foreach (var r in repos.Where(r => r.FullName.Contains(search.Text, StringComparison.OrdinalIgnoreCase)))
             {
-                var item = new ListViewItem { Content = $"{r.FullName}  ·  {(r.Private ? "Private" : "Public")}{(r.Fork ? "  ·  Fork" : "")}", Tag = r.FullName };
+                var copies = onPC.GetValueOrDefault(r.FullName);
+                var where = copies is null ? "" : copies.Count == 1 ? $"\nOn this PC at {copies[0]}"
+                    : $"\n{copies.Count} copies on this PC: {string.Join(", ", copies)}. Add the one you mean with Add Repositories.";
+                var item = new ListViewItem
+                {
+                    Content = new TextBlock { Text = $"{r.FullName}  ·  {(r.Private ? "Private" : "Public")}{(r.Fork ? "  ·  Fork" : "")}{where}", TextWrapping = TextWrapping.Wrap },
+                    Tag = r.FullName,
+                    // Which of several copies is the live one can't be guessed.
+                    IsEnabled = copies is not { Count: > 1 },
+                };
+                AutomationProperties.SetName(item, $"{r.FullName}{where}");
                 list.Items.Add(item);
                 if (picked.Contains(r.FullName)) list.SelectedItems.Add(item);
             }
@@ -68,24 +83,72 @@ public sealed partial class MainWindow
             Spacing = 10, Width = 440,
             Children =
             {
-                new TextBlock { Text = repos.Count == 0 ? "Every GitHub repository is in your list." : "Your repositories that aren't in the list. The ones you choose are cloned to a folder you pick.", TextWrapping = TextWrapping.WrapWholeWords, Opacity = 0.7 },
-                search, list,
+                new TextBlock { Text = repos.Count == 0 ? "Every GitHub repository is in your list." : "Your repositories that aren't in the list. Ones already on this PC are added from where they are; the rest are cloned.", TextWrapping = TextWrapping.WrapWholeWords, Opacity = 0.7 },
+                looking, search, list, keep,
             },
         };
-        var dialog = new ContentDialog { XamlRoot = Content.XamlRoot, Title = "Add from GitHub", Content = body, PrimaryButtonText = "Clone...", CloseButtonText = "Cancel", IsPrimaryButtonEnabled = false };
+        var dialog = new ContentDialog { XamlRoot = Content.XamlRoot, Title = "Add from GitHub", Content = body, PrimaryButtonText = "Add", CloseButtonText = "Cancel", IsPrimaryButtonEnabled = false };
+        void Label()
+        {
+            var here = picked.Count(onPC.ContainsKey);
+            var clone = picked.Count - here;
+            dialog.IsPrimaryButtonEnabled = picked.Count > 0;
+            dialog.PrimaryButtonText = picked.Count == 0 ? "Add" : clone == 0 ? $"Add {here}" : here == 0 ? $"Clone {clone}..." : $"Add {here}, Clone {clone}...";
+        }
         // A repository stays ticked while a search hides it.
         list.SelectionChanged += (_, args) =>
         {
             if (filling) return;
             foreach (ListViewItem i in args.AddedItems) picked.Add((string)i.Tag);
             foreach (ListViewItem i in args.RemovedItems) picked.Remove((string)i.Tag);
-            dialog.IsPrimaryButtonEnabled = picked.Count > 0;
-            dialog.PrimaryButtonText = picked.Count > 0 ? $"Clone {picked.Count}..." : "Clone...";
+            Label();
         };
         search.TextChanged += (_, _) => Fill();
         Fill();
+        async void Look()
+        {
+            foreach (var copy in await Vm.FindLocalCopiesAsync())
+            {
+                onPC[copy.FullName] = copy.Paths;
+                if (copy.Paths.Count > 1) picked.Remove(copy.FullName);
+            }
+            looking.Visibility = Visibility.Collapsed;
+            Fill();
+            Label();
+        }
+        Look();
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
-        if (await PickFolderAsync("Clone Here") is { } folder) await Vm.CloneAsync(picked.ToList(), folder);
+        var existing = picked.Where(onPC.ContainsKey).Select(n => onPC[n][0]).ToList();
+        var toClone = picked.Where(n => !onPC.ContainsKey(n)).ToList();
+        string? folder = null;
+        if (toClone.Count > 0 && (folder = await PickFolderAsync("Clone Here")) is null) return;
+        var cloned = await Vm.CloneAsync(toClone, folder, existing);
+        // Only copies RepoZest just made are ever recycled, never ones that were already here.
+        if (keep.SelectedIndex == 1)
+        {
+            Vm.MarkRecycle(cloned);
+            SaveRecycleMarks();
+        }
+    }
+
+    void SaveRecycleMarks() => WriteChoice("recycle-after-push", string.Join("\n", Vm.RecycleAfterPush));
+
+    bool _recycling;
+
+    async Task RecyclePushedClones()
+    {
+        if (_recycling) return;
+        _recycling = true;
+        try
+        {
+            foreach (var path in Vm.ReadyToRecycle())
+            {
+                if (!RecycleBin.Send(WindowNative.GetWindowHandle(this), path)) continue;
+                await Vm.RecycledAsync(path);
+                SaveRecycleMarks();
+            }
+        }
+        finally { _recycling = false; }
     }
 
     /// The Settings > GitHub tab. Its buttons act at once; Save and Cancel don't apply to them.

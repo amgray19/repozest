@@ -79,7 +79,7 @@ public sealed partial class MainViewModel
     public void ShowGitHub()
     {
         LoadGraph();
-        foreach (var name in new[] { nameof(OnGitHub), nameof(ShowGitHubText), nameof(ShowLiftProtection), nameof(GitHubNote), nameof(ShowUpdateFromRemote), nameof(ShowUseRemote), nameof(SelectedAutoClean) }) OnPropertyChanged(name);
+        foreach (var name in new[] { nameof(OnGitHub), nameof(ShowGitHubText), nameof(ShowLiftProtection), nameof(GitHubNote), nameof(ShowUpdateFromRemote), nameof(ShowUseRemote), nameof(SelectedAutoClean), nameof(ShowCopyStatus) }) OnPropertyChanged(name);
     }
 
     /// The account and repository facts. Quiet on failure: offline must not raise an error at launch.
@@ -143,17 +143,66 @@ public sealed partial class MainViewModel
         return await Run("Reading your GitHub repositories", async ct => repos = (await Client.GitHubReposAsync(ct)).Repos) ? repos : null;
     }
 
-    public async Task CloneAsync(IReadOnlyList<string> names, string folder)
+    public async Task<IReadOnlyList<LocalCopy>> FindLocalCopiesAsync()
     {
-        var done = await Run("Cloning from GitHub", async ct =>
+        try { return (await Client.GitHubLocalAsync()).Repos; }
+        catch (EngineException) { return []; } // without them, everything chosen is cloned
+    }
+
+    /// Adds the copies already on this PC and clones the rest; returns the folders that were cloned.
+    public async Task<IReadOnlyList<string>> CloneAsync(IReadOnlyList<string> names, string? folder, IReadOnlyList<string>? existing = null)
+    {
+        IReadOnlyList<string> cloned = [];
+        var done = await Run("Adding from GitHub", async ct =>
         {
-            var result = await Client.GitHubCloneAsync(names, folder, ct);
+            if (existing is { Count: > 0 }) await Client.AddAsync(existing, ct);
+            var failed = new List<string>();
+            if (names.Count > 0 && folder is not null)
+            {
+                var result = await Client.GitHubCloneAsync(names, folder, ct);
+                cloned = result.Paths;
+                failed.AddRange(result.Failed);
+            }
             ApplyList((await Client.ListAsync(ct)).Repos);
-            if (result.Failed.Count > 0)
-                throw new EngineException($"Couldn't clone {string.Join(", ", result.Failed)}. The console has the details. For a private repository, check that you're signed in to GitHub.");
+            if (failed.Count > 0)
+                throw new EngineException($"Couldn't clone {string.Join(", ", failed)}. The console has the details. For a private repository, check that you're signed in to GitHub.");
         });
         RefreshVisible();
         if (done) await LoadGitHubAsync();
+        return cloned;
+    }
+
+    // MARK: clones to recycle once their clean history is pushed
+
+    readonly HashSet<string> _recycle = new(StringComparer.OrdinalIgnoreCase);
+
+    public IReadOnlyCollection<string> RecycleAfterPush => _recycle;
+
+    public void SetRecycle(IEnumerable<string> paths)
+    {
+        _recycle.Clear();
+        _recycle.UnionWith(paths);
+    }
+
+    public void MarkRecycle(IEnumerable<string> paths) => _recycle.UnionWith(paths);
+
+    /// Clones marked for recycling whose clean history reached the remote and that hold nothing uncommitted.
+    public IReadOnlyList<string> ReadyToRecycle() =>
+        Repos.Where(r => _recycle.Contains(r.Path) && _pushed.Contains(r.Path) && r.Inspection is { Dirty: false, IsClean: true } && !r.PushFailed)
+            .Select(r => r.Path).ToList();
+
+    readonly HashSet<string> _pushed = new(StringComparer.OrdinalIgnoreCase);
+
+    public async Task RecycledAsync(string path)
+    {
+        _recycle.Remove(path);
+        _pushed.Remove(path);
+        await Run("Updating the list", async ct =>
+        {
+            await Client.RemoveAsync([path], ct);
+            ApplyList((await Client.ListAsync(ct)).Repos);
+        });
+        RefreshVisible();
     }
 
     public async Task<GitHubTexts?> ReadGitHubTextAsync()
@@ -174,6 +223,7 @@ public sealed partial class MainViewModel
     // MARK: the remote is ahead
 
     public bool ShowUpdateFromRemote => SelectedRepo?.RemoteGap == "behind";
+    public bool ShowCopyStatus => SelectedRepo is { } r && (r.PushFailed || r.IsStopped);
     public bool ShowUseRemote => SelectedRepo?.RemoteGap == "rewritten";
 
     public Task<bool> TakeRemoteAsync()
