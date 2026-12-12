@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Input;
 using RepoZest.Engine;
 using RepoZest.Engine.ViewModels;
@@ -26,6 +27,7 @@ public sealed partial class MainWindow : Window
         AppWindow.TitleBar.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
         var scale = GetDpiForWindow(WindowNative.GetWindowHandle(this)) / 96.0;
         AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(1280 * scale), (int)(780 * scale)));
+        HelpWindow.KeepAtLeast(AppWindow, (int)(900 * scale), (int)(620 * scale));
         Closed += (_, _) => _ = Vm.DisposeAsync().AsTask();
         Vm.PropertyChanged += (_, e) =>
         {
@@ -34,6 +36,12 @@ public sealed partial class MainWindow : Window
                 _ = Vm.LoadDetailsAsync();
         };
         _ = Vm.InitializeAsync();
+        AppWindow.SetIcon(IconPath);
+        // Comma and period have no VirtualKey names, so these three are wired here.
+        AddShortcut((Windows.System.VirtualKey)188, Windows.System.VirtualKeyModifiers.Control, () => OnSettings(this, new RoutedEventArgs()));
+        AddShortcut((Windows.System.VirtualKey)190, Windows.System.VirtualKeyModifiers.Control, () => OnStop(this, new RoutedEventArgs()));
+        AddShortcut(Windows.System.VirtualKey.R, Windows.System.VirtualKeyModifiers.Control | Windows.System.VirtualKeyModifiers.Shift, () => OnCheckAll(this, new RoutedEventArgs()));
+        ((FrameworkElement)Content).Loaded += (_, _) => ShowHelpOnFirstLaunch();
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -292,34 +300,85 @@ public sealed partial class MainWindow : Window
             await Vm.ClaimAsync(email);
     }
 
-    async void OnHelp(object sender, RoutedEventArgs e)
+    void AddShortcut(Windows.System.VirtualKey key, Windows.System.VirtualKeyModifiers modifiers, Action run)
     {
-        var steps = new (string Head, string Body)[]
-        {
-            ("What it does", "RepoZest rewrites a repository's Git history so your commits, and the commits of AI agents working for you, are credited to you. AI co-author lines are removed. Other people keep their credit."),
-            ("1. Add repositories", "File > Add Repository picks one repository. File > Scan Folder finds every repository under a folder."),
-            ("2. Set a backup folder", "File > Settings. Choose a folder outside your repositories. Each clean saves a backup there first."),
-            ("3. Preview, then clean", "Pick a repository and use Preview Changes to see what would change. Clean Now rewrites it locally. Clean and Push also pushes the result."),
-            ("4. Undo", "Every clean saves an undo point. Repository > Undo Last Clean puts the old history back."),
-            ("Safe by design", "RepoZest refuses to rewrite a repository with uncommitted changes, never force-pushes over commits you don't have, and never touches a repository whose remote isn't yours."),
-        };
-        var panel = new StackPanel { Spacing = 10 };
-        foreach (var (head, body) in steps)
-        {
-            panel.Children.Add(new TextBlock { Text = head, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-            panel.Children.Add(new TextBlock { Text = body, TextWrapping = TextWrapping.WrapWholeWords, Opacity = 0.85 });
-        }
-        var dialog = new ContentDialog
-        {
-            XamlRoot = Content.XamlRoot, Title = "How RepoZest works", CloseButtonText = "Close",
-            Content = new ScrollViewer { Content = panel, MaxHeight = 460, Width = 460 },
-        };
-        await dialog.ShowAsync();
+        var accelerator = new Microsoft.UI.Xaml.Input.KeyboardAccelerator { Key = key, Modifiers = modifiers };
+        accelerator.Invoked += (_, args) => { args.Handled = true; run(); };
+        var root = (UIElement)Content;
+        root.KeyboardAccelerators.Add(accelerator);
+        root.KeyboardAcceleratorPlacementMode = Microsoft.UI.Xaml.Input.KeyboardAcceleratorPlacementMode.Hidden;
     }
 
-    async void OnAbout(object sender, RoutedEventArgs e) =>
-        await ShowMessageAsync("About RepoZest",
-            $"RepoZest for Windows. Free and open source (MIT), from Leftward Labs.\nEngine version: {(Vm.EngineVersion.Length == 0 ? "unknown" : Vm.EngineVersion)}");
+    HelpWindow? _help;
+
+    void OnHelp(object sender, RoutedEventArgs e) => ShowHelp();
+
+    void ShowHelp()
+    {
+        if (_help is null)
+        {
+            _help = new HelpWindow(((FrameworkElement)Content).ActualTheme);
+            _help.AppWindow.SetIcon(IconPath);
+            _help.Closed += (_, _) => _help = null;
+            Closed += (_, _) => _help?.Close();
+        }
+        _help.Activate();
+    }
+
+    static string IconPath => Path.Combine(AppContext.BaseDirectory, "Assets", "RepoZest.ico");
+
+    /// Help opens by itself once, on the first launch.
+    void ShowHelpOnFirstLaunch()
+    {
+        var folder = Environment.GetEnvironmentVariable("APPDATA") is { Length: > 0 } appData ? Path.Combine(appData, "RepoZest") : null;
+        if (folder is null) return;
+        var mark = Path.Combine(folder, "help-shown");
+        try
+        {
+            if (File.Exists(mark)) return;
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(mark, "");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
+        ShowHelp();
+    }
+
+    async void OnAbout(object sender, RoutedEventArgs e)
+    {
+        static Image Brand(string name, double height) => new()
+        {
+            Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "Brand", name + ".png"))),
+            Height = height, Stretch = Stretch.Uniform,
+        };
+        static TextBlock Line(string text, double size = 14, double opacity = 0.75) => new()
+        {
+            Text = text, FontSize = size, Opacity = opacity, TextWrapping = TextWrapping.WrapWholeWords,
+            TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, IsTextSelectionEnabled = true,
+        };
+        var dark = ((FrameworkElement)Content).ActualTheme == ElementTheme.Dark;
+        var wordmark = Brand(dark ? "leftwardlabs" : "leftwardlabs-light", 18);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(wordmark, "Leftward Labs");
+        var name = Line("RepoZest", 28, 1);
+        name.FontWeight = Microsoft.UI.Text.FontWeights.Bold;
+        var version = typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "dev";
+        var panel = new StackPanel
+        {
+            Spacing = 12, Width = 324,
+            Children =
+            {
+                Brand("repozest-glyph", 96),
+                name,
+                Line($"Version {version} (engine {(Vm.EngineVersion.Length == 0 ? "unknown" : Vm.EngineVersion)})"),
+                Line("Your commits, credited to you. AI co-author lines removed, everyone else's credit kept."),
+                new Border { Height = 1, Background = (Brush)Application.Current.Resources["CardStrokeBrush"], Margin = new Thickness(0, 4, 0, 4) },
+                Brand("ll-mark", 64),
+                wordmark,
+                Line("Free and open source (MIT). \u00a9 2026 Leftward Labs LLC", 12),
+                new HyperlinkButton { Content = "leftwardlabs.com", NavigateUri = new Uri("https://leftwardlabs.com"), HorizontalAlignment = HorizontalAlignment.Center, FontSize = 12 },
+            },
+        };
+        await new ContentDialog { XamlRoot = Content.XamlRoot, Content = panel, CloseButtonText = "Close", DefaultButton = ContentDialogButton.Close }.ShowAsync();
+    }
 
     void OnErrorClosed(InfoBar sender, InfoBarClosedEventArgs args) => Vm.DismissError();
 

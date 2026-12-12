@@ -52,7 +52,7 @@
                         <KeyboardAccelerator Key="R" Modifiers="Control" />
                     </MenuFlyoutItem.KeyboardAccelerators>
                 </MenuFlyoutItem>
-                <MenuFlyoutItem Text="Check All" Click="OnCheckAll" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" AutomationProperties.Name="Check All">
+                <MenuFlyoutItem Text="Check All Again" Click="OnCheckAll" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" AutomationProperties.Name="Check All Again">
                     <MenuFlyoutItem.KeyboardAccelerators>
                         <KeyboardAccelerator Key="F5" />
                     </MenuFlyoutItem.KeyboardAccelerators>
