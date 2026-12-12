@@ -45,6 +45,14 @@ Copy-Item "$repo\LICENSE" $out
 "Built $out"
 
 if ($Msix) {
+    # The File Explorer menu entry is a small native library; it needs the Visual Studio C++ tools, as Swift does.
+    $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    if (-not $vs) { throw "The Visual Studio C++ tools were not found." }
+    $objects = "$repo\dist\windows\obj"
+    New-Item -ItemType Directory -Force $objects | Out-Null
+    cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && cl /nologo /LD /O2 /MT /EHsc /W4 /DUNICODE /D_UNICODE /Fo`"$objects\\`" `"$PSScriptRoot\shell\RepoZestMenu.cpp`" /link /OUT:`"$app\RepoZestMenu.dll`" /IMPLIB:`"$objects\RepoZestMenu.lib`" /EXPORT:DllGetClassObject,PRIVATE /EXPORT:DllCanUnloadNow,PRIVATE runtimeobject.lib ole32.lib shell32.lib shlwapi.lib"
+    if ($LASTEXITCODE) { throw "The File Explorer menu library did not build." }
+
     Add-Type -AssemblyName System.Drawing
     New-Item -ItemType Directory -Force "$out\Images" | Out-Null
     $icon = [Drawing.Image]::FromFile("$repo\Resources\AppIcon-1024.png")

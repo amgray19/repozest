@@ -30,6 +30,16 @@ Copy this to the top of "Blocks" and fill it in. Get the HEAD line from `git log
 
 ## Blocks
 
+## RESUME HERE (Windows 2026-12-12, only Mac and hands-on work left)
+- **Agent:** claude · claude-sonnet-5-5
+- **HEAD:** the commit holding this block · windows-handoff (pushed)
+- **In flight:** none
+- **Done this block:** run results open after a run of several repositories, Last Backup shows its date, Windows paths in scan results, wider results dialog, packaged File Explorer menu entry (`windows/shell`).
+- **Verified:** `checked:` 51 .NET tests pass; scan results, run results, and backup card screenshots read; the registered package's menu command, called from a script, added a throwaway folder to the running app; no clickable control on the main or Settings screens is skipped by Tab apart from the window buttons; layout at 853 px wide (what 1280 becomes at 150%) does not clip the detail cards. `reported only:` none. The menu entry has not been seen in File Explorer. Mac suite not run.
+- **Next move:** _needs you_ on a Mac, run `swift test` on `windows-handoff`, then compare the two apps side by side.
+- **Do not stage:** `dist/`
+- **Watch out:** needs a person: tray menu and notifications, a Narrator pass, a keyboard walk, real 150% scaling, real GitHub sign-in, the Store listing and package identity.
+
 ## RESUME HERE (Windows 2026-12-12, screens checked and MSIX built)
 - **Agent:** claude · claude-sonnet-5-5
 - **HEAD:** the commit holding this block · windows-handoff (pushed)

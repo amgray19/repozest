@@ -55,4 +55,4 @@ Add-AppxPackage -Register dist\windows\RepoZest\AppxManifest.xml
 Get-AppxPackage LeftwardLabs.RepoZest.Dev | Remove-AppxPackage   # when done
 ```
 
-The File Explorer right-click entry is hidden in the packaged app: Windows keeps a package's registry writes to itself, and a packaged menu entry needs a shell extension that is not written yet. The Store listing is not written either.
+The packaged app adds "Clean with RepoZest" to folders in File Explorer through `windows/shell`, so its Settings switch for the registry entry is hidden there. The Store listing is not written yet.
