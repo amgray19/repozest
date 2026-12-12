@@ -1,0 +1,98 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Generated colors and icons: docs/design/windows-ui.md, Part 1. Icon paths in MainWindow.xaml are Fluent UI System Icons (MIT),
+         inlined because WinUI lets one Geometry be drawn by only one element. -->
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="BrandFillBrush" Color="#0F766E" />
+            <SolidColorBrush x:Key="BrandTextBrush" Color="#0F766E" />
+            <SolidColorBrush x:Key="WarnTextBrush" Color="#8A3B00" />
+            <SolidColorBrush x:Key="OkTextBrush" Color="#1B6B2E" />
+            <SolidColorBrush x:Key="DangerTextBrush" Color="#B3261E" />
+            <SolidColorBrush x:Key="FooterBrush" Color="#E9F0FF" />
+            <SolidColorBrush x:Key="GreenBrush" Color="#34C759" />
+            <SolidColorBrush x:Key="OrangeBrush" Color="#FF9500" />
+            <SolidColorBrush x:Key="RedBrush" Color="#FF3B30" />
+            <SolidColorBrush x:Key="SecondaryBrush" Color="#80000000" />
+            <SolidColorBrush x:Key="CardStrokeBrush" Color="#1FFFFFFF" />
+            <SolidColorBrush x:Key="GreenTintBrush" Color="#2434C759" />
+            <SolidColorBrush x:Key="OrangeTintBrush" Color="#24FF9500" />
+            <SolidColorBrush x:Key="RedTintBrush" Color="#24FF3B30" />
+            <SolidColorBrush x:Key="BrandTintBrush" Color="#240F766E" />
+            <SolidColorBrush x:Key="SecondaryTintBrush" Color="#12000000" />
+            <SolidColorBrush x:Key="AccentButtonBackground" Color="#0F766E" />
+            <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#12857C" />
+            <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#0C625B" />
+            <SolidColorBrush x:Key="AccentButtonForeground" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#FFFFFF" />
+            <ImageBrush x:Key="BackdropBrush" ImageSource="ms-appx:///Assets/backdrop-light.png" Stretch="UniformToFill" />
+            <AcrylicBrush x:Key="CardBrush" TintColor="#FFFFFF" TintOpacity="0.55" TintLuminosityOpacity="0.55" FallbackColor="#F4F7FF" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Default">
+            <SolidColorBrush x:Key="BrandFillBrush" Color="#0F766E" />
+            <SolidColorBrush x:Key="BrandTextBrush" Color="#5EEAD4" />
+            <SolidColorBrush x:Key="WarnTextBrush" Color="#FF9F0A" />
+            <SolidColorBrush x:Key="OkTextBrush" Color="#32D74B" />
+            <SolidColorBrush x:Key="DangerTextBrush" Color="#FF6961" />
+            <SolidColorBrush x:Key="FooterBrush" Color="#0B1633" />
+            <SolidColorBrush x:Key="GreenBrush" Color="#30D158" />
+            <SolidColorBrush x:Key="OrangeBrush" Color="#FF9F0A" />
+            <SolidColorBrush x:Key="RedBrush" Color="#FF453A" />
+            <SolidColorBrush x:Key="SecondaryBrush" Color="#8CFFFFFF" />
+            <SolidColorBrush x:Key="CardStrokeBrush" Color="#1FFFFFFF" />
+            <SolidColorBrush x:Key="GreenTintBrush" Color="#2430D158" />
+            <SolidColorBrush x:Key="OrangeTintBrush" Color="#24FF9F0A" />
+            <SolidColorBrush x:Key="RedTintBrush" Color="#24FF453A" />
+            <SolidColorBrush x:Key="BrandTintBrush" Color="#245EEAD4" />
+            <SolidColorBrush x:Key="SecondaryTintBrush" Color="#1FFFFFFF" />
+            <SolidColorBrush x:Key="AccentButtonBackground" Color="#0F766E" />
+            <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#12857C" />
+            <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#0C625B" />
+            <SolidColorBrush x:Key="AccentButtonForeground" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#FFFFFF" />
+            <ImageBrush x:Key="BackdropBrush" ImageSource="ms-appx:///Assets/backdrop-dark.png" Stretch="UniformToFill" />
+            <AcrylicBrush x:Key="CardBrush" TintColor="#FFFFFF" TintOpacity="0.06" TintLuminosityOpacity="0.08" FallbackColor="#14204A" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+
+    <!-- The system accent must not show anywhere: teal shades instead. -->
+    <Color x:Key="SystemAccentColor">#0F766E</Color>
+    <Color x:Key="SystemAccentColorLight1">#149489</Color>
+    <Color x:Key="SystemAccentColorLight2">#5EEAD4</Color>
+    <Color x:Key="SystemAccentColorLight3">#99F6E4</Color>
+    <Color x:Key="SystemAccentColorDark1">#0F766E</Color>
+    <Color x:Key="SystemAccentColorDark2">#0C625B</Color>
+    <Color x:Key="SystemAccentColorDark3">#094B46</Color>
+
+    <FontFamily x:Key="ContentControlThemeFontFamily">ms-appx:///Assets/Fonts/Inter.ttf#Inter</FontFamily>
+    <FontFamily x:Key="NumberFont">ms-appx:///Assets/Fonts/Nunito.ttf#Nunito</FontFamily>
+    <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas</FontFamily>
+
+    <Style x:Key="Card" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource CardBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="16" />
+        <Setter Property="Padding" Value="18" />
+    </Style>
+    <Style x:Key="Text" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource ContentControlThemeFontFamily}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="TextWrapping" Value="WrapWholeWords" />
+    </Style>
+    <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource Text}">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="Foreground" Value="{ThemeResource SecondaryBrush}" />
+    </Style>
+    <Style x:Key="Capsule" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+        <Setter Property="CornerRadius" Value="16" />
+        <Setter Property="Padding" Value="12,5,12,6" />
+    </Style>
+    <Style x:Key="ProminentCapsule" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+        <Setter Property="CornerRadius" Value="16" />
+        <Setter Property="Padding" Value="12,5,12,6" />
+    </Style>
+</ResourceDictionary>

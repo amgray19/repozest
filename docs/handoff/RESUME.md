@@ -30,6 +30,16 @@ Copy this to the top of "Blocks" and fill it in. Get the HEAD line from `git log
 
 ## Blocks
 
+## RESUME HERE (Windows 2026-12-12, Mac look)
+- **Agent:** claude · claude-sonnet-5-5
+- **HEAD:** the commit holding this block · windows-handoff (pushed)
+- **In flight:** `windows/`: working toward `docs/design/windows-ui.md` step 2 (How to Clean, Authors, worktrees, Help, Settings tabs).
+- **Done this block:** step 1, the look: Mac colors, backdrop, fonts, Fluent icons, title bar, toolbar, sidebar, status card, stats, console pane, drag and drop. The .NET integration test now uses its own settings store; before, it wrote a temp backup folder into the real app's settings.
+- **Verified:** `checked:` app build 0 warnings, 34 .NET tests pass, both themes captured in `docs/design/windows-parity/`. `reported only:` none. Mac suite not run.
+- **Next move:** header, How to Clean, Authors list, and worktrees on the detail page.
+- **Do not stage:** none
+- **Watch out:** WinUI draws a shared Geometry only once, so icon paths are inline in the XAML. Do not merge to `main` before `swift test` passes on the Mac.
+
 ## RESUME HERE (Windows 2026-12-11, non-ASCII path fix)
 - **Agent:** claude · claude-sonnet-5-5
 - **HEAD:** 5341c67 · windows-handoff (local, not pushed)

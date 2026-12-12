@@ -18,8 +18,91 @@ public sealed partial class MainWindow : Window
         Vm = new MainViewModel(() => ServeClient.Start(), action => DispatcherQueue.TryEnqueue(() => action()));
         InitializeComponent();
         Title = "RepoZest";
+        // For screenshots of both themes without changing the PC's: REPOZEST_THEME=Light or Dark.
+        if (Enum.TryParse<ElementTheme>(Environment.GetEnvironmentVariable("REPOZEST_THEME"), out var theme)) Root.RequestedTheme = theme;
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(AppTitleBar);
+        AppWindow.TitleBar.ButtonBackgroundColor = Microsoft.UI.Colors.Transparent;
+        AppWindow.TitleBar.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
+        var scale = GetDpiForWindow(WindowNative.GetWindowHandle(this)) / 96.0;
+        AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(1280 * scale), (int)(780 * scale)));
         Closed += (_, _) => _ = Vm.DisposeAsync().AsTask();
         _ = Vm.InitializeAsync();
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern uint GetDpiForWindow(nint window);
+
+    // MARK: the Mac's extras
+
+    void OnFilter(object sender, RoutedEventArgs e) => Vm.FilterIndex = int.Parse((string)((FrameworkElement)sender).Tag);
+
+    void OnStatsSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var across = e.NewSize.Width >= 690 ? 4 : 2;
+        for (var i = 0; i < Stats.Children.Count; i++)
+        {
+            var card = (FrameworkElement)Stats.Children[i];
+            Grid.SetRow(card, i / across);
+            Grid.SetColumn(card, i % across);
+        }
+        for (var c = 2; c < 4; c++)
+            Stats.ColumnDefinitions[c].Width = across == 4 ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+    }
+
+    void OnReveal(object sender, RoutedEventArgs e)
+    {
+        if (Vm.SelectedRepo is { } repo && Directory.Exists(repo.DisplayPath))
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe") { ArgumentList = { repo.DisplayPath } })?.Dispose();
+    }
+
+    static void Copy(string text)
+    {
+        var data = new Windows.ApplicationModel.DataTransfer.DataPackage();
+        data.SetText(text);
+        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
+    }
+
+    void OnCopyError(object sender, RoutedEventArgs e) => Copy(Vm.ErrorMessage ?? "");
+
+    void OnCopyLog(object sender, RoutedEventArgs e) => Copy(Vm.LogText);
+
+    void OnClearLog(object sender, RoutedEventArgs e) => Vm.ClearLog();
+
+    void OnLogChanged(object sender, TextChangedEventArgs e) => LogBox.Select(LogBox.Text.Length, 0);
+
+    void OnRowRightTapped(object sender, RightTappedRoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is not RepoItemViewModel repo) return;
+        Vm.SelectedRepo = repo;
+        var menu = new MenuFlyout();
+        void Item(string text, RoutedEventHandler click, bool enabled = true)
+        {
+            var item = new MenuFlyoutItem { Text = text, IsEnabled = enabled };
+            item.Click += click;
+            menu.Items.Add(item);
+        }
+        Item("Clean Now", OnClean, Vm.CanCleanSelected);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        Item("Show in File Explorer", OnReveal);
+        Item("Copy Path", (_, _) => Copy(repo.DisplayPath));
+        Item("Copy Status", (_, _) => Copy($"{repo.Name}: {repo.StatusText}. {repo.StatusDetail}"));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        Item("Remove from List", OnRemove, Vm.IsIdle);
+        menu.ShowAt((FrameworkElement)sender, e.GetPosition((UIElement)sender));
+    }
+
+    void OnDragOver(object sender, DragEventArgs e)
+    {
+        if (Vm.IsIdle && e.DataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems))
+            e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Link;
+    }
+
+    async void OnDrop(object sender, DragEventArgs e)
+    {
+        if (!Vm.IsIdle || !e.DataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems)) return;
+        var folders = (await e.DataView.GetStorageItemsAsync()).OfType<Windows.Storage.StorageFolder>().Select(f => f.Path).ToList();
+        if (folders.Count > 0) await Vm.AddAsync(folders);
     }
 
     // MARK: file and list

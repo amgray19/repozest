@@ -25,6 +25,7 @@ public sealed class RepoItemViewModel(string path) : ObservableObject
 
     public string Path { get; } = path;
     public string Name => PathText.NameOf(Path);
+    public string DisplayPath => Path.Replace('/', '\\');
     public Inspection? Inspection { get; private set; }
     public string? Error { get; private set; }
 
@@ -54,36 +55,63 @@ public sealed class RepoItemViewModel(string path) : ObservableObject
     public bool IsNeedsCleaning => Status == RepoStatus.NeedsCleaning;
     public bool IsProblem => Status == RepoStatus.Problem;
 
+    /// Uncommitted changes and an unreadable repository are both a problem, but the Mac draws them differently.
+    public bool IsDirty => Status == RepoStatus.Problem && Inspection is not null;
+    public bool IsStopped => Status == RepoStatus.Problem && Inspection is null;
+
     public string StatusText => Status switch
     {
-        RepoStatus.Checking => "Checking",
-        RepoStatus.Clean => "Clean",
-        RepoStatus.NeedsCleaning => "Needs cleaning",
-        _ => Inspection is null ? "Unavailable" : "Uncommitted changes",
+        RepoStatus.Checking => "Checking history",
+        RepoStatus.Clean => "Already clean",
+        RepoStatus.NeedsCleaning => "Ready to clean",
+        _ => Inspection is null ? "Stopped" : "Uncommitted changes",
     };
 
     public string StatusDetail => Status switch
     {
-        RepoStatus.Checking => "RepoZest has not checked this repository yet.",
-        RepoStatus.Clean => "Nothing left to clean. Every commit is already credited the way it should be.",
-        RepoStatus.NeedsCleaning =>
-            $"{Plural(Inspection!.Analysis.ToClaim, "commit")} to credit to you and {Plural(Inspection.AiLines, "AI line")} to remove.",
+        RepoStatus.Checking => "Reading commits and trailers.",
+        RepoStatus.Clean => "Every commit from you or your AI tools is yours, and no AI co-author trailers or Finder .DS_Store files remain.",
+        RepoStatus.NeedsCleaning => Summary,
         _ => Inspection is null
             ? Error ?? "This repository is not available."
-            : "Tracked files have uncommitted changes. Commit or stash them, then check again.",
+            : "Commit or stash them, then check again.\n" + Summary,
     };
+
+    string Summary
+    {
+        get
+        {
+            var a = Inspection!.Analysis;
+            var claim = Plural(a.ToClaim, "commit");
+            var main = a.Footers > 0
+                ? $"{Plural(a.Trailers, "AI co-author line")} and {Plural(a.Footers, "AI footer")} to remove and {claim} to credit to you."
+                : $"{Plural(a.Trailers, "AI co-author trailer")} to remove and {claim} to credit to you.";
+            return Inspection.FinderFiles > 0
+                ? $"{main}\nFinder .DS_Store files in {Plural(Inspection.FinderFiles, "commit")} are removed too."
+                : main;
+        }
+    }
 
     public string AccessibleName => $"{Name}, {StatusText}";
 
     public string Remote => string.IsNullOrEmpty(Inspection?.Origin) ? "No remote" : Inspection.Origin;
     public bool HasRemote => !string.IsNullOrEmpty(Inspection?.Origin);
 
-    public string StatAiLines => Inspection is null ? "-" : Inspection.AiLines.ToString();
-    public string StatToClaim => Inspection is null ? "-" : Inspection.Analysis.ToClaim.ToString();
-    public string StatKept => Inspection is null ? "-" : Inspection.KeptContributors.ToString();
-    public string StatLastBackup => Inspection is null ? "-" : Inspection.LatestBackup ?? "None yet";
+    public string StatAiLines => Inspection is null ? "\u2026" : Inspection.AiLines.ToString("N0");
+    public string StatToClaim => Inspection is null ? "\u2026" : Inspection.Analysis.ToClaim.ToString("N0");
+    public string StatKept => Inspection is null ? "\u2026" : Inspection.KeptContributors.ToString("N0");
 
-    public bool CanClean => Inspection is { IsClean: false };
+    /// The engine names a backup by its time; anything it can't be read from is shown as it is.
+    public string StatLastBackup => Inspection?.LatestBackup ?? "None";
+
+    public string CaptionAiLines => Inspection is null ? "" : Inspection.Analysis.Footers > 0
+        ? $"{Inspection.Analysis.Trailers} co-author, {Plural(Inspection.Analysis.Footers, "footer line")} to remove"
+        : $"{Plural(Inspection.Analysis.Trailers, "co-author line")} to remove";
+    public string CaptionToClaim => Inspection is null ? "" : Inspection.Analysis.Commits == 1 ? "of 1 commit" : $"of {Inspection.Analysis.Commits} commits become yours";
+    public string CaptionKept => Inspection is null ? "" : Inspection.KeptContributors == 1 ? "1 other person keeps their credit" : $"{Inspection.KeptContributors} other people keep their credit";
+    public string CaptionBackup => Inspection?.LatestBackup is null ? "made before each rewrite" : "";
+
+    public bool CanClean => Inspection is { IsClean: false, Dirty: false };
     public bool CanPush => Inspection is not null && HasRemote;
 
     static string Plural(int n, string noun) => n == 1 ? $"1 {noun}" : $"{n} {noun}s";

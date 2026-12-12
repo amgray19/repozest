@@ -55,6 +55,68 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     [ObservableProperty] string _identityName = "No profile found";
     [ObservableProperty] string _identityDetail = "";
     [ObservableProperty] string _engineVersion = "";
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(BackupLocationText), nameof(BackupButtonText))]
+    string _backupFolder = "";
+
+    public string BackupLocationText => BackupFolder.Length == 0 ? "None selected" : BackupFolder;
+    public string BackupButtonText => BackupFolder.Length == 0 ? "Select..." : "Change...";
+
+    /// Repositories a Run would clean.
+    public int Runnable => Repos.Count(r => r.Status == RepoStatus.NeedsCleaning);
+    public string RunText => Runnable > 0 ? $"Run {Runnable}" : "Run";
+    public bool CanRun => IsIdle && Runnable > 0;
+
+    /// 0 all, 1 needs cleaning, 2 needs you, 3 done. The names and counts are the Mac sidebar's.
+    [ObservableProperty] int _filterIndex;
+
+    public string FilterLabel => FilterIndex switch
+    {
+        1 => $"Needs Cleaning ({Runnable})",
+        2 => $"Needs You ({Repos.Count(r => r.Status == RepoStatus.Problem)})",
+        3 => $"Done ({Repos.Count(r => r.Status == RepoStatus.Clean)})",
+        _ => $"All ({Repos.Count})",
+    };
+
+    partial void OnFilterIndexChanged(int value) => RefreshVisible();
+
+    bool Passes(RepoStatus status) => FilterIndex switch
+    {
+        1 => status == RepoStatus.NeedsCleaning,
+        2 => status == RepoStatus.Problem,
+        3 => status == RepoStatus.Clean,
+        _ => true,
+    };
+
+    public string Initials
+    {
+        get
+        {
+            var words = IdentityName == "No profile found" ? [] : IdentityName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            return words.Length == 0 ? "?" : string.Concat(words.Take(2).Select(w => char.ToUpperInvariant(w[0])));
+        }
+    }
+
+    partial void OnIdentityNameChanged(string value) => OnPropertyChanged(nameof(Initials));
+
+    public void ClearLog() => LogText = "";
+
+    /// The line under the window title, as on the Mac.
+    public string Subtitle =>
+        IsBusy && Activity.Length > 0 ? Activity
+        : Repos.Count == 0 ? "No repositories"
+        : $"{(Repos.Count == 1 ? "1 repository" : $"{Repos.Count} repositories")}, {Runnable} ready";
+
+    void RaiseCounts()
+    {
+        OnPropertyChanged(nameof(Runnable));
+        OnPropertyChanged(nameof(RunText));
+        OnPropertyChanged(nameof(CanRun));
+        OnPropertyChanged(nameof(FilterLabel));
+        OnPropertyChanged(nameof(Subtitle));
+    }
+
+    partial void OnActivityChanged(string value) => OnPropertyChanged(nameof(Subtitle));
     [ObservableProperty] string _previewTitle = "";
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowDetail), nameof(ShowPreviewPage))]
@@ -85,7 +147,11 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     // MARK: change hooks
 
-    partial void OnIsBusyChanged(bool value) => RaiseSelectionState();
+    partial void OnIsBusyChanged(bool value)
+    {
+        RaiseSelectionState();
+        RaiseCounts();
+    }
 
     partial void OnFilterTextChanged(string value) => RefreshVisible();
 
@@ -204,6 +270,12 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             await LoadProfileAsync(ct);
             ApplyList((await _client.ListAsync(ct)).Repos);
         });
+        // Only the footer needs this, so a failure here is not a start-up error.
+        if (_client is not null)
+        {
+            try { BackupFolder = (await _client.SettingsGetAsync()).BackupFolder ?? ""; }
+            catch (EngineException) { }
+        }
         Loaded = true;
         RefreshVisible();
     }
@@ -231,6 +303,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             var saved = await Client.SettingsSetAsync(s.BackupFolder ?? "", s.BackupsEnabled, s.BackupMode, s.KeepBackups, ct);
             var has = !string.IsNullOrEmpty(saved.BackupFolder);
+            BackupFolder = saved.BackupFolder ?? "";
             ShowSetup(_setup.Select(i => i.Kind == "backups" ? i with { Ok = has || !saved.BackupsEnabled, Detail = has ? saved.BackupFolder! : "No backup folder chosen" } : i).ToList());
         });
 
@@ -239,6 +312,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         Run("Saving the backup folder", async ct =>
         {
             var saved = await Client.SettingsSetAsync(backupFolder: folder, ct: ct);
+            BackupFolder = saved.BackupFolder ?? folder;
             ShowSetup(_setup.Select(s => s.Kind == "backups" ? s with { Ok = true, Detail = saved.BackupFolder ?? folder } : s).ToList());
         });
 
@@ -278,11 +352,13 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     void RefreshVisible()
     {
+        RaiseCounts();
         var selected = SelectedRepo;
         var filter = FilterText.Trim();
         var shown = Repos.Where(r =>
             (filter.Length == 0 || r.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)
                 || r.Path.Contains(filter, StringComparison.OrdinalIgnoreCase))
+            && Passes(r.Status)
             && (!OnlyNeedsCleaning || r.Status is RepoStatus.NeedsCleaning or RepoStatus.Problem));
         shown = SortIndex == 1
             ? shown.OrderBy(r => Rank(r.Status)).ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
