@@ -164,6 +164,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         if (oldValue is not null) oldValue.PropertyChanged -= SelectedRepoChanged;
         if (newValue is not null) newValue.PropertyChanged += SelectedRepoChanged;
         ShowPreview = false;
+        ClearDetails();
         RaiseSelectionState();
     }
 
@@ -175,6 +176,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         OnPropertyChanged(nameof(ShowPreviewPage));
         OnPropertyChanged(nameof(ShowNoSelection));
         OnPropertyChanged(nameof(CanActOnSelection));
+        OnPropertyChanged(nameof(CanUndo));
         OnPropertyChanged(nameof(CanCleanSelected));
         OnPropertyChanged(nameof(CanPushSelected));
         OnPropertyChanged(nameof(ShowCombine));
@@ -204,6 +206,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
         catch (Exception e)
         {
+            if (e is EngineException { Code: "worktrees" }) ShowWorktrees = true;
             ErrorMessage = e.Message; // EngineException text is the engine's own, user-facing wording
             return false;
         }

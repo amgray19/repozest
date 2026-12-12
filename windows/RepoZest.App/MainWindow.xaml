@@ -65,7 +65,7 @@
                         <KeyboardAccelerator Key="P" Modifiers="Control,Shift" />
                     </MenuFlyoutItem.KeyboardAccelerators>
                 </MenuFlyoutItem>
-                <MenuFlyoutItem Text="Undo Last Clean" Click="OnUndo" IsEnabled="{x:Bind Vm.CanActOnSelection, Mode=OneWay}" AutomationProperties.Name="Undo Last Clean" />
+                <MenuFlyoutItem Text="Undo Last Clean" Click="OnUndo" IsEnabled="{x:Bind Vm.CanUndo, Mode=OneWay}" AutomationProperties.Name="Undo Last Clean" />
                 <MenuFlyoutItem Text="Combine with Remote" Click="OnCombine" IsEnabled="{x:Bind Vm.ShowCombine, Mode=OneWay}" AutomationProperties.Name="Combine with Remote" />
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="Show in File Explorer" Click="OnReveal" IsEnabled="{x:Bind Vm.CanActOnSelection, Mode=OneWay}" AutomationProperties.Name="Show in File Explorer">
@@ -281,6 +281,7 @@
                                 <StackPanel Grid.Column="2" Spacing="8" VerticalAlignment="Center">
                                     <Button Content="Clean Now" Click="OnClean" HorizontalAlignment="Stretch" IsEnabled="{x:Bind Vm.CanCleanSelected, Mode=OneWay}" Style="{StaticResource AccentButtonStyle}" AutomationProperties.Name="Clean Now" />
                                     <Button Content="Clean and Push" Click="OnCleanPush" HorizontalAlignment="Stretch" IsEnabled="{x:Bind Vm.CanPushSelected, Mode=OneWay}" AutomationProperties.Name="Clean and Push" />
+                                    <Button Content="Remove Extra Worktrees..." Click="OnWorktrees" HorizontalAlignment="Stretch" Visibility="{x:Bind Vm.ShowWorktrees, Mode=OneWay}" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" />
                                     <Button Content="Combine with Remote..." Click="OnCombine" HorizontalAlignment="Stretch" Visibility="{x:Bind Vm.ShowCombine, Mode=OneWay}" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" AutomationProperties.Name="Combine with Remote" />
                                 </StackPanel>
                             </Grid>
@@ -328,14 +329,60 @@
                             </Border>
                         </Grid>
 
+                        <!-- How to Clean -->
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="How to Clean" Style="{StaticResource Text}" FontWeight="SemiBold" />
+                                <RadioButton GroupName="Method" Content="Rewrite history" Tag="rewrite" IsChecked="{x:Bind Vm.IsRewrite, Mode=OneWay}" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" Click="OnMethod" />
+                                <RadioButton GroupName="Method" Content="Add a .mailmap (no force-push)" Tag="mailmap" IsChecked="{x:Bind Vm.IsMailmap, Mode=OneWay}" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" Click="OnMethod" />
+                                <TextBlock Text="{x:Bind Vm.MethodExplanation, Mode=OneWay}" Style="{StaticResource Text}" FontSize="13" Foreground="{ThemeResource SecondaryBrush}" />
+                                <StackPanel Orientation="Horizontal" Spacing="12" Visibility="{x:Bind Vm.IsRewrite, Mode=OneWay}">
+                                    <TextBlock Text="{x:Bind Vm.BranchesLabel, Mode=OneWay}" Style="{StaticResource Text}" FontSize="13" VerticalAlignment="Center" />
+                                    <Button Content="All Branches" Click="OnAllBranches" Visibility="{x:Bind Vm.HasBranchChoice, Mode=OneWay}" />
+                                    <CheckBox Content="Include tags" IsChecked="{x:Bind Vm.IncludeTags, Mode=OneWay}" Click="OnTags" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" ToolTipService.ToolTip="Leave tags out to keep release tags pointing at the history they were made from" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
                         <!-- Safety -->
                         <Border Style="{StaticResource Card}">
                             <StackPanel Spacing="12">
                                 <TextBlock Text="Safety" Style="{StaticResource Text}" FontWeight="SemiBold" />
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <Button Content="Preview Changes" Click="OnPreview" IsEnabled="{x:Bind Vm.CanCleanSelected, Mode=OneWay}" AutomationProperties.Name="Preview Changes" />
-                                    <Button Content="Undo Last Clean" Click="OnUndo" IsEnabled="{x:Bind Vm.CanActOnSelection, Mode=OneWay}" AutomationProperties.Name="Undo Last Clean" />
+                                    <Button Content="Undo Last Clean" Click="OnUndo" IsEnabled="{x:Bind Vm.CanUndo, Mode=OneWay}" AutomationProperties.Name="Undo Last Clean" />
                                 </StackPanel>
+                                <TextBlock Text="{x:Bind Vm.UndoExplanation, Mode=OneWay}" Style="{StaticResource Text}" FontSize="13" Foreground="{ThemeResource SecondaryBrush}" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Authors -->
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Authors" Style="{StaticResource Text}" FontWeight="SemiBold" />
+                                <ItemsControl ItemsSource="{x:Bind Vm.Authors, Mode=OneWay}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:AuthorRow">
+                                            <Grid ColumnSpacing="10" Padding="0,5">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="140" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{x:Bind Line}" Style="{StaticResource Text}" FontSize="13" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="{x:Bind Commits}" Style="{StaticResource Caption}" FontSize="13" VerticalAlignment="Center" />
+                                                <Grid Grid.Column="2">
+                                                    <Border Visibility="{x:Bind IsYou}" Background="{ThemeResource BrandTintBrush}" CornerRadius="9" Padding="8,3" HorizontalAlignment="Right"><TextBlock Text="You" Style="{StaticResource Caption}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" FontWeight="SemiBold" /></Border>
+                                                    <Border Visibility="{x:Bind IsAlias}" Background="{ThemeResource BlueTintBrush}" CornerRadius="9" Padding="8,3" HorizontalAlignment="Right"><TextBlock Text="Your other address" Style="{StaticResource Caption}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" FontWeight="SemiBold" /></Border>
+                                                    <Border Visibility="{x:Bind IsAi}" Background="{ThemeResource PurpleTintBrush}" CornerRadius="9" Padding="8,3" HorizontalAlignment="Right"><TextBlock Text="AI, becomes you" Style="{StaticResource Caption}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" FontWeight="SemiBold" /></Border>
+                                                    <Border Visibility="{x:Bind IsKept}" Background="{ThemeResource SecondaryTintBrush}" CornerRadius="9" Padding="8,3" HorizontalAlignment="Right"><TextBlock Text="Keeps credit" Style="{StaticResource Caption}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" FontWeight="SemiBold" /></Border>
+                                                    <Border Visibility="{x:Bind IsLikely}" Background="{ThemeResource OrangeTintBrush}" CornerRadius="9" Padding="8,3" HorizontalAlignment="Right"><TextBlock Text="Probably you" Style="{StaticResource Caption}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" FontWeight="SemiBold" /></Border>
+                                                </Grid>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="{x:Bind Vm.MoreAuthors, Mode=OneWay}" Style="{StaticResource Caption}" />
                             </StackPanel>
                         </Border>
                     </StackPanel>

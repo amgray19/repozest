@@ -27,6 +27,12 @@ public sealed partial class MainWindow : Window
         var scale = GetDpiForWindow(WindowNative.GetWindowHandle(this)) / 96.0;
         AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(1280 * scale), (int)(780 * scale)));
         Closed += (_, _) => _ = Vm.DisposeAsync().AsTask();
+        Vm.PropertyChanged += (_, e) =>
+        {
+            // The detail-only answers go stale after any action, so read them again when one ends.
+            if (e.PropertyName == nameof(MainViewModel.SelectedRepo) || (e.PropertyName == nameof(MainViewModel.IsBusy) && Vm.IsIdle))
+                _ = Vm.LoadDetailsAsync();
+        };
         _ = Vm.InitializeAsync();
     }
 
@@ -103,6 +109,32 @@ public sealed partial class MainWindow : Window
         if (!Vm.IsIdle || !e.DataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems)) return;
         var folders = (await e.DataView.GetStorageItemsAsync()).OfType<Windows.Storage.StorageFolder>().Select(f => f.Path).ToList();
         if (folders.Count > 0) await Vm.AddAsync(folders);
+    }
+
+    // MARK: how to clean and worktrees
+
+    async void OnMethod(object sender, RoutedEventArgs e) => await Vm.SetMethodAsync((string)((FrameworkElement)sender).Tag, Vm.IncludeTags);
+
+    async void OnTags(object sender, RoutedEventArgs e) => await Vm.SetMethodAsync(Vm.CleanMethod, ((CheckBox)sender).IsChecked == true);
+
+    async void OnAllBranches(object sender, RoutedEventArgs e) => await Vm.SetMethodAsync(Vm.CleanMethod, Vm.IncludeTags, allBranches: true);
+
+    async void OnWorktrees(object sender, RoutedEventArgs e)
+    {
+        var repo = Vm.SelectedRepo;
+        if (repo is null || await Vm.ListWorktreesAsync() is not { } found) return;
+        var going = found.Worktrees.Where(w => w.Keep is null).Select(w => w.Path).ToList();
+        var staying = string.Join("\n", found.Worktrees.Where(w => w.Keep is not null).Select(w => $"{w.Path}: {w.Keep}"));
+        if (going.Count == 0)
+        {
+            await ShowMessageAsync($"No worktree in {repo.Name} can be removed safely", staying);
+            return;
+        }
+        var body = $"Branches and commits stay in {repo.Name}. Each folder goes to the Recycle Bin with everything in it, ignored files such as build output included.\n\n"
+            + string.Join("\n", going.Take(8)) + (going.Count > 8 ? $"\n...and {going.Count - 8} more." : "")
+            + (staying.Length == 0 ? "" : "\n\nThese stay, so the backup will still be refused until you deal with them:\n" + staying);
+        var title = $"Move {(going.Count == 1 ? "1 extra worktree" : $"{going.Count} extra worktrees")} of {repo.Name} to the Recycle Bin?";
+        if (await ConfirmAsync(title, body, "Move to Recycle Bin")) await Vm.RemoveWorktreesAsync();
     }
 
     // MARK: file and list

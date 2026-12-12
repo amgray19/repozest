@@ -67,6 +67,17 @@ public sealed class ServeClient : IAsyncDisposable
     public Task<InspectResult> InspectAsync(string path, CancellationToken ct = default) =>
         CallAsync<InspectResult>("inspect", new { path }, ct);
 
+    public Task RepoSetAsync(string path, string method, RepoScope scope, CancellationToken ct = default)
+    {
+        // A branch list left out means every branch, so null is never sent.
+        var s = new Dictionary<string, object> { ["tags"] = scope.Tags };
+        if (scope.Branches is not null) s["branches"] = scope.Branches;
+        return CallAsync<JsonElement>("repo.set", new { path, method, scope = s }, ct);
+    }
+
+    public Task<WorktreesResult> WorktreesAsync(string path, bool remove, CancellationToken ct = default) =>
+        CallAsync<WorktreesResult>(remove ? "worktrees.remove" : "worktrees.list", new { path }, ct);
+
     public Task<PreviewResult> PreviewAsync(string path, CancellationToken ct = default) =>
         CallAsync<PreviewResult>("preview", new { path }, ct);
 
@@ -120,7 +131,9 @@ public sealed class ServeClient : IAsyncDisposable
                 && m.ValueKind == JsonValueKind.String ? m.GetString()! : "The engine reported an error.";
             // The engine answers a cancel with "Stopped."; the caller asked for it, so it is not a failure.
             if (ct.IsCancellationRequested && message == "Stopped.") throw new OperationCanceledException(ct);
-            throw new EngineException(message);
+            var code = error.ValueKind == JsonValueKind.Object && error.TryGetProperty("code", out var c)
+                && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
+            throw new EngineException(message, code);
         }
         if (!reply.TryGetProperty("result", out var result))
             throw new EngineException("The engine's reply had no result.");

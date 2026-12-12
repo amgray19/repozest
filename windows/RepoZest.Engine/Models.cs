@@ -29,7 +29,17 @@ public sealed record ListResult(IReadOnlyList<RepoEntry> Repos);
 
 public sealed record PathsResult(IReadOnlyList<string> Paths);
 
-public sealed record InspectResult(Inspection Inspection, string Path);
+public sealed record RepoScope(IReadOnlyList<string>? Branches, bool Tags);
+
+/// What the user saved for a repository; `Method` is rewrite or mailmap.
+public sealed record RepoChoices(string Method, string? Profile, RepoScope Scope);
+
+public sealed record InspectResult(Inspection Inspection, string Path, RepoChoices? Choices = null, DateTimeOffset? UndoPoint = null);
+
+/// `Keep` says why a checkout stays, or null when it can be removed.
+public sealed record Worktree(string Path, string? Keep);
+
+public sealed record WorktreesResult(string Path, IReadOnlyList<string>? Removed, IReadOnlyList<Worktree> Worktrees);
 
 public sealed record Change(
     string Author, DateTimeOffset Date, string? NewAuthor, bool NewCommitter,
@@ -83,7 +93,11 @@ public sealed record StatusEvent(int Id, string Text) : EngineEvent(Id);
 public sealed record ProgressEvent(int Id, long Done, long? Total) : EngineEvent(Id);
 
 /// The engine answered with `error.message`, which is user-facing text.
-public class EngineException(string message) : Exception(message);
+public class EngineException(string message, string? code = null) : Exception(message)
+{
+    /// Set for the few failures a client acts on by kind, such as "diverged" or "worktrees".
+    public string? Code { get; } = code;
+}
 
 /// The engine process ended, or could not be reached, before the request was answered.
 public sealed class EngineExitedException(string message) : EngineException(message);

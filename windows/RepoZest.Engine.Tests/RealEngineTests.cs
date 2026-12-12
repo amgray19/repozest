@@ -184,4 +184,34 @@ public class RealEngineTests
             Assert.All(events, e => Assert.Equal(events[0].Id, e.Id));
         }
     }
+
+    [RealEngineFact]
+    public async Task DetailsSaveHowToCleanAndOfferUndoOnlyAfterAClean()
+    {
+        using var sandbox = new Sandbox();
+        sandbox.MakeRepository();
+        await using var vm = new ViewModels.MainViewModel(sandbox.Start, a => a());
+        await vm.InitializeAsync();
+        await vm.AddAsync([sandbox.Repo]);
+        vm.SelectedRepo = Assert.Single(vm.Repos);
+        await vm.LoadDetailsAsync();
+        Assert.False(vm.CanUndo);
+        Assert.Equal(3, vm.Authors.Count);
+        Assert.Contains(vm.Authors, a => a.IsKept);
+
+        await vm.SetMethodAsync("mailmap", tags: false);
+        Assert.Null(vm.ErrorMessage);
+        Assert.True(vm.IsMailmap);
+        Assert.False(vm.IncludeTags);
+        await vm.SetMethodAsync("rewrite", tags: true);
+
+        await vm.SetBackupFolderAsync(Path.Combine(sandbox.Root, "backups"));
+        await vm.CleanSelectedAsync(push: false);
+        Assert.Null(vm.ErrorMessage);
+        await vm.LoadDetailsAsync();
+        Assert.True(vm.CanUndo);
+
+        var worktrees = await vm.ListWorktreesAsync();
+        Assert.Empty(worktrees!.Worktrees);
+    }
 }

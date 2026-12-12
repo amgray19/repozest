@@ -1,0 +1,104 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+
+namespace RepoZest.Engine.ViewModels;
+
+/// One line of the Authors card, with the Mac's role pills.
+public sealed record AuthorRow(string Line, string Commits, bool IsYou, bool IsAlias, bool IsAi, bool IsKept, bool IsLikely);
+
+/// How to Clean, Authors, Undo, and extra worktrees for the selected repository.
+public sealed partial class MainViewModel
+{
+    public const int AuthorLimit = 40;
+
+    [ObservableProperty] IReadOnlyList<AuthorRow> _authors = [];
+    [ObservableProperty] string _moreAuthors = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsRewrite), nameof(IsMailmap), nameof(MethodExplanation))] string _cleanMethod = "rewrite";
+    [ObservableProperty] bool _includeTags = true;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(BranchesLabel), nameof(HasBranchChoice))] IReadOnlyList<string>? _branches;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanUndo), nameof(UndoExplanation))] DateTimeOffset? _undoPoint;
+    [ObservableProperty] bool _showWorktrees;
+
+    public bool IsRewrite => CleanMethod == "rewrite";
+    public bool IsMailmap => CleanMethod == "mailmap";
+
+    public string MethodExplanation => IsRewrite
+        ? "Rewrites history and force-pushes. Removes AI co-author lines and footers, and anyone with a clone has to clone again."
+        : "Adds a .mailmap file that credits your other addresses and AI identities to you, then pushes normally. Nothing anyone has cloned changes. git log, shortlog, and blame show the corrected names; GitHub's web pages ignore .mailmap, and AI co-author lines stay.";
+
+    public string BranchesLabel => Branches is null ? "All branches" : Branches.Count == 1 ? Branches[0] : $"{Branches.Count} branches";
+    public bool HasBranchChoice => Branches is not null;
+
+    public bool CanUndo => IsIdle && UndoPoint is not null;
+
+    public string UndoExplanation => UndoPoint is { } point
+        ? $"Undo puts every branch and tag back as they were before the clean on {point.ToLocalTime():g}. It's kept for 7 days."
+        : "After a clean, Undo is available here for 7 days.";
+
+    void ClearDetails()
+    {
+        Authors = [];
+        MoreAuthors = "";
+        CleanMethod = "rewrite";
+        IncludeTags = true;
+        Branches = null;
+        UndoPoint = null;
+        ShowWorktrees = false;
+    }
+
+    static AuthorRow Row(AuthorInfo a)
+    {
+        var likely = a.LikelyYou;
+        return new AuthorRow(a.Line, a.Commits == 1 ? "1 commit" : $"{a.Commits} commits",
+            !likely && a.Role == "you", !likely && a.Role == "alias", !likely && a.Role == "ai", !likely && a.Role == "kept", likely);
+    }
+
+    /// Reads what only `inspect` returns. Quiet: it never marks the app busy, and a failure shows in the usual place.
+    public async Task LoadDetailsAsync()
+    {
+        var repo = SelectedRepo;
+        if (repo is null || _client is null) { ClearDetails(); return; }
+        try
+        {
+            var result = await _client.InspectAsync(repo.Path);
+            if (!ReferenceEquals(repo, SelectedRepo)) return; // a late answer for the previous selection
+            var authors = result.Inspection.Analysis.Authors;
+            Authors = authors.Take(AuthorLimit).Select(Row).ToList();
+            MoreAuthors = authors.Count > AuthorLimit ? $"and {authors.Count - AuthorLimit} more" : "";
+            CleanMethod = result.Choices?.Method ?? "rewrite";
+            IncludeTags = result.Choices?.Scope?.Tags ?? true;
+            Branches = result.Choices?.Scope?.Branches;
+            UndoPoint = result.UndoPoint;
+        }
+        catch (EngineException e)
+        {
+            ClearDetails();
+            ErrorMessage = e.Message;
+        }
+    }
+
+    /// Saves the How to Clean choice; `allBranches` forgets a branch selection made on the Mac.
+    public async Task SetMethodAsync(string method, bool tags, bool allBranches = false)
+    {
+        var repo = SelectedRepo;
+        if (repo is null || IsBusy) return;
+        var branches = allBranches ? null : Branches;
+        if (method == CleanMethod && tags == IncludeTags && ReferenceEquals(branches, Branches)) return;
+        await Run("Saving how to clean", async ct => await Client.RepoSetAsync(repo.Path, method, new RepoScope(branches, tags), ct));
+        await LoadDetailsAsync();
+    }
+
+    public async Task<WorktreesResult?> ListWorktreesAsync()
+    {
+        var repo = SelectedRepo;
+        if (repo is null) return null;
+        WorktreesResult? found = null;
+        return await Run("Looking for extra worktrees", async ct => found = await Client.WorktreesAsync(repo.Path, remove: false, ct)) ? found : null;
+    }
+
+    public async Task RemoveWorktreesAsync()
+    {
+        var repo = SelectedRepo;
+        if (repo is null) return;
+        if (await Run("Removing extra worktrees", async ct => await Client.WorktreesAsync(repo.Path, remove: true, ct))) ShowWorktrees = false;
+    }
+}
