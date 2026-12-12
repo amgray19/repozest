@@ -40,6 +40,10 @@ set REPOZEST_ENGINE=C:\path\to\repozest\.build\debug\RepoZestCLI.exe
 
 The same variable switches on the integration tests. The app uses the engine's default data folder (`%APPDATA%\RepoZest`).
 
-## Not in step 1
+## A build that runs without the development tools
 
-Settings page, tray icon, startup task, GitHub pages, results page, and MSIX packaging. The code leaves room for them but builds none.
+```
+powershell -ExecutionPolicy Bypass -File windows/package.ps1
+```
+
+It builds `dist\windows\RepoZest` with the app, the engine (as `repozest.exe`), the Swift runtime, and git-filter-repo. The PC it runs on still needs Git for Windows and Python from python.org. It is unsigned; the MSIX package and Store listing are not built yet.
