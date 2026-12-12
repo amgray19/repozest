@@ -550,3 +550,56 @@ private func withBinary(_ body: (String) async throws -> Void) async throws {
     let after = await s.ask(server, #"{"id":5,"method":"inspect","params":{"path":"\#(f.repo)"}}"#)
     #expect((after["result"] as? [String: Any])?["undoPoint"] is String, "\(after)")
 }
+
+// MARK: uncommitted changes
+
+private func dirty(_ s: Session, _ action: String) async throws -> String {
+    await s.add()
+    let file = try await Fixture.git(["ls-files"], in: s.f.repo).split(separator: "\n").first.map(String.init)!
+    try Tool.exclusive { try "changed".write(toFile: "\(s.f.repo)/\(file)", atomically: true, encoding: .utf8) }
+    _ = await s.ask(s.server, #"{"id":1,"method":"repo.set","params":{"path":"\#(s.f.repo)","dirtyAction":"\#(action)"}}"#)
+    return file
+}
+
+@Test func skipRefusesUncommittedChangesWithACode() async throws {
+    let s = try Session(try await Fixture.make()); defer { s.finish() }
+    _ = try await dirty(s, "skip")
+    let r = await s.ask(s.server, #"{"id":2,"method":"clean","params":{"path":"\#(s.f.repo)","push":true}}"#)
+    #expect((r["error"] as? [String: Any])?["code"] as? String == "dirty", "\(r)")
+}
+
+@Test func setAsideCleansAndPutsTheChangesBack() async throws {
+    let s = try Session(try await Fixture.make()); defer { s.finish() }
+    let file = try await dirty(s, "stash")
+    let r = await s.ask(s.server, #"{"id":2,"method":"clean","params":{"path":"\#(s.f.repo)","push":true}}"#)
+    #expect(s.result(r)["cleaned"] as? Bool == true && s.result(r)["pushed"] as? Bool == true, "\(r)")
+    #expect(try String(contentsOfFile: "\(s.f.repo)/\(file)", encoding: .utf8) == "changed")
+    let ref = try await Tool.run("git", ["rev-parse", "--verify", "--quiet", Engine.asideRef], in: s.f.repo)
+    #expect(ref.code != 0, "nothing is left set aside")
+}
+
+@Test func commitSavesTheChangesThenCleans() async throws {
+    let s = try Session(try await Fixture.make()); defer { s.finish() }
+    let file = try await dirty(s, "commit")
+    let r = await s.ask(s.server, #"{"id":2,"method":"clean","params":{"path":"\#(s.f.repo)"}}"#)
+    #expect(s.result(r)["cleaned"] as? Bool == true, "\(r)")
+    #expect(try await Fixture.git(["show", "HEAD:\(file)"], in: s.f.repo) == "changed")
+    #expect(try await Fixture.git(["status", "--porcelain", "--untracked-files=no"], in: s.f.repo).isEmpty)
+}
+
+@Test func asIsPushesWithoutRewritingAndKeepsTheChanges() async throws {
+    let s = try Session(try await Fixture.make()); defer { s.finish() }
+    let file = try await dirty(s, "asIs")
+    let before = try await Fixture.git(["rev-parse", "HEAD"], in: s.f.repo)
+    let r = await s.ask(s.server, #"{"id":2,"method":"clean","params":{"path":"\#(s.f.repo)","push":true}}"#)
+    #expect(s.result(r)["cleaned"] as? Bool == false && s.result(r)["pushed"] as? Bool == true, "\(r)")
+    #expect(try await Fixture.git(["rev-parse", "HEAD"], in: s.f.repo) == before)
+    #expect(try String(contentsOfFile: "\(s.f.repo)/\(file)", encoding: .utf8) == "changed")
+}
+
+@Test func anUnknownDirtyActionIsRefused() async throws {
+    let s = try Session(try await Fixture.make()); defer { s.finish() }
+    await s.add()
+    let r = await s.ask(s.server, #"{"id":1,"method":"repo.set","params":{"path":"\#(s.f.repo)","dirtyAction":"discard"}}"#)
+    #expect(s.error(r) == "dirtyAction must be skip, stash, asIs, or commit.")
+}

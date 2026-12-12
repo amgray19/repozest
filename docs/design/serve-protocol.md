@@ -134,7 +134,7 @@ Inspection (`inspect`, `list`, `clean`, `undo`, `combine`):
 `choices` (`list` entries and the `inspect` result): the choices the user saved for the repository, as the Mac app stores them in `repos.json`. Always present; the defaults when nothing is saved or the repository was never added.
 
 ```json
-{"method":"mailmap","profile":"3F2A9C54-6B1D-4E8A-9C3B-5D7E1A2B4C60","scope":{"branches":["main"],"tags":false}}
+{"dirtyAction":"skip","method":"mailmap","profile":"3F2A9C54-6B1D-4E8A-9C3B-5D7E1A2B4C60","scope":{"branches":["main"],"tags":false}}
 ```
 
 | Key | Meaning |
@@ -143,6 +143,7 @@ Inspection (`inspect`, `list`, `clean`, `undo`, `combine`):
 | `scope.branches` | Branch names to clean, or `null` for every branch |
 | `scope.tags` | `true` when tags are cleaned too |
 | `method` | `rewrite` (history is rewritten) or `mailmap` (a `.mailmap` and a normal push, never a force-push) |
+| `dirtyAction` | What `clean` does with uncommitted changes to tracked files: `skip` (the default), `stash`, `asIs`, or `commit` |
 
 ## Methods
 
@@ -240,7 +241,14 @@ Params `{"path": "...", "push": false, "backup": true}`. `push` defaults to `fal
 < {"error":{"message":"Backups are on in Settings. Turn them off there to clean without one."},"id":8}
 ```
 
-A repository with uncommitted changes to tracked files is refused first, before the backup and the undo point (a clean never sets changes aside), with the sample below. Leftover set-aside changes: if an earlier clean or combine was cut short while it held the user's uncommitted changes aside (the ref `refs/repocleaner/aside`), `clean`, `undo`, and `combine` put them back first and send a `log` event saying so. When newer uncommitted edits exist, they fail with `Uncommitted changes from a clean that was cut short are saved under refs/repocleaner/aside. Commit or discard your newer edits and check again to get them back, or run git stash apply refs/repocleaner/aside in the repository.` and change nothing. (`combine` itself also refuses a leftover ref when it must set changes aside.)
+A repository with uncommitted changes to tracked files is handled by its saved `dirtyAction`:
+
+- `skip`: refused before the backup and the undo point with `code: "dirty"` and the sample below.
+- `stash`: the changes are set aside, the repository is cleaned, and they are put back.
+- `commit`: everything is committed, then cleaned.
+- `asIs`: nothing is cleaned; with `push` the branches are force-pushed as they are. The result has `"cleaned": false`.
+
+The result's `cleaned` is `true` for every other path. Leftover set-aside changes: if an earlier clean or combine was cut short while it held the user's uncommitted changes aside (the ref `refs/repocleaner/aside`), `clean`, `undo`, and `combine` put them back first and send a `log` event saying so. When newer uncommitted edits exist, they fail with `Uncommitted changes from a clean that was cut short are saved under refs/repocleaner/aside. Commit or discard your newer edits and check again to get them back, or run git stash apply refs/repocleaner/aside in the repository.` and change nothing. (`combine` itself also refuses a leftover ref when it must set changes aside.)
 
 ```
 > {"id":15,"method":"clean","params":{"path":"/work/project","backup":false}}
@@ -300,7 +308,7 @@ Params, each optional: `{"backupFolder": "...", "backupsEnabled": true, "backupM
 
 ### `repo.set`
 
-Params `{"path": "...", "profile": "<profile id>", "scope": {"branches": ["main"], "tags": false}, "method": "mailmap"}`; every key but `path` is optional, and only the keys given change. The repository must be one added through `add`. `profile` is an id from `profiles.get`; `""` goes back to automatic. `scope` replaces the whole scope: `branches` left out means every branch, `tags` left out means `true`, so `{}` means everything. `method` is `rewrite` or `mailmap`. Every other field of the repository's entry in `repos.json` is kept as the Mac app wrote it. Returns `{"path": ..., "choices": {...}}`. Fails with `That profile doesn't exist.`, `method must be rewrite or mailmap.`, or `Add this repository first.`.
+Params `{"path": "...", "profile": "<profile id>", "scope": {"branches": ["main"], "tags": false}, "method": "mailmap"}`; every key but `path` is optional, and only the keys given change. `dirtyAction` is `skip`, `stash`, `asIs`, or `commit`; anything else fails with `dirtyAction must be skip, stash, asIs, or commit.`. The repository must be one added through `add`. `profile` is an id from `profiles.get`; `""` goes back to automatic. `scope` replaces the whole scope: `branches` left out means every branch, `tags` left out means `true`, so `{}` means everything. `method` is `rewrite` or `mailmap`. Every other field of the repository's entry in `repos.json` is kept as the Mac app wrote it. Returns `{"path": ..., "choices": {...}}`. Fails with `That profile doesn't exist.`, `method must be rewrite or mailmap.`, or `Add this repository first.`.
 
 ```
 > {"id":5,"method":"repo.set","params":{"path":"/work/project","profile":"3F2A9C54-6B1D-4E8A-9C3B-5D7E1A2B4C60","scope":{"branches":["main"],"tags":false},"method":"mailmap"}}
@@ -320,7 +328,7 @@ No params. Answers `{"ok": true}` once every request queued before it has finish
 
 ## Left out of version 1
 
-- Setters: `profiles.set` (profiles stay read-only through `profiles.get`) and the uncommitted-changes action per repository. `settings.set` and `repo.set` (profile, scope, How to Clean) exist.
+- Setters: `profiles.set` (profiles stay read-only through `profiles.get`). `settings.set` and `repo.set` (profile, scope, How to Clean, uncommitted changes) exist.
 - Secrets scan, large files, the AI share chart, hooks, GitHub sign-in, Not Yours status, and automatic cleaning.
 
 ## For the Windows app

@@ -26,7 +26,7 @@ struct Params: Decodable {
     var push: Bool?, backup: Bool?
     var target: RequestID?
     var backupFolder: String?, backupsEnabled: Bool?, backupMode: String?, keepBackups: Int?
-    var profile: String?, scope: ScopeParams?, method: String?
+    var profile: String?, scope: ScopeParams?, method: String?, dirtyAction: String?
 }
 
 struct ScopeParams: Decodable { var branches: [String]?, tags: Bool? }
@@ -72,10 +72,11 @@ struct InspectionJSON: Encodable {
 struct ScopeJSON: Encodable { let branches: Null<[String]>, tags: Bool }
 /// The app's saved choices for one repository; the defaults when it has none.
 struct ChoicesJSON: Encodable {
-    let profile: Null<String>, scope: ScopeJSON, method: String
+    let profile: Null<String>, scope: ScopeJSON, method: String, dirtyAction: String
     init(_ r: StoredRepo?) {
         profile = Null(r?.profile?.uuidString); scope = ScopeJSON(branches: Null(r?.scope?.branches), tags: r?.scope?.tags ?? true)
         method = r?.method == "mailmap" ? "mailmap" : "rewrite"
+        dirtyAction = r?.dirtyAction.flatMap { ["stash", "asIs", "commit"].contains($0) ? $0 : nil } ?? "skip"
     }
 }
 struct RepoJSON: Encodable { let path: String, inspection: Null<InspectionJSON>, error: Null<String>, choices: ChoicesJSON }
@@ -178,7 +179,8 @@ public actor Server {
             // After an honored stop every git call is killed, so whatever error surfaces is the stop's doing.
             if flags.withLock({ $0.stopped.contains(id) }) { return Self.failure(id, "Stopped.") }
             return Self.failure(id, Workspace.message(error), code: (error as? RemoteAhead)?.gap == .diverged ? "diverged"
-                                : Workspace.message(error) == Engine.extraWorktreesProblem ? "worktrees" : nil)
+                                : Workspace.message(error) == Engine.extraWorktreesProblem ? "worktrees"
+                                : Workspace.message(error) == Engine.filesChanged ? "dirty" : nil)
         }
     }
 
@@ -265,8 +267,9 @@ public actor Server {
             let r = try await chosen(try need(p.path, "a path", method), ws, log)
             try needBackupFolder(p, ws)
             try await recoverAside(r, ws, log)
-            let o = try await ws.clean(r, push: p.push ?? false, backups: p.backup ?? true, log: log, events: events)
-            return ["path": AnyResult(value: o.path), "inspection": AnyResult(value: InspectionJSON(o.inspection)), "pushed": AnyResult(value: o.pushed)]
+            let o = try await ws.clean(r, push: p.push ?? false, backups: p.backup ?? true, useDirtyChoice: true, log: log, events: events)
+            return ["path": AnyResult(value: o.path), "inspection": AnyResult(value: InspectionJSON(o.inspection)), "pushed": AnyResult(value: o.pushed),
+                    "cleaned": AnyResult(value: o.cleaned)]
         case "undo":
             let r = try await chosen(try need(p.path, "a path", method), ws, log)
             try await recoverAside(r, ws, log)
@@ -290,7 +293,7 @@ public actor Server {
             return ProfilesJSON(profiles: ws.profiles?.profiles ?? [], defaultID: Null(ws.profiles?.defaultID))
         case "repo.set":
             let r = try await chosen(try need(p.path, "a path", method), ws, log)
-            try workspace.setRepo(r, profile: p.profile, scope: p.scope.map { Scope(branches: $0.branches, tags: $0.tags ?? true) }, method: p.method)
+            try workspace.setRepo(r, profile: p.profile, scope: p.scope.map { Scope(branches: $0.branches, tags: $0.tags ?? true) }, method: p.method, dirtyAction: p.dirtyAction)
             return ["path": AnyResult(value: r), "choices": AnyResult(value: ChoicesJSON(workspace.repos.first { $0.path == r }))]
         case "settings.get":
             return SettingsJSON(ws.settings)

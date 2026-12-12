@@ -4,7 +4,7 @@ import Foundation
 public struct StoredProfiles: Codable, Sendable { public var profiles: [Profile]; public var defaultID: UUID? }
 
 /// The fields of one repos.json entry that the engine side reads. The app keeps more; the file keeps them too.
-public struct StoredRepo: Decodable, Sendable { public var path: String; public var profile: UUID?; public var scope: Scope?; public var method: String? }
+public struct StoredRepo: Decodable, Sendable { public var path: String; public var profile: UUID?; public var scope: Scope?; public var method: String?; public var dirtyAction: String? }
 
 /// The backup settings the app saves in its defaults suite.
 public struct StoredSettings: Codable, Sendable {
@@ -28,7 +28,7 @@ public struct CleanEvents: Sendable {
     }
 }
 
-public struct CleanOutcome: Sendable { public var path: String; public var inspection: Inspection; public var pushed: Bool }
+public struct CleanOutcome: Sendable { public var path: String; public var inspection: Inspection; public var pushed: Bool; public var cleaned = true }
 
 /// The saved profiles, list, and settings, and the flows built on them, shared by the `repozest` commands and `repozest serve`.
 /// Reads the same profiles.json, repos.json, and defaults suite as the app. UserDefaults is thread-safe, hence unchecked.
@@ -160,10 +160,11 @@ public struct Workspace: @unchecked Sendable {
 
     /// Changes the saved choices of one listed repository, leaving every other field of its entry as the app wrote it.
     /// Nil leaves a choice alone; an empty `profile` goes back to automatic.
-    public mutating func setRepo(_ root: String, profile: String?, scope: Scope?, method: String?) throws {
+    public mutating func setRepo(_ root: String, profile: String?, scope: Scope?, method: String?, dirtyAction: String? = nil) throws {
         let chosen = profile.flatMap { id in profiles?.profiles.first { $0.id.uuidString.caseInsensitiveCompare(id) == .orderedSame } }
         if let profile, !profile.isEmpty, chosen == nil { throw Failure("That profile doesn't exist.") }
         if let method, !["rewrite", "mailmap"].contains(method) { throw Failure("method must be rewrite or mailmap.") }
+        if let dirtyAction, !["skip", "stash", "asIs", "commit"].contains(dirtyAction) { throw Failure("dirtyAction must be skip, stash, asIs, or commit.") }
         var entries = try rawEntries()
         guard let i = entries.firstIndex(where: { ($0 as? [String: Any])?["path"] as? String == root }), var entry = entries[i] as? [String: Any] else {
             throw Failure("Add this repository first.")
@@ -172,6 +173,7 @@ public struct Workspace: @unchecked Sendable {
         if profile != nil { entry["profile"] = chosen?.id.uuidString }
         if let scope { entry["scope"] = scope.isAll ? nil : try JSONSerialization.jsonObject(with: JSONEncoder().encode(scope)) }
         if let method { entry["method"] = method == "rewrite" ? nil : method }
+        if let dirtyAction { entry["dirtyAction"] = dirtyAction }
         entries[i] = entry
         try save(entries)
     }
@@ -218,56 +220,107 @@ public struct Workspace: @unchecked Sendable {
 
     /// Back up, save an undo point, clean, verify, and with `push` force-push: what `repozest clean` does.
     /// `confirmPush` is asked for the repository's name before the force-push; nil goes ahead.
-    public func clean(_ path: String, push: Bool, backups: Bool, confirmPush: (@Sendable (String) async -> Bool)? = nil,
+    /// `useDirtyChoice` acts on the repository's saved choice for uncommitted changes, as the app does; without it
+    /// (the command line) a rewrite of a repository with tracked changes is refused.
+    public func clean(_ path: String, push: Bool, backups: Bool, useDirtyChoice: Bool = false, confirmPush: (@Sendable (String) async -> Bool)? = nil,
                       log: @escaping Log, events: CleanEvents = CleanEvents()) async throws -> CleanOutcome {
         try needBackupFolder(backups)
         let r = try await root(path, log: log)
         let (e, p) = await engine(for: r, backups: backups, log: log)
-        guard p.identity.isSet else { throw Failure("The \(p.label) profile has no name and email. Set them in the RepoZest app.") }
-        events.say("Profile \(p.label): commits become \(p.identity.line)")
+        let saved = repos.first { $0.path == r }
+        var action: String?   // nil: nothing uncommitted, or the caller doesn't act on the choice
+        if useDirtyChoice, try await !e.git(r, Engine.trackedChanges).isEmpty { action = saved?.dirtyAction ?? "skip" }
+        if action == "skip" { throw Failure(Engine.filesChanged) }
+        guard action == "asIs" || p.identity.isSet else { throw Failure("The \(p.label) profile has no name and email. Set them in the RepoZest app.") }
+        if action != "asIs" { events.say("Profile \(p.label): commits become \(p.identity.line)") }
         events.status("Checking the remote")
         if await e.writeAccess(r) == .no { throw Failure(Self.notYours) }
-        do { try await e.checkRemoteNotAhead(r) } catch let gap as RemoteAhead where gap.gap == .behind {
-            events.say("Catching up with the remote first.")
-            try await Task { try await e.takeRemote(r) }.value   // its own task: a stop must not kill git halfway through moving branches
-            try await e.checkRemoteNotAhead(r)
+        if action == "asIs" { return try await pushAsIs(r, e, push: push, confirmPush: confirmPush, events: events) }
+        let mailmap = saved?.method == "mailmap"
+        var aside = false
+        // Its own tasks: a stop must not kill git halfway through moving changes out of the tree or back into it.
+        if action == "stash" {
+            events.status("Setting your changes aside")
+            aside = try await Task { try await e.setAside(r) }.value != nil
         }
-        // The app's How to Clean choice: a .mailmap and a normal push, never a rewrite or force-push.
-        if repos.first(where: { $0.path == r })?.method == "mailmap" {
-            try await passPointOfNoReturn(events)   // no undo point here: the commit and push are not stopped halfway
-            events.status("Writing .mailmap")
-            let n = try await e.writeMailmap(r)
-            events.say(n == 0 ? ".mailmap already credits every address." : "Added \(plural(n, "line", "lines")) to .mailmap and committed it.")
-            if p.setRepoEmail { try await e.setLocalIdentity(r) }
-            let i = try await e.inspect(r, withStatus: false)
-            guard push, !i.origin.isEmpty else { events.say("Not pushed."); return CleanOutcome(path: r, inspection: i, pushed: false) }
-            events.status("Pushing")
-            let result = try await e.push(r, force: false)
-            guard result == .ok else { throw Failure("Push failed: \(result)") }
-            events.say("Pushed.")
-            return CleanOutcome(path: r, inspection: i, pushed: true)
+        let i: Inspection
+        do {
+            do { try await e.checkRemoteNotAhead(r) } catch let gap as RemoteAhead where gap.gap == .behind {
+                events.say("Catching up with the remote first.")
+                try await Task { try await e.takeRemote(r) }.value   // its own task: a stop must not kill git halfway through moving branches
+                try await e.checkRemoteNotAhead(r)
+            }
+            if action == "commit" {
+                try Task.checkCancellation()
+                events.status("Committing changes")
+                try await Task { try await e.commitAll(r) }.value
+            }
+            // The app's How to Clean choice: a .mailmap and a normal push, never a rewrite or force-push.
+            if mailmap {
+                try await passPointOfNoReturn(events)   // no undo point here: the commit and push are not stopped halfway
+                events.status("Writing .mailmap")
+                let n = try await e.writeMailmap(r)
+                events.say(n == 0 ? ".mailmap already credits every address." : "Added \(plural(n, "line", "lines")) to .mailmap and committed it.")
+                if p.setRepoEmail { try await e.setLocalIdentity(r) }
+            } else {
+                // Refused before the backup and undo point, not after them.
+                guard try await e.git(r, Engine.trackedChanges).isEmpty else { throw Failure(Engine.filesChanged) }
+                try await safetyCopy(r, e, events)
+                try await passPointOfNoReturn(events)
+                events.status("Cleaning history")
+                try await e.rewrite(r)
+                if p.signCommits, await e.canSign(r) { events.status("Signing commits"); try await e.resign(r) }
+                events.status("Checking the result")
+                let verified = try await e.inspect(r)
+                guard verified.isClean else { throw Failure("Verification failed, so nothing was pushed. Run repozest undo \(r) to put it back.") }
+                if p.setRepoEmail { try await e.setLocalIdentity(r) }
+                events.say("Verified clean. \(plural(verified.analysis.kept, "other person keeps", "other people keep", english: true)) their credit.")
+            }
+        } catch {
+            if aside {
+                // One error must also say where the set-aside changes are.
+                do { try await Task { try await e.putBack(r) }.value } catch let back {
+                    throw Failure("\(Self.message(error))\n\(Self.message(back))")
+                }
+            }
+            throw error
         }
-        // Refused before the backup and undo point, not after them.
-        guard try await e.git(r, Engine.trackedChanges).isEmpty else { throw Failure(Engine.filesChanged) }
-        try await safetyCopy(r, e, events)
-        try await passPointOfNoReturn(events)
-        events.status("Cleaning history")
-        try await e.rewrite(r)
-        if p.signCommits, await e.canSign(r) { events.status("Signing commits"); try await e.resign(r) }
-        events.status("Checking the result")
-        let i = try await e.inspect(r)
-        guard i.isClean else { throw Failure("Verification failed, so nothing was pushed. Run repozest undo \(r) to put it back.") }
-        if p.setRepoEmail { try await e.setLocalIdentity(r) }
-        events.say("Verified clean. \(plural(i.analysis.kept, "other person keeps", "other people keep", english: true)) their credit.")
+        if aside {
+            events.status("Putting your changes back")
+            try await Task { try await e.putBack(r) }.value
+            events.say("Your uncommitted changes are back.")
+        }
+        i = try await e.inspect(r, withStatus: !mailmap || useDirtyChoice)
         guard push, !i.origin.isEmpty else { events.say("Not pushed."); return CleanOutcome(path: r, inspection: i, pushed: false) }
-        let big = try await e.largeFiles(r)
-        if !big.isEmpty { throw Failure("Not pushed: \(big.map(\.path).joined(separator: ", ")) exceed GitHub's 100 MB limit.") }
-        if let confirmPush, !(await confirmPush((r as NSString).lastPathComponent)) { events.say("Not pushed."); return CleanOutcome(path: r, inspection: i, pushed: false) }
+        if !mailmap {
+            let big = try await e.largeFiles(r)
+            if !big.isEmpty { throw Failure("Not pushed: \(big.map(\.path).joined(separator: ", ")) exceed GitHub's 100 MB limit.") }
+            if let confirmPush, !(await confirmPush((r as NSString).lastPathComponent)) { events.say("Not pushed."); return CleanOutcome(path: r, inspection: i, pushed: false) }
+        }
         events.status("Pushing")
-        let result = try await e.push(r)
+        let result = try await mailmap ? e.push(r, force: false) : e.push(r)
         guard result == .ok else { throw Failure("Push failed: \(result)") }
         events.say("Pushed.")
         return CleanOutcome(path: r, inspection: i, pushed: true)
+    }
+
+    /// The "Force-push as is, without cleaning" choice: nothing is rewritten, and the uncommitted changes stay where they are.
+    /// Commits on the remote that this copy lacks still refuse the push.
+    private func pushAsIs(_ r: String, _ e: Engine, push: Bool, confirmPush: (@Sendable (String) async -> Bool)?,
+                          events: CleanEvents) async throws -> CleanOutcome {
+        let i = try await e.inspect(r)
+        func unpushed() -> CleanOutcome { events.say("Not pushed."); return CleanOutcome(path: r, inspection: i, pushed: false, cleaned: false) }
+        guard push, !i.origin.isEmpty else { return unpushed() }
+        try await e.checkRemoteNotAhead(r)
+        let big = try await e.largeFiles(r)
+        if !big.isEmpty { throw Failure("Not pushed: \(big.map(\.path).joined(separator: ", ")) exceed GitHub's 100 MB limit.") }
+        if let confirmPush, !(await confirmPush((r as NSString).lastPathComponent)) { return unpushed() }
+        try await passPointOfNoReturn(events)
+        events.status("Pushing")
+        let result = try await e.push(r)
+        guard result == .ok else { throw Failure("Push failed: \(result)") }
+        events.say("Pushed as is. This was not a verified clean.")
+        return CleanOutcome(path: r, inspection: i, pushed: true, cleaned: false)
     }
 
     /// `confirm` is asked with the undo point's date; nil goes ahead. Returns false when declined.
