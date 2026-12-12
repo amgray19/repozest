@@ -1,4 +1,44 @@
-# RepoZest: Mac to Windows handoff
+# RESUME HERE: cross-machine handoff
+
+This file is the one place a session on the Mac and a session on Windows hand work to each other. Git carries it, so `git pull` is the whole sync.
+
+## Rules
+
+1. **Read the newest block first**, before changing code. It is the block at the top of "Blocks" below.
+2. **Add a new block at the top on every pause, shutdown, or handoff**, then commit and push it. Never edit an earlier block; a newer one supersedes it.
+3. **Repository evidence beats the block.** If HEAD, the files, or a test result disagree with it, trust the repository and say so in the new block.
+4. **`checked:` means you measured it yourself** (test output, a count, a rendered screen). Anything you are passing along goes under `reported only:`.
+5. **Next move is one action.** Start it with `_needs you_` when the owner has to act.
+6. **Nothing private goes here.** This repository is public: no tokens, no email addresses, no machine paths outside the repository, no account names.
+7. **Write `none` rather than omit a field.**
+
+## Template
+
+Copy this to the top of "Blocks" and fill it in. Get the HEAD line from `git log -1 --format="%h"` and `git branch --show-current`; do not type the sha by hand.
+
+```
+## RESUME HERE (<machine: Mac|Windows> <command> YYYY-MM-DD HH:MM)
+- **Agent:** claude|codex · <model>
+- **HEAD:** <short sha> · <branch>
+- **In flight:** what is mid-air, with repository-relative paths in backticks.
+- **Done this block:** one bullet per item; add `[uncommitted]` to anything not in a commit.
+- **Verified:** `checked:` ... · `reported only:` ...
+- **Next move:** ONE exact action. `_needs you_` first if the owner must act.
+- **Do not stage:** dirty paths that are not yours, or `none`.
+- **Watch out:** running processes, CI state, gates, blockers, or `none`.
+```
+
+## Blocks
+
+## RESUME HERE (Windows handoff 2026-12-11, combined)
+- **Agent:** claude · claude-sonnet-5-5
+- **HEAD:** 3c9b412 · windows-handoff (local, not pushed)
+- **In flight:** none
+- **Done this block:** combined the two blocks below; added `CLAUDE.md`; committed the three line-ending test fixes.
+- **Verified:** `checked:` Swift 6.4.3, native build system, Git Bash: 303 tests, 16 failing, 27 issues. `logRedactsCredentialsSplitAcrossReads` passes there and fails from PowerShell with `sleep: command not found`, which splits the line the test feeds in: a test harness problem. `aScanOrTrimNeverDeletesThroughALinkedUndoFolder` now passes. `cancelStopsACleanAndLeavesTheRepositoryUntouched` and `cancelAfterThePointOfNoReturnIsRefusedAndTheCleanFinishes` fail in the full run and pass alone (likely load timing, not proven). Error 32 seen in `aScopedRunDropsTheSavedCopy...`; the non-ASCII path test fails with error 2 (file not found). `aFailedWriteBack...` produces no failure to test, as the Mac block predicted. The symlink tests fail on link-target or mode checks, not on creating links. `reported only:` the Windows app has not been launched.
+- **Next move:** make the splitter in `logRedactsCredentialsSplitAcrossReads` need no external tool.
+- **Do not stage:** none
+- **Watch out:** the Mac block's skip verdicts are not applied. Read each real failure first.
 
 ## RESUME HERE (mac-handoff, 2026-12-11)
 
@@ -31,7 +71,7 @@
 
 ---
 
-## 1. Bridge methods today, and what still needs engine work
+### 1. Bridge methods today, and what still needs engine work
 
 **Exist now (protocol 1, 18 methods):** `hello`, `list`, `add`, `remove`, `scan`, `inspect`, `preview`, `clean`, `undo`, `combine`, `cancel`, `worktrees.list`, `worktrees.remove`, `profiles.get`, `settings.get`, `settings.set`, `repo.set`, `shutdown`.
 
@@ -48,7 +88,7 @@
 
 The Windows screens that need no new method (look, header, How to Clean, Preview, Undo, Authors list, worktrees, backup settings) are step 2 of that list and can proceed now.
 
-## 2. Windows engine state, seen from the Mac
+### 2. Windows engine state, seen from the Mac
 
 **Built and covered on the Mac side:**
 - `repozest serve` (Windows stdio, no BOM) and the `RepoZestCLI` product, which builds as `RepoZestCLI.exe` on Windows.
@@ -64,13 +104,13 @@ The Windows screens that need no new method (look, header, How to Clean, Preview
 
 **Open engine question the reading raised (not a test):** `removeSecrets` and `putBack` call `createSymbolicLink` for a secret that is a link. On Windows that needs Developer Mode or admin rights, so a repository with real symlinks (Git for Windows with `core.symlinks`) would throw at put-back. Decide: log and skip links on Windows, or document the requirement. File it with the engine backlog; do not fix it inside a test change.
 
-## 3. The two open questions at the end of `windows-ui.md`
+### 3. The two open questions at the end of `windows-ui.md`
 
 **Python: require python.org's, do not bundle (for now).** Reasons: the brief already decides it ("Python comes from python.org", and the Words table says so); `hello.setup` already reports Python with a fix button, and the user needs Git for Windows anyway, so one more setup line is not a new class of step; a bundled interpreter makes every Python security patch a Store resubmission; and `git-filter-repo` needs only the standard library. The cost is a first-run step, which hurts conversion, so make the setup item's fix button open the download page. Two things to check before locking it: the Store's rules for bundled interpreters (not checked here), and that the engine's "absolute PATH, `.exe` only" lookup does not pick up the Microsoft Store `python.exe` stub in `WindowsApps` (it is a zero-byte alias, not a real interpreter). Revisit bundling only if first-run setup completion is measurably the leak.
 
 **Windows CI to a newer Swift: no, not now.** `windows.yml` pins 6.2 and `Package.swift` needs 6.2. Moving buys nothing until the 16 failures are sorted and `createExclusive` has compiled once; a toolchain change on top would blur which change broke what. Move only for a concrete reason (a fix you need), as its own change, with the owner's OK, since it is a workflow edit. This handoff does not touch the workflow.
 
-## 4. The 16 failing tests
+### 4. The 16 failing tests
 
 Verdicts are from reading each test and the code it calls. None is confirmed against a Windows failure message. Rule of thumb used: a test whose whole point is a POSIX mode bit or a symlink gets `#if !os(Windows)`; a test with a Windows analogue gets a Windows branch; a test I cannot explain by reading is not skipped until you see why it fails.
 
@@ -101,7 +141,7 @@ Verdicts are from reading each test and the code it calls. None is confirmed aga
 
 Skipping rows 2 to 10 leaves the "never follow a link, never widen a mode" behaviors tested only on the Mac. Windows' own link rule is covered by `junctionsAreNeverFollowed`; the permission rules have no Windows meaning.
 
-## 5. The next engine method: dirty choices
+### 5. The next engine method: dirty choices
 
 First item of Part 2, step 3. It unblocks the Next Run card (Include in next run, the four uncommitted-changes choices, Clean Now, Push Only). Today `clean` refuses a repository with tracked changes (`Files changed after RepoZest checked this repository...`), and `add` writes `"dirtyAction": "skip"`, the field the Mac app already reads. The Mac's values are `skip`, `stash`, `asIs`, `commit` (`DirtyAction` in `Sources/RepoZest/AppModel.swift`).
 
@@ -117,3 +157,27 @@ First item of Part 2, step 3. It unblocks the Next Run card (Include in next run
 - The `clean` result gains `cleaned` (`true` for every path but `asIs`). Nothing is renamed or removed.
 
 Reuse the engine's `setAside` and `putBack`; do not reimplement either in C#. Tests go in `ServeTests.swift` and, for the client, `MainViewModelTests.cs`. The Windows put-back goes through `createExclusive`, so land the section 2 check first.
+
+## RESUME HERE (Windows first handoff 2026-12-11)
+- **Agent:** claude · Sonnet 5.5
+- **HEAD:** 55ec150 · main (this file is added on `windows-handoff-draft`)
+- **In flight:** Windows test fixes, in a local clone only and not pushed: `Tests/RepoZestCoreTests/EngineTests.swift` (`Fixture.make` sets `core.autocrlf` false), `PreflightEngineFixTests.swift` and `PreflightReviewFixTests.swift` (Python edit callbacks write bytes). The three edit-survival tests pass with them.
+- **Done this block:**
+  - Read CI run 48917703678 (Windows, failed): 303 tests, 25 issues, and the package compiles, so the `mode_t` break is gone.
+  - Ran `swift test --build-system native` on a Windows 11 PC with Swift 6.4.3: 29 issues before the two test fixes, 25 after. [uncommitted]
+  - Added this file and `CLAUDE.md` on `windows-handoff-draft`. [uncommitted]
+- **Verified:** `checked:` the edit-survival failures were line endings in the tests (Python text mode writes `\r\n`; git `autocrlf` writes `\r\n`), not an engine bug; the three tests pass after the fixes. `checked:` Windows has Git, Python 3.13 from python.org, .NET 8.0.428, Visual Studio 2022 with MSVC, and Developer Mode on. `reported only:` the app window has not been built or launched on Windows by anyone.
+- **Next move:** Mac session reads the 16 still-failing tests below and decides which become `#if !os(Windows)` skips and which are engine bugs. Then Windows session builds `windows/RepoZest.sln` and writes `docs/design/windows-first-look.md`.
+- **Do not stage:** nothing on `main`. The three test files above are a draft, not reviewed.
+- **Watch out:** `swift test` fails to start with the default build system on this PC because a leftover `Platforms/6.2.4` folder collides with Swift 6.4.3 (Android platform registered twice); use `--build-system native`. CI is on a different Swift than 6.4.3, so a Windows-only difference may be the toolchain. Moving CI to a newer toolchain is a workflow edit and needs the owner's OK.
+
+### The 16 tests still failing on Windows (same groups as CI)
+
+| Group | Tests | Likely cause |
+|---|---|---|
+| Symlinks and mode bits | `aDanglingSecretLinkIsRestoredAsALink`, `aSecretThatIsALinkComesBackAsALink…`, `aSymlinkOnDiskIsNeverRemovedOrRecreatedByPutBack`, `aSavedModeForAFileThatIsGoneOrIsALinkIsSkippedAndNeverFollowed`, `aHeldExecutableSecretKeepsItsExecuteBitThroughPutBack`, `anUntrackedExecutableSecretKeepsItsExecuteBit`, `aTrackedSecretKeptAt0600…`, `aRestoredFileWithAnUnreadableMode…` | Windows has no execute bit, and symlinks need rights. Probably test assumptions. |
+| File in use (error 32) | `aScanOrTrimNeverDeletesThroughALinkedUndoFolder`, `aScopedRunDropsTheSavedCopy…`, `aDifferentFileAtThePathKeepsTheSavedCopy…`, `leftoverSavedCopiesAreNamedInTheLog…` | Something holds `.env` or `.bundle` open during delete or replace. Unknown: this PC or a real engine problem. |
+| Write-back failure | `aFailedWriteBackKeepsTheEditedSecretOwnerOnly…` | Probably forces failure with `chmod`, which Windows ignores. |
+| Non-ASCII path | `aThrowAfterTheHoldStillPutsTheNestedSecretBackAtItsMode` (`dir one/ключ.env`) | File missing after hold and put-back. Possibly a real Unicode path bug. |
+| Venv listing | `venvNamesInGitAndTrackedFilesAreBackedUp` | Not line endings. Not yet diagnosed. |
+| Log redaction | `logRedactsCredentialsSplitAcrossReads` | Not yet read. If it is a real bug, a credential could reach a log on Windows. Look at this first. |
