@@ -107,7 +107,8 @@ public sealed record BackupEntry(string Name, string Path, DateTimeOffset? Date)
 {
     public string Title => Date is { } d ? d.ToLocalTime().ToString("g") : Name;
 }
-public sealed record SafetyResult(string Path, string Hook, string? HookReason, IReadOnlyList<BackupEntry> Backups);
+public sealed record SafetyResult(string Path, string Hook, string? HookReason, IReadOnlyList<BackupEntry> Backups, IReadOnlyList<string> Branches);
+public sealed record ShareResult(int Commits, int AiCommits, int Percent, IReadOnlyDictionary<string, int> ByTool);
 public sealed record RestoreResult(string Path, string? Replaced, Inspection Inspection);
 public sealed record SecretItem(string Id, string Kind, string Label, string Path, string Preview);
 public sealed record SecretsResult(string Path, IReadOnlyList<SecretItem> Findings);

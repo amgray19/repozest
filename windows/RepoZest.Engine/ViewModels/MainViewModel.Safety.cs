@@ -64,6 +64,7 @@ public sealed partial class MainViewModel
         HookReason = safety.HookReason ?? "";
         Hook = safety.Hook;
         Backups = safety.Backups;
+        LocalBranches = safety.Branches;
     }
 
     public async Task SetHookAsync(bool on)

@@ -16,6 +16,10 @@ Before rewriting anything, RepoZest backs the repository up, saves an undo point
 
 Cleaned commits are credited to your profile: the name and email at the bottom of the sidebar. Set it, and any other addresses you have used, in Settings > Profiles.
 
+## Before you start
+
+**Setup Check…** in the Repository menu checks Git for Windows, Python 3, git-filter-repo, your Git identity, and the backup folder. If Git or Python is missing, install Git for Windows from git-scm.com and Python 3 from python.org (the Microsoft Store version of Python doesn't work), then choose **Check Again**.
+
 # What a Clean Changes
 
 `id: changes` `icon: BranchFork`
@@ -36,7 +40,7 @@ Rewriting a commit changes its hash, and every commit after it. That is why a cl
 
 Tags move with the history when **Include tags** is on. Turn it off to keep release tags pointing at the history they were made from.
 
-**All branches** cleans every local branch.
+**All branches** cleans every local branch. Choose one branch from the same menu to clean only that one.
 
 ## The other method: .mailmap
 
@@ -62,7 +66,7 @@ A profile is an identity commits are credited to: a name, an email, and the othe
 
 **Other Email Addresses** lists addresses whose commits become this profile's. A profile only claims its own addresses: another profile's addresses are kept like anyone else's.
 
-**Folders** assigns a profile by location. Repositories inside these folders use this profile, and the closest folder wins.
+**Folders** assigns a profile by location. Repositories inside these folders use this profile, and the closest folder wins. You can also pick a profile for any one repository from the line under its name.
 
 **Set this identity in each repository it cleans** writes the profile's name and email into each repository's Git settings, so new commits there carry it even when your global Git setting is different.
 
@@ -99,6 +103,8 @@ Each repository's **Uncommitted changes** setting decides what happens when file
 **Preview Changes…** (Ctrl+Shift+P) lists every commit a clean would change and how: the author before and after, and the lines that will be removed. Nothing is changed by looking.
 
 **Test in a Copy**, in the preview, cleans a temporary copy of the repository exactly as the real clean would, then checks the result against the preview. Your repository isn't touched. When it says **The test copy came out exactly as listed, with no AI lines left**, the real clean will do the same.
+
+The **AI in This History** card shows how much of the repository's history involved AI tools, as author, co-author, or footer.
 
 # Backups, Undo, and Restore
 
@@ -176,3 +182,5 @@ RepoZest recognizes AI tools by their bot addresses and GitHub bot names, never 
 **Changes couldn't be put back.** If set-aside changes conflict with the cleaned history, they stay saved, and the message says the command that brings them back.
 
 **Something looks wrong after a clean.** **Undo Last Clean** puts the repository back exactly as it was, for 7 days. After that, use **Restore from Backup**.
+
+**A tool is missing.** **Setup Check…** in the Repository menu shows what's installed and what's missing, with where to get it.

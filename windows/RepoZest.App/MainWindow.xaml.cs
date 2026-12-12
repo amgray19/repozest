@@ -142,6 +142,71 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    void OnProfilesOpening(object? sender, object e)
+    {
+        var menu = (MenuFlyout)sender!;
+        menu.Items.Clear();
+        void Choice(string text, string id, bool on)
+        {
+            var item = new RadioMenuFlyoutItem { Text = text, IsChecked = on, IsEnabled = Vm.IsIdle };
+            item.Click += async (_, _) => await Vm.SetProfileAsync(id);
+            menu.Items.Add(item);
+        }
+        Choice("Automatic (by folder)", "", Vm.ProfileChoice is null);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        foreach (var p in Vm.ProfileList)
+            Choice($"{p.Label}: {p.Identity.Email}", p.Id, string.Equals(p.Id, Vm.ProfileChoice, StringComparison.OrdinalIgnoreCase));
+    }
+
+    void OnBranchesOpening(object? sender, object e)
+    {
+        var menu = (MenuFlyout)sender!;
+        menu.Items.Clear();
+        void Choice(string text, string? branch, bool on)
+        {
+            var item = new RadioMenuFlyoutItem { Text = text, IsChecked = on, IsEnabled = Vm.IsIdle };
+            item.Click += async (_, _) => await Vm.SetBranchAsync(branch);
+            menu.Items.Add(item);
+        }
+        Choice("All branches", null, Vm.Branches is null);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        foreach (var b in Vm.LocalBranches) Choice(b, b, Vm.Branches is [var only] && only == b);
+    }
+
+    /// "Before You Start": what the engine found, with the Mac's wording.
+    async void OnSetupCheck(object sender, RoutedEventArgs e)
+    {
+        while (await Vm.CheckSetupAsync())
+        {
+            var panel = new StackPanel { Spacing = 12, Width = 460 };
+            panel.Children.Add(new TextBlock { Text = "RepoZest works with tools already on your PC. Here's what it found.", TextWrapping = TextWrapping.WrapWholeWords, Opacity = 0.75 });
+            foreach (var item in Vm.SetupItems)
+            {
+                var mark = new FontIcon { Glyph = item.Ok ? "\uE73E" : "\uE7BA", Foreground = (Brush)Application.Current.Resources[item.Ok ? "GreenBrush" : "OrangeBrush"], VerticalAlignment = VerticalAlignment.Top };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(mark, item.Ok ? "Ready" : "Needs attention");
+                panel.Children.Add(new StackPanel
+                {
+                    Orientation = Orientation.Horizontal, Spacing = 12,
+                    Children =
+                    {
+                        mark,
+                        new StackPanel { Width = 420, Children =
+                        {
+                            new TextBlock { Text = item.Title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
+                            new TextBlock { Text = item.Detail, TextWrapping = TextWrapping.Wrap, Opacity = 0.75, FontSize = 13, IsTextSelectionEnabled = true },
+                        } },
+                    },
+                });
+            }
+            var dialog = new ContentDialog
+            {
+                XamlRoot = Content.XamlRoot, Title = "Before You Start", Content = new ScrollViewer { Content = panel },
+                PrimaryButtonText = "Check Again", CloseButtonText = "Done", DefaultButton = ContentDialogButton.Close,
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        }
+    }
+
     async void OnStripLarge(object sender, RoutedEventArgs e)
     {
         var repo = Vm.SelectedRepo;
@@ -173,8 +238,6 @@ public sealed partial class MainWindow : Window
     async void OnTags(object sender, RoutedEventArgs e) => await Vm.SetMethodAsync(Vm.CleanMethod, ((CheckBox)sender).IsChecked == true);
 
     async void OnDirtyAction(object sender, RoutedEventArgs e) => await Vm.SetDirtyActionAsync((string)((FrameworkElement)sender).Tag);
-
-    async void OnAllBranches(object sender, RoutedEventArgs e) => await Vm.SetMethodAsync(Vm.CleanMethod, Vm.IncludeTags, allBranches: true);
 
     async void OnWorktrees(object sender, RoutedEventArgs e)
     {

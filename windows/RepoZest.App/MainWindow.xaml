@@ -58,6 +58,7 @@
                     </MenuFlyoutItem.KeyboardAccelerators>
                 </MenuFlyoutItem>
                 <MenuFlyoutSeparator />
+                <MenuFlyoutItem Text="Setup Check..." Click="OnSetupCheck" AutomationProperties.Name="Setup Check" />
                 <MenuFlyoutItem Text="Clean Now" Click="OnClean" IsEnabled="{x:Bind Vm.CanCleanSelected, Mode=OneWay}" AutomationProperties.Name="Clean Now" />
                 <MenuFlyoutItem Text="Clean and Push" Click="OnCleanPush" IsEnabled="{x:Bind Vm.CanPushSelected, Mode=OneWay}" AutomationProperties.Name="Clean and Push" />
                 <MenuFlyoutItem Text="Preview Changes" Click="OnPreview" IsEnabled="{x:Bind Vm.CanCleanSelected, Mode=OneWay}" AutomationProperties.Name="Preview Changes">
@@ -254,6 +255,9 @@
                             <TextBlock Text="{x:Bind Vm.SelectedRepo.Remote, Mode=OneWay}" Style="{StaticResource Text}" FontSize="12" Foreground="{ThemeResource BrandTextBrush}" IsTextSelectionEnabled="True" TextWrapping="Wrap" />
                             <TextBlock Text="{x:Bind Vm.SelectedRepo.DisplayPath, Mode=OneWay}" Style="{StaticResource Caption}" IsTextSelectionEnabled="True" TextWrapping="Wrap" />
                             <HyperlinkButton Content="Show in File Explorer" Click="OnReveal" FontSize="12" Padding="0,4" />
+                            <DropDownButton Content="{x:Bind Vm.ProfileButton, Mode=OneWay}" HorizontalAlignment="Left" FontSize="12" AutomationProperties.Name="Profile">
+                                <DropDownButton.Flyout><MenuFlyout Opening="OnProfilesOpening" /></DropDownButton.Flyout>
+                            </DropDownButton>
                         </StackPanel>
 
                         <!-- Status -->
@@ -351,8 +355,9 @@
                                 <RadioButton GroupName="Method" Content="Add a .mailmap (no force-push)" Tag="mailmap" IsChecked="{x:Bind Vm.IsMailmap, Mode=OneWay}" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" Click="OnMethod" />
                                 <TextBlock Text="{x:Bind Vm.MethodExplanation, Mode=OneWay}" Style="{StaticResource Text}" FontSize="13" Foreground="{ThemeResource SecondaryBrush}" />
                                 <StackPanel Orientation="Horizontal" Spacing="12" Visibility="{x:Bind Vm.IsRewrite, Mode=OneWay}">
-                                    <TextBlock Text="{x:Bind Vm.BranchesLabel, Mode=OneWay}" Style="{StaticResource Text}" FontSize="13" VerticalAlignment="Center" />
-                                    <Button Content="All Branches" Click="OnAllBranches" Visibility="{x:Bind Vm.HasBranchChoice, Mode=OneWay}" />
+                                    <DropDownButton Content="{x:Bind Vm.BranchesLabel, Mode=OneWay}" AutomationProperties.Name="Branches to clean">
+                                        <DropDownButton.Flyout><MenuFlyout Opening="OnBranchesOpening" /></DropDownButton.Flyout>
+                                    </DropDownButton>
                                     <CheckBox Content="Include tags" IsChecked="{x:Bind Vm.IncludeTags, Mode=OneWay}" Click="OnTags" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" ToolTipService.ToolTip="Leave tags out to keep release tags pointing at the history they were made from" />
                                 </StackPanel>
                             </StackPanel>
@@ -397,6 +402,30 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                                 <TextBlock Text="{x:Bind Vm.SecretsNote, Mode=OneWay}" Style="{StaticResource Text}" FontSize="13" Foreground="{ThemeResource SecondaryBrush}" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- AI in this history -->
+                        <Border Style="{StaticResource Card}" Visibility="{x:Bind Vm.HasShare, Mode=OneWay}">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="AI in This History" Style="{StaticResource Text}" FontWeight="SemiBold" />
+                                <TextBlock Text="{x:Bind Vm.ShareSummary, Mode=OneWay}" Style="{StaticResource Text}" FontSize="13" />
+                                <ItemsControl ItemsSource="{x:Bind Vm.ShareRows, Mode=OneWay}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:ShareRow">
+                                            <Grid ColumnSpacing="12" Padding="0,4">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="160" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="100" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{x:Bind Tool}" Style="{StaticResource Text}" FontSize="13" />
+                                                <ProgressBar Grid.Column="1" Value="{x:Bind Percent}" Maximum="100" VerticalAlignment="Center" AutomationProperties.Name="{x:Bind Tool}" />
+                                                <TextBlock Grid.Column="2" Text="{x:Bind Count}" Style="{StaticResource Caption}" FontSize="13" HorizontalAlignment="Right" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                             </StackPanel>
                         </Border>
 

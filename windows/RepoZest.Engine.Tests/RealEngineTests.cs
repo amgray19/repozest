@@ -308,4 +308,25 @@ public class RealEngineTests
         Assert.True(await vm.RestoreAsync(Assert.Single(vm.Backups)), vm.ErrorMessage);
         Assert.Equal(1, vm.SelectedRepo!.Inspection!.AiLines);
     }
+
+    [RealEngineFact]
+    public async Task TheDetailPageShowsSetupBranchesAndTheShareOfAiWork()
+    {
+        using var sandbox = new Sandbox();
+        sandbox.MakeRepository();
+        await using var vm = new ViewModels.MainViewModel(sandbox.Start, a => a());
+        await vm.InitializeAsync();
+        await vm.AddAsync([sandbox.Repo]);
+        vm.SelectedRepo = Assert.Single(vm.Repos);
+        await vm.LoadDetailsAsync();
+
+        Assert.Null(vm.ErrorMessage);
+        Assert.Equal("main", Assert.Single(vm.LocalBranches));
+        Assert.StartsWith("33% of 3 commits", vm.ShareSummary);
+        Assert.NotEmpty(vm.ShareRows);
+        await vm.SetBranchAsync("main");
+        Assert.Equal("main", vm.BranchesLabel);
+        Assert.True(await vm.CheckSetupAsync());
+        Assert.NotEmpty(vm.SetupItems);
+    }
 }

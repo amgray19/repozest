@@ -79,6 +79,7 @@ public sealed partial class MainViewModel
         UndoPoint = null;
         ShowWorktrees = false;
         ClearSafety();
+        ClearMore();
     }
 
     static AuthorRow Row(AuthorInfo a)
@@ -105,6 +106,7 @@ public sealed partial class MainViewModel
             Branches = result.Choices?.Scope?.Branches;
             UndoPoint = result.UndoPoint;
             await LoadSafetyAsync(repo);
+            await LoadMoreAsync(repo, result.Choices?.Profile);
         }
         catch (EngineException e)
         {

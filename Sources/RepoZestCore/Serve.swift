@@ -301,7 +301,9 @@ public actor Server {
             case .installed: hook = "installed"
             case .blocked(let why): hook = "blocked"; reason = why
             }
+            let branches = (try? await e.git(r, ["for-each-ref", "--format=%(refname:short)", "refs/heads"]))?.split(separator: "\n").map(String.init) ?? []
             return ["path": AnyResult(value: r), "hook": AnyResult(value: hook), "hookReason": AnyResult(value: Null(reason)),
+                    "branches": AnyResult(value: branches),
                     "backups": AnyResult(value: e.backups(r).map { BackupJSON(name: $0.name, path: $0.path, date: Null($0.date)) })]
         case "restore":
             let r = try await chosen(try need(p.path, "a path", method), ws, log)

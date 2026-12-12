@@ -106,6 +106,11 @@ public sealed class ServeClient : IAsyncDisposable
 
     public Task<SecretsResult> ScanSecretsAsync(string path, CancellationToken ct = default) => CallAsync<SecretsResult>("secrets.scan", new { path }, ct);
 
+    public Task<ShareResult> ShareAsync(string path, CancellationToken ct = default) => CallAsync<ShareResult>("share", new { path }, ct);
+
+    public Task SetRepoProfileAsync(string path, string profile, CancellationToken ct = default) =>
+        CallAsync<JsonElement>("repo.set", new { path, profile }, ct);
+
     public Task<TrialOutcome> TrialAsync(string path, CancellationToken ct = default) => CallAsync<TrialOutcome>("trial", new { path }, ct);
 
     public Task<UndoResult> UndoAsync(string path, CancellationToken ct = default) =>

@@ -304,7 +304,7 @@ A push that fails, here or in `clean`, answers with `code` `tooLarge`, `protecte
 
 ### `safety.get` and `hook.set`
 
-Params `{"path": "..."}`, plus `"on": true|false` for `hook.set`. Return `path`, `hook` (`none`, `installed`, or `blocked`), `hookReason`, and `backups`: `name`, `path`, and `date`, newest first.
+Params `{"path": "..."}`, plus `"on": true|false` for `hook.set`. Return `path`, `hook` (`none`, `installed`, or `blocked`), `hookReason`, `branches` (the local branch names), and `backups`: `name`, `path`, and `date`, newest first.
 
 ### `restore`
 
