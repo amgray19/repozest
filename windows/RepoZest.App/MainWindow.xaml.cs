@@ -35,6 +35,7 @@ public sealed partial class MainWindow : Window
             if (e.PropertyName == nameof(MainViewModel.SelectedRepo) || (e.PropertyName == nameof(MainViewModel.IsBusy) && Vm.IsIdle))
                 _ = Vm.LoadDetailsAsync();
         };
+        if (AppFile(Path.Combine("logs", "repozest.log")) is { } logFile) Vm.DiskLog = new RotatingLog(logFile);
         _started = Start(folders ?? []);
         AppWindow.SetIcon(IconPath);
         // Comma and period have no VirtualKey names, so these three are wired here.
@@ -523,21 +524,53 @@ public sealed partial class MainWindow : Window
             await ShowMessageAsync("No new repositories", "Every repository under that folder is already in your list, or none was found.");
             return;
         }
-        var list = new ListView { SelectionMode = ListViewSelectionMode.Multiple, ItemsSource = found, MaxHeight = 360 };
+        var list = new ListView { SelectionMode = ListViewSelectionMode.Multiple, MaxHeight = 360 };
         AutomationProperties.SetName(list, "Repositories found");
+        var picked = new List<ListViewItem>();
+        foreach (var path in found)
+        {
+            var c = Vm.ScanCandidates.FirstOrDefault(x => x.Path == path);
+            var text = new StackPanel { Spacing = 2, Padding = new Thickness(0, 4, 0, 4) };
+            text.Children.Add(new TextBlock { Text = PathText.NameOf(path), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            if (c?.Pills is { Length: > 0 } pills) text.Children.Add(new TextBlock { Text = pills, FontSize = 12, Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCautionBrush"] });
+            text.Children.Add(new TextBlock { Text = path, FontSize = 12, Opacity = 0.7, TextTrimming = TextTrimming.CharacterEllipsis });
+            if (c is not null) text.Children.Add(new TextBlock { Text = c.Counts, FontSize = 12, Opacity = 0.7 });
+            var item = new ListViewItem { Content = text, Tag = path };
+            AutomationProperties.SetName(item, $"{PathText.NameOf(path)}. {c?.Pills}. {path}. {c?.Counts}");
+            if (c?.OlderThan is { } live) ToolTipService.SetToolTip(item, $"{live} has the same remote and is up to date. Clean that one instead.");
+            list.Items.Add(item);
+            // An older copy starts unticked.
+            if (c?.OlderThan is null) picked.Add(item);
+        }
+        var all = new Button { Content = "Select None" };
         var dialog = new ContentDialog
         {
             XamlRoot = Content.XamlRoot,
             Title = found.Count == 1 ? "Found 1 repository" : $"Found {found.Count} repositories",
-            Content = list,
-            PrimaryButtonText = "Add Selected",
+            Content = new StackPanel { Spacing = 10, Width = 460, Children = { list, all } },
+            PrimaryButtonText = "Add",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Primary,
         };
-        list.Loaded += (_, _) => list.SelectAll();
-        list.SelectionChanged += (_, _) => dialog.IsPrimaryButtonEnabled = list.SelectedItems.Count > 0;
+        void Label()
+        {
+            dialog.IsPrimaryButtonEnabled = list.SelectedItems.Count > 0;
+            dialog.PrimaryButtonText = $"Add {list.SelectedItems.Count}";
+            all.Content = list.SelectedItems.Count == list.Items.Count ? "Select None" : "Select All";
+        }
+        all.Click += (_, _) =>
+        {
+            if (list.SelectedItems.Count == list.Items.Count) list.SelectedItems.Clear();
+            else foreach (var i in list.Items) if (!list.SelectedItems.Contains(i)) list.SelectedItems.Add(i);
+        };
+        list.SelectionChanged += (_, _) => Label();
+        list.Loaded += (_, _) =>
+        {
+            foreach (var i in picked) if (!list.SelectedItems.Contains(i)) list.SelectedItems.Add(i);
+            Label();
+        };
         if (await dialog.ShowAsync() == ContentDialogResult.Primary)
-            await Vm.AddAsync(list.SelectedItems.Cast<string>().ToList());
+            await Vm.AddAsync(list.SelectedItems.Cast<ListViewItem>().Select(i => (string)i.Tag).ToList());
     }
 
     void OnExit(object sender, RoutedEventArgs e) => Quit();

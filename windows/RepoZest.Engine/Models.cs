@@ -27,7 +27,19 @@ public sealed record RepoEntry(string Path, Inspection? Inspection, string? Erro
 
 public sealed record ListResult(IReadOnlyList<RepoEntry> Repos);
 
-public sealed record PathsResult(IReadOnlyList<string> Paths, IReadOnlyList<string>? Needing = null);
+public sealed record PathsResult(IReadOnlyList<string> Paths, IReadOnlyList<string>? Needing = null, IReadOnlyList<ScanCandidate>? Candidates = null);
+
+public sealed record ScanCandidate(string Path, int Kept, int Trailers, int ToClaim, bool BackedUp, string? OlderThan)
+{
+    public string Pills => string.Join("  ·  ", new[]
+    {
+        Kept == 0 ? null : Kept == 1 ? "1 other contributor" : $"{Kept} other contributors",
+        BackedUp ? "Backed up before" : null,
+        OlderThan is null ? null : "Older copy",
+    }.Where(p => p is not null));
+
+    public string Counts => $"{(Trailers == 1 ? "1 AI trailer" : $"{Trailers} AI trailers")}, {(ToClaim == 1 ? "1 commit" : $"{ToClaim} commits")} to claim";
+}
 
 public sealed record RepoScope(IReadOnlyList<string>? Branches, bool Tags);
 

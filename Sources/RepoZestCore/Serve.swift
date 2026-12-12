@@ -75,6 +75,7 @@ struct InspectionJSON: Encodable {
 struct ScopeJSON: Encodable { let branches: Null<[String]>, tags: Bool }
 /// The app's saved choices for one repository; the defaults when it has none.
 struct UsageJSON: Encodable { let name: String, count: Int, bytes: Int64 }
+struct CandidateJSON: Encodable { let path: String, kept: Int, trailers: Int, toClaim: Int, backedUp: Bool, olderThan: Null<String> }
 struct AutoJSON: Encodable { let path: String, commits: Int }
 struct ChoicesJSON: Encodable {
     let profile: Null<String>, scope: ScopeJSON, method: String, dirtyAction: String, autoClean: Null<Bool>
@@ -270,14 +271,26 @@ public actor Server {
             guard FileManager.default.fileExists(atPath: folder, isDirectory: &isFolder), isFolder.boolValue else { throw Failure("\(folder) is not a folder") }
             let paths = await Engine.findReposInBackground(under: URL(fileURLWithPath: folder).standardizedFileURL, hidden: ws.settings.scanHidden)
             // What a scan offers: something to clean, and not only other people's work. No `git status`: none of these is chosen yet.
-            var needing: [String] = []
+            var needing: [String] = [], facts: [String: Analysis] = [:], backedUp: Set<String> = []
+            var engines: [String: Engine] = [:], copies: [(id: String, origin: String)] = []
             for path in paths {
                 let (e, profile) = await ws.engine(for: path, log: { _ in })
                 guard let i = try? await e.inspect(path, withStatus: false), !i.isClean else { continue }
                 if profile.identity.isSet, !i.analysis.hasYours { continue }
                 needing.append(path)
+                facts[path] = i.analysis; if i.latestBackup != nil { backedUp.insert(path) }
             }
-            return ["paths": paths, "needing": needing]
+            // Which of these is behind another copy of the same remote, from local refs only: none is chosen yet.
+            for path in needing + ws.repos.map(\.path) {
+                let e = await ws.engine(for: path, log: { _ in }).0
+                engines[path] = e
+                copies.append((path, await e.origin(path)))
+            }
+            let found = engines
+            let older = await behindCopies(copies) { id in await found[id]?.staleness(id, online: false) != nil }
+            let candidates = needing.map { p in CandidateJSON(path: p, kept: facts[p]?.kept ?? 0, trailers: facts[p]?.trailers ?? 0,
+                                                              toClaim: facts[p]?.toClaim ?? 0, backedUp: backedUp.contains(p), olderThan: Null(older[p])) }
+            return ["paths": AnyResult(value: paths), "needing": AnyResult(value: needing), "candidates": AnyResult(value: candidates)]
         case "inspect":
             let r = try await ws.root(try need(p.path, "a path", method), log: log)
             // Only a repository in the saved list is trusted with git status.

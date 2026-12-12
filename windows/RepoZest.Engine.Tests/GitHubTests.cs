@@ -68,6 +68,8 @@ sealed class FakeGitHub : IDisposable
     public void Dispose() => _listener.Close();
 }
 
+// The engine settings are shared, so the classes that run a real engine take turns.
+[Collection("real engine")]
 public class GitHubTests
 {
     static void Git(string dir, params string[] args)
@@ -92,6 +94,7 @@ public class GitHubTests
         await using var _ = client;
         try
         {
+            await client.SettingsSetAsync(backupsEnabled: false);
             var account = await client.GitHubSignInAsync("not-a-real-token");
             Assert.Equal("sam", account.Login);
             Assert.True((await client.GitHubStatusAsync()).SignedIn);
@@ -136,6 +139,10 @@ public class GitHubTests
             Assert.Contains("\"allow_force_pushes\":false", puts[1]);
             Assert.Empty((await client.GitHubRestoreProtectionAsync()).Warnings);
         }
-        finally { await client.GitHubSignOutAsync(); }   // removes the test credential
+        finally
+        {
+            await client.SettingsSetAsync(backupsEnabled: true);
+            await client.GitHubSignOutAsync();   // removes the test credential
+        }
     }
 }

@@ -27,6 +27,8 @@ sealed class ProfilesEditor
     Draft? _shown;
     string _defaultId;
     readonly string _original;
+    readonly List<Draft> _saved;
+    readonly string _savedDefault;
 
     public ScrollViewer View { get; }
 
@@ -41,6 +43,18 @@ sealed class ProfilesEditor
         if (_drafts.Count == 0) _drafts.Add(new Draft { Name = git.Name, Email = git.Email });
         _defaultId = stored?.DefaultID ?? _drafts[0].Id;
 
+        _saved = _drafts.Select(Copy).ToList();
+        _savedDefault = _defaultId;
+
+        var revert = new Button { Content = "Revert" };
+        revert.Click += (_, _) =>
+        {
+            _shown = null;
+            _drafts.Clear();
+            _drafts.AddRange(_saved.Select(Copy));
+            _defaultId = _savedDefault;
+            Fill(Math.Max(0, _drafts.FindIndex(d => d.Id == _defaultId)));
+        };
         var add = new Button { Content = "Add Profile" };
         var delete = new Button { Content = "Delete" };
         var makeDefault = new Button { Content = "Make Default" };
@@ -73,12 +87,17 @@ sealed class ProfilesEditor
             Note("Repositories inside these folders use this profile. The closest folder wins, and you can pick a profile for any one repository."),
             _setRepo, _sign,
             Note("Setting the identity means new commits in those repositories carry it even when your global Git setting is different. Signing uses the GPG or SSH key in git config user.signingkey and signs only commits you both wrote and committed, so GitHub shows them as Verified again."),
-            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { makeDefault, _isDefault } },
+            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { makeDefault, _isDefault, revert } },
         }) panel.Children.Add(child);
         View = new ScrollViewer { Content = panel, MaxHeight = 420 };
         Fill(Math.Max(0, _drafts.FindIndex(d => d.Id == _defaultId)));
         _original = Snapshot();
     }
+
+    static Draft Copy(Draft d) => new()
+    {
+        Id = d.Id, Label = d.Label, Name = d.Name, Email = d.Email, Aliases = d.Aliases, Folders = d.Folders, SetRepoEmail = d.SetRepoEmail, Sign = d.Sign,
+    };
 
     static TextBlock Note(string text) => new() { Text = text, TextWrapping = TextWrapping.WrapWholeWords, Opacity = 0.7, FontSize = 12 };
 

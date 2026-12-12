@@ -61,7 +61,7 @@ public sealed partial class MainWindow
     {
         if (Win32FolderPicker.Pick(WindowNative.GetWindowHandle(this), "Save the Diagnostics In") is not { } folder) return;
         var version = typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "unknown";
-        var text = $"RepoZest {version}\nEngine {Vm.EngineVersion}\n{Environment.OSVersion}\n\n{Vm.LogText}";
+        var text = $"RepoZest {version}\nEngine {Vm.EngineVersion}\n{Environment.OSVersion}\n\n{Vm.DiskLog?.Read() ?? Vm.LogText}";
         try { File.WriteAllText(Path.Combine(folder, "RepoZest Diagnostics.txt"), text); }
         catch (Exception x) when (x is IOException or UnauthorizedAccessException) { await ShowMessageAsync("Couldn't save the diagnostics", x.Message); }
     }

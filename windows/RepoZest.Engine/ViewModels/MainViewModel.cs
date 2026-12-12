@@ -256,8 +256,12 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
     });
 
+    /// Where the console also goes; set by the app.
+    public RotatingLog? DiskLog { get; set; }
+
     void AppendLog(string text)
     {
+        DiskLog?.Append(text);
         var all = LogText + text;
         LogText = all.Length > LogLimit ? all[^LogKeep..] : all;
     }
@@ -427,6 +431,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         });
 
     /// Repositories under `folder` that are not in the list yet, or null when the scan failed (the error is shown).
+    /// What the last scan learned about the repositories it offered.
+    public IReadOnlyList<ScanCandidate> ScanCandidates { get; private set; } = [];
+
     public async Task<IReadOnlyList<string>?> ScanAsync(string folder)
     {
         IReadOnlyList<string>? found = null;
@@ -435,6 +442,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             var scanned = await Client.ScanAsync(folder, ct);
             var saved = Repos.Select(r => PathText.Key(r.Path)).ToHashSet();
             found = (scanned.Needing ?? scanned.Paths).Where(p => !saved.Contains(PathText.Key(p))).ToList();
+            ScanCandidates = scanned.Candidates ?? [];
         });
         return ok ? found : null;
     }

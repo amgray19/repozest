@@ -93,6 +93,7 @@ sealed class Sandbox : IDisposable
     }
 }
 
+[Collection("real engine")]
 public class RealEngineTests
 {
     [RealEngineFact]
@@ -411,5 +412,31 @@ public class RealEngineTests
             Assert.False(ExplorerMenu.IsOn(key));
         }
         finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(@"Software\RepoZestTests", throwOnMissingSubKey: false); }
+    }
+
+    [Fact]
+    public void TheLogRotatesAndKeepsOneOlderFile()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "repozest-log-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            var path = Path.Combine(folder, "repozest.log");
+            var log = new RotatingLog(path, limit: 10);
+            log.Append("first line\n");
+            log.Append("second line\n");
+            Assert.True(File.Exists(path + ".1"));
+            Assert.Equal("first line\nsecond line\n", log.Read());
+            log.Append("third line\n");
+            Assert.Equal("second line\nthird line\n", log.Read());
+        }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
+    }
+
+    [Fact]
+    public void AScanCandidateReadsAsOnTheMac()
+    {
+        var c = new ScanCandidate("x", 2, 1, 3, true, "y");
+        Assert.Equal("2 other contributors  ·  Backed up before  ·  Older copy", c.Pills);
+        Assert.Equal("1 AI trailer, 3 commits to claim", c.Counts);
     }
 }
