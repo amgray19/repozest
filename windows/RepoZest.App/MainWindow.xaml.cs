@@ -369,7 +369,20 @@ public sealed partial class MainWindow : Window
             await ShowMessageAsync("Nothing to clean", "No repository in your list needs cleaning. Use Check All to look again.");
             return;
         }
-        if (await ConfirmAsync("Clean every repository that needs it?", text, "Run")) await Vm.RunAsync();
+        var push = Vm.RunCanPush;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            Title = Vm.RunTitle,
+            Content = new TextBlock { Text = text, TextWrapping = TextWrapping.WrapWholeWords },
+            PrimaryButtonText = push ? "Clean and Push" : "Run",
+            SecondaryButtonText = push ? "Clean Without Pushing" : "",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        var answer = await dialog.ShowAsync();
+        if (answer == ContentDialogResult.Primary) await Vm.RunAsync(push);
+        else if (answer == ContentDialogResult.Secondary) await Vm.RunAsync();
     }
 
     void OnStop(object sender, RoutedEventArgs e) => Vm.Stop();

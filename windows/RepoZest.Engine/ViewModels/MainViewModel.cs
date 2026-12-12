@@ -469,10 +469,16 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     /// The text for the Run confirmation, or null when no repository needs cleaning.
     public string? DescribeRun()
     {
-        var n = RunTargets().Count;
-        if (n == 0) return null;
-        return $"RepoZest will clean {(n == 1 ? "1 repository that needs" : $"{n} repositories that need")} it. Each gets a backup when backups are on and an undo point first. Nothing is pushed.";
+        var targets = RunTargets();
+        if (targets.Count == 0) return null;
+        return targets.Any(r => r.HasRemote)
+            ? "Each one gets a safety copy before it changes (a backup when backups are on, and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends."
+            : "Nothing asks again until the run ends.";
     }
+
+    public string RunTitle => RunTargets() is [var only] ? $"Run {only.Name}?" : $"Run {RunTargets().Count} Repositories?";
+
+    public bool RunCanPush => RunTargets().Any(r => r.HasRemote);
 
     List<RepoItemViewModel> RunTargets() => Repos.Where(r => r.Included).ToList();
 
@@ -532,7 +538,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     }
 
     /// Cleans every repository that needs it, one after another, never pushing. One refusal does not stop the others.
-    public Task<bool> RunAsync() =>
+    public Task<bool> RunAsync(bool push = false) =>
         Run("Cleaning every repository that needs it", async ct =>
         {
             ClearRunResults();
@@ -544,14 +550,19 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 if (_stopAfterThis) break;
                 try
                 {
-                    var result = await Client.CleanAsync(repo.Path, false, true, ct);
+                    var result = await Client.CleanAsync(repo.Path, push && repo.HasRemote, true, ct);
                     repo.Update(result.Inspection, null);
-                    Record(repo, "Cleaned, not pushed");
+                    Record(repo, result.Pushed ? "Pushed" : "Cleaned, not pushed");
                 }
                 catch (EngineException e) when (e is not EngineExitedException)
                 {
                     if (e.Message.Contains(CombineHint, StringComparison.Ordinal)) repo.NeedsCombine = true;
                     failures.Add($"{repo.Name}: {e.Message}");
+                    if (IsPushCode(e.Code))
+                    {
+                        repo.Update((await Client.InspectAsync(repo.Path, ct)).Inspection, null);
+                        repo.SetPushProblem(e.Code!, e.Message);
+                    }
                     Record(repo, e.Message);
                 }
             }

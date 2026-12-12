@@ -268,7 +268,7 @@ public class MainViewModelTests
         Assert.Contains("Nothing is pushed", clean);
         Assert.Contains("undo point", clean);
         Assert.Contains("force-push every branch and tag to /work/remote.git", push);
-        Assert.Equal("RepoZest will clean 1 repository that needs it. Each gets a backup when backups are on and an undo point first. Nothing is pushed.", vm.DescribeRun());
+        Assert.Equal("Each one gets a safety copy before it changes (a backup when backups are on, and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends.", vm.DescribeRun());
         await vm.DisposeAsync();
     }
 

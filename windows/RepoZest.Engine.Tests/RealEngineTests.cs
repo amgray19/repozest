@@ -366,4 +366,21 @@ public class RealEngineTests
         Assert.Equal(0, vm.Runnable);
         Assert.False(vm.CanRun);
     }
+
+    [RealEngineFact]
+    public async Task ARunThatPushesLeavesTheRemoteCleaned()
+    {
+        using var sandbox = new Sandbox();
+        sandbox.MakeRepository();
+        await using var vm = new ViewModels.MainViewModel(sandbox.Start, a => a());
+        await vm.InitializeAsync();
+        await vm.SetBackupFolderAsync(Path.Combine(sandbox.Root, "backups"));
+        await vm.AddAsync([sandbox.Repo]);
+        Assert.True(vm.RunCanPush);
+        Assert.Contains("Force-pushing replaces", vm.DescribeRun());
+
+        Assert.True(await vm.RunAsync(push: true), vm.ErrorMessage);
+        Assert.Null(vm.ErrorMessage);
+        Assert.Contains("project: Pushed", vm.RunReport());
+    }
 }
