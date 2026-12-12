@@ -32,7 +32,7 @@ public sealed record PathsResult(IReadOnlyList<string> Paths, IReadOnlyList<stri
 public sealed record RepoScope(IReadOnlyList<string>? Branches, bool Tags);
 
 /// What the user saved for a repository; `Method` is rewrite or mailmap.
-public sealed record RepoChoices(string Method, string? Profile, RepoScope Scope, string DirtyAction = "skip");
+public sealed record RepoChoices(string Method, string? Profile, RepoScope Scope, string DirtyAction = "skip", bool? AutoClean = null);
 
 public sealed record InspectResult(Inspection Inspection, string Path, RepoChoices? Choices = null, DateTimeOffset? UndoPoint = null);
 
@@ -81,7 +81,7 @@ public sealed record Profile(
 
 public sealed record ProfilesResult(string? DefaultID, IReadOnlyList<Profile> Profiles);
 
-public sealed record BackupSettings(string? BackupFolder, string BackupMode, bool BackupsEnabled, int KeepBackups, IReadOnlyList<string>? ExtraAI = null, bool ScanHidden = false, bool UseRemoteAI = true, IReadOnlyList<string>? RemoteAI = null);
+public sealed record BackupSettings(string? BackupFolder, string BackupMode, bool BackupsEnabled, int KeepBackups, IReadOnlyList<string>? ExtraAI = null, bool ScanHidden = false, bool UseRemoteAI = true, IReadOnlyList<string>? RemoteAI = null, bool AutoCleanAll = false);
 
 /// Events the engine sends before a reply, tagged with the request they belong to.
 public abstract record EngineEvent(int Id);
@@ -127,3 +127,6 @@ public sealed record GitHubTexts(int Total, IReadOnlyList<GitHubTextChange> Chan
 public sealed record CloneResult(IReadOnlyList<string> Paths, IReadOnlyList<string> Failed);
 public sealed record CleanedTexts(int Cleaned);
 public sealed record ProtectionWarnings(IReadOnlyList<string> Warnings);
+
+public sealed record AutoCleaned(string Path, int Commits);
+public sealed record AutoCleanResult(IReadOnlyList<AutoCleaned> Cleaned, IReadOnlyList<string> Failed);

@@ -29,7 +29,7 @@ struct Params: Decodable {
     var profile: String?, scope: ScopeParams?, method: String?, dirtyAction: String?
     var profiles: [Profile]?, defaultID: UUID?, email: String?
     var on: Bool?, removeSecrets: [String]?
-    var extraAI: [String]?, scanHidden: Bool?, useRemoteAI: Bool?, force: Bool?, token: String?, repos: [String]?
+    var extraAI: [String]?, scanHidden: Bool?, useRemoteAI: Bool?, force: Bool?, token: String?, repos: [String]?, autoClean: Bool?, autoCleanAll: Bool?
 }
 
 struct ScopeParams: Decodable { var branches: [String]?, tags: Bool? }
@@ -74,9 +74,11 @@ struct InspectionJSON: Encodable {
 }
 struct ScopeJSON: Encodable { let branches: Null<[String]>, tags: Bool }
 /// The app's saved choices for one repository; the defaults when it has none.
+struct AutoJSON: Encodable { let path: String, commits: Int }
 struct ChoicesJSON: Encodable {
-    let profile: Null<String>, scope: ScopeJSON, method: String, dirtyAction: String
+    let profile: Null<String>, scope: ScopeJSON, method: String, dirtyAction: String, autoClean: Null<Bool>
     init(_ r: StoredRepo?) {
+        autoClean = Null(r?.autoClean)
         profile = Null(r?.profile?.uuidString); scope = ScopeJSON(branches: Null(r?.scope?.branches), tags: r?.scope?.tags ?? true)
         method = r?.method == "mailmap" ? "mailmap" : "rewrite"
         dirtyAction = r?.dirtyAction.flatMap { ["stash", "asIs", "commit"].contains($0) ? $0 : nil } ?? "skip"
@@ -87,10 +89,10 @@ struct SecretJSON: Encodable { let id: String, kind: String, label: String, path
 struct RepoJSON: Encodable { let path: String, inspection: Null<InspectionJSON>, error: Null<String>, choices: ChoicesJSON }
 /// Every documented key is always present: `backupFolder` is null when unset.
 struct SettingsJSON: Encodable {
-    let backupFolder: Null<String>, backupsEnabled: Bool, backupMode: String, keepBackups: Int, extraAI: [String], scanHidden: Bool, useRemoteAI: Bool, remoteAI: [String]
+    let backupFolder: Null<String>, backupsEnabled: Bool, backupMode: String, keepBackups: Int, extraAI: [String], scanHidden: Bool, useRemoteAI: Bool, remoteAI: [String], autoCleanAll: Bool
     init(_ s: StoredSettings) {
         backupFolder = Null(s.backupFolder); backupsEnabled = s.backupsEnabled; backupMode = s.backupMode; keepBackups = s.keepBackups
-        extraAI = s.extraAI; scanHidden = s.scanHidden; useRemoteAI = s.useRemoteAI; remoteAI = s.remoteAI
+        extraAI = s.extraAI; scanHidden = s.scanHidden; useRemoteAI = s.useRemoteAI; remoteAI = s.remoteAI; autoCleanAll = s.autoCleanAll
     }
 }
 struct CancelJSON: Encodable { let canceled: Bool, reason: Null<String> }
@@ -192,7 +194,8 @@ public actor Server {
         catch {
             // After an honored stop every git call is killed, so whatever error surfaces is the stop's doing.
             if flags.withLock({ $0.stopped.contains(id) }) { return Self.failure(id, "Stopped.") }
-            return Self.failure(id, Workspace.message(error), code: (error as? RemoteAhead)?.gap == .diverged ? "diverged"
+            let gapCode: String? = (error as? RemoteAhead).map { switch $0.gap { case .behind: "behind"; case .alreadyRewritten: "rewritten"; case .diverged: "diverged" } }
+            return Self.failure(id, Workspace.message(error), code: gapCode != nil ? gapCode
                                 : Workspace.message(error) == Engine.extraWorktreesProblem ? "worktrees"
                                 : Workspace.message(error) == Engine.filesChanged ? "dirty"
                                 : (error as? PushFailure)?.code)
@@ -362,6 +365,16 @@ public actor Server {
             let branches = try await ws.combine(r, backups: p.backup ?? true, log: log, events: events)
             return ["path": AnyResult(value: r), "branches": AnyResult(value: branches),
                     "inspection": AnyResult(value: InspectionJSON(try await ws.engine(for: r, log: log).0.inspect(r)))]
+        case "takeRemote":
+            let r = try await chosen(try need(p.path, "a path", method), ws, log)
+            try needBackupFolder(p, ws)
+            try await recoverAside(r, ws, log)
+            try await ws.takeRemote(r, backups: p.backup ?? true, log: log, events: events)
+            return ["path": AnyResult(value: r), "inspection": AnyResult(value: InspectionJSON(try await ws.engine(for: r, log: log).0.inspect(r)))]
+        case "autoClean":
+            try needBackupFolder(p, ws)
+            let o = try await ws.autoCleanUnpushed(backups: p.backup ?? true, log: log, events: events)
+            return ["cleaned": AnyResult(value: o.cleaned.map { AutoJSON(path: $0.path, commits: $0.commits) }), "failed": AnyResult(value: o.failed)]
         case "worktrees.list", "worktrees.remove":
             let r = try await chosen(try need(p.path, "a path", method), ws, log)
             let e = await ws.engine(for: r, log: log).0
@@ -382,13 +395,13 @@ public actor Server {
             return ProfilesJSON(profiles: workspace.profiles?.profiles ?? [], defaultID: Null(workspace.profiles?.defaultID))
         case "repo.set":
             let r = try await chosen(try need(p.path, "a path", method), ws, log)
-            try workspace.setRepo(r, profile: p.profile, scope: p.scope.map { Scope(branches: $0.branches, tags: $0.tags ?? true) }, method: p.method, dirtyAction: p.dirtyAction)
+            try workspace.setRepo(r, profile: p.profile, scope: p.scope.map { Scope(branches: $0.branches, tags: $0.tags ?? true) }, method: p.method, dirtyAction: p.dirtyAction, autoClean: p.autoClean)
             return ["path": AnyResult(value: r), "choices": AnyResult(value: ChoicesJSON(workspace.repos.first { $0.path == r }))]
         case "settings.get":
             return SettingsJSON(ws.settings)
         case "settings.set":
             try ws.setSettings(backupFolder: p.backupFolder, backupsEnabled: p.backupsEnabled, backupMode: p.backupMode, keepBackups: p.keepBackups,
-                               extraAI: p.extraAI, scanHidden: p.scanHidden, useRemoteAI: p.useRemoteAI)
+                               extraAI: p.extraAI, scanHidden: p.scanHidden, useRemoteAI: p.useRemoteAI, autoCleanAll: p.autoCleanAll)
             return SettingsJSON(ws.settings)
         case "ai.refresh":
             await ws.refreshAIList(force: p.force ?? false)

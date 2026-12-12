@@ -7,7 +7,7 @@ import FoundationNetworking   // URLSession off Apple platforms
 public struct StoredProfiles: Codable, Sendable { public var profiles: [Profile]; public var defaultID: UUID? }
 
 /// The fields of one repos.json entry that the engine side reads. The app keeps more; the file keeps them too.
-public struct StoredRepo: Decodable, Sendable { public var path: String; public var profile: UUID?; public var scope: Scope?; public var method: String?; public var dirtyAction: String? }
+public struct StoredRepo: Decodable, Sendable { public var path: String; public var profile: UUID?; public var scope: Scope?; public var method: String?; public var dirtyAction: String?; public var autoClean: Bool? }
 
 /// The backup settings the app saves in its defaults suite.
 public struct StoredSettings: Codable, Sendable {
@@ -21,6 +21,8 @@ public struct StoredSettings: Codable, Sendable {
     /// "Use RepoZest's list of new AI tools", and the identities last read from it.
     public var useRemoteAI = true
     public var remoteAI: [String] = []
+    /// "Clean unpushed commits on a schedule" for every repository that doesn't say otherwise.
+    public var autoCleanAll = false
 }
 
 /// What the status line and log of a clean or combine show, as it runs. Empty by default.
@@ -113,12 +115,13 @@ public struct Workspace: @unchecked Sendable {
                        backupMode: (BackupMode(rawValue: defaults.string(forKey: "backupMode") ?? "") ?? .archive).rawValue,
                        keepBackups: defaults.integer(forKey: "keepBackups"),
                        extraAI: defaults.stringArray(forKey: "extraAIPatterns") ?? [], scanHidden: defaults.bool(forKey: "scanHidden"),
-                       useRemoteAI: defaults.object(forKey: "useRemoteAI") as? Bool ?? true, remoteAI: defaults.stringArray(forKey: "remoteAI") ?? [])
+                       useRemoteAI: defaults.object(forKey: "useRemoteAI") as? Bool ?? true, remoteAI: defaults.stringArray(forKey: "remoteAI") ?? [],
+                       autoCleanAll: defaults.bool(forKey: "autoCleanAll"))
     }
 
     /// Writes the backup settings the app and CLI read. Nil leaves a value alone; an empty `backupFolder` clears it.
     public func setSettings(backupFolder: String?, backupsEnabled: Bool?, backupMode: String?, keepBackups: Int?,
-                            extraAI: [String]? = nil, scanHidden: Bool? = nil, useRemoteAI: Bool? = nil) throws {
+                            extraAI: [String]? = nil, scanHidden: Bool? = nil, useRemoteAI: Bool? = nil, autoCleanAll: Bool? = nil) throws {
         if let m = backupMode, BackupMode(rawValue: m) == nil { throw Failure("backupMode must be archive or files.") }
         if let k = keepBackups, k < 0 { throw Failure("keepBackups must be 0 or more.") }
         if let f = backupFolder, !f.isEmpty, !Tool.isAbsolute(f) { throw Failure("backupFolder must be a full path.") }
@@ -133,6 +136,7 @@ public struct Workspace: @unchecked Sendable {
             defaults.set(patterns, forKey: "extraAIPatterns")
         }
         if let h = scanHidden { defaults.set(h, forKey: "scanHidden") }
+        if let a = autoCleanAll { defaults.set(a, forKey: "autoCleanAll") }
         // Turning the list on again must not wait a day for the next check.
         if let use = useRemoteAI { if use, !settings.useRemoteAI { defaults.removeObject(forKey: "remoteAIChecked") }; defaults.set(use, forKey: "useRemoteAI") }
         defaults.synchronize()
@@ -198,7 +202,7 @@ public struct Workspace: @unchecked Sendable {
 
     /// Changes the saved choices of one listed repository, leaving every other field of its entry as the app wrote it.
     /// Nil leaves a choice alone; an empty `profile` goes back to automatic.
-    public mutating func setRepo(_ root: String, profile: String?, scope: Scope?, method: String?, dirtyAction: String? = nil) throws {
+    public mutating func setRepo(_ root: String, profile: String?, scope: Scope?, method: String?, dirtyAction: String? = nil, autoClean: Bool? = nil) throws {
         let chosen = profile.flatMap { id in profiles?.profiles.first { $0.id.uuidString.caseInsensitiveCompare(id) == .orderedSame } }
         if let profile, !profile.isEmpty, chosen == nil { throw Failure("That profile doesn't exist.") }
         if let method, !["rewrite", "mailmap"].contains(method) { throw Failure("method must be rewrite or mailmap.") }
@@ -212,6 +216,7 @@ public struct Workspace: @unchecked Sendable {
         if let scope { entry["scope"] = scope.isAll ? nil : try JSONSerialization.jsonObject(with: JSONEncoder().encode(scope)) }
         if let method { entry["method"] = method == "rewrite" ? nil : method }
         if let dirtyAction { entry["dirtyAction"] = dirtyAction }
+        if let autoClean { entry["autoClean"] = autoClean }
         entries[i] = entry
         try save(entries)
     }
@@ -489,6 +494,46 @@ public struct Workspace: @unchecked Sendable {
         if let confirm, !(await confirm(point.date)) { return false }
         try await e.undo(r)
         return true
+    }
+
+    /// "Update from Remote" and "Use Remote Version": only a reset to an already cleaned remote needs a safety copy first.
+    public func takeRemote(_ path: String, backups: Bool, log: @escaping Log, events: CleanEvents = CleanEvents()) async throws {
+        try needBackupFolder(backups)
+        let r = try await root(path, log: log)
+        let (e, _) = await engine(for: r, backups: backups, log: log)
+        if await e.writeAccess(r) == .no { throw Failure(Self.notYours) }
+        events.status("Checking the remote")
+        do { try await e.checkRemoteNotAhead(r) } catch let gap as RemoteAhead {
+            if gap.gap == .alreadyRewritten { try await safetyCopy(r, e, events) }
+        }
+        try await passPointOfNoReturn(events)
+        events.status("Updating from the remote")
+        try await e.takeRemote(r)
+        events.say("This copy now matches the remote.")
+    }
+
+    /// Cleans commits that aren't pushed yet, on this computer only, in every repository set to do that on a schedule.
+    /// A repository with uncommitted changes is left for next time; nothing is pushed.
+    public func autoCleanUnpushed(backups: Bool, log: @escaping Log, events: CleanEvents = CleanEvents()) async throws -> (cleaned: [(path: String, commits: Int)], failed: [String]) {
+        try needBackupFolder(backups)
+        let all = settings.autoCleanAll
+        var cleaned: [(path: String, commits: Int)] = [], failed: [String] = []
+        for saved in repos where saved.autoClean ?? all && saved.method != "mailmap" {
+            try Task.checkCancellation()
+            do {
+                let r = try await root(saved.path, log: log)
+                let (e, _) = await engine(for: r, backups: backups, log: log)
+                if await e.writeAccess(r) == .no { continue }
+                guard try await !e.inspect(r).dirty, try await e.cleanUnpushed(r, dryRun: true) > 0 else { continue }
+                events.say("===== \((r as NSString).lastPathComponent): cleaning new commits =====")
+                try await safetyCopy(r, e, events)
+                cleaned.append((r, try await e.cleanUnpushed(r)))
+            } catch is CancellationError { throw CancellationError() } catch {
+                log("\(saved.path): new commits not cleaned: \(Self.message(error))\n")
+                failed.append(saved.path)
+            }
+        }
+        return (cleaned, failed)
     }
 
     /// The branches combined, behind the same safety copy a clean takes.

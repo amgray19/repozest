@@ -331,6 +331,12 @@ The token is found as the Mac app finds it (the saved one, then the GitHub CLI's
 
 A debug build talks to a stand-in server on `127.0.0.1` when `REPOZEST_GITHUB_API` names one, and keeps its token apart. Release builds ignore the variable.
 
+### `takeRemote` and `autoClean`
+
+`takeRemote` with `path` fast-forwards a copy that is behind, or moves an older copy to the remote's cleaned history after a safety copy. A push or clean refused for those reasons carries the code `behind` or `rewritten`.
+
+`autoClean` cleans unpushed commits in every repository set to do that (`repo.set` `autoClean`, or the `autoCleanAll` setting) and returns `cleaned` (`path`, `commits`) and `failed`. It never pushes.
+
 ### `safety.get` and `hook.set`
 
 Params `{"path": "..."}`, plus `"on": true|false` for `hook.set`. Return `path`, `hook` (`none`, `installed`, or `blocked`), `hookReason`, `branches` (the local branch names), and `backups`: `name`, `path`, and `date`, newest first.

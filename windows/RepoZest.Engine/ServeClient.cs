@@ -110,6 +110,17 @@ public sealed class ServeClient : IAsyncDisposable
     public Task<ProtectionWarnings> GitHubRestoreProtectionAsync(CancellationToken ct = default) =>
         CallAsync<ProtectionWarnings>("github.restoreProtection", null, ct);
 
+    public Task<CleanResult> TakeRemoteAsync(string path, CancellationToken ct = default) =>
+        CallAsync<CleanResult>("takeRemote", new { path, backup = true }, ct);
+
+    public Task<AutoCleanResult> AutoCleanAsync(CancellationToken ct = default) => CallAsync<AutoCleanResult>("autoClean", new { backup = true }, ct);
+
+    public Task SetAutoCleanAsync(string path, bool autoClean, CancellationToken ct = default) =>
+        CallAsync<JsonElement>("repo.set", new { path, autoClean }, ct);
+
+    public Task<BackupSettings> AutoCleanAllAsync(bool autoCleanAll, CancellationToken ct = default) =>
+        CallAsync<BackupSettings>("settings.set", new { autoCleanAll }, ct);
+
     public Task<CleanResult> StripLargeFilesAsync(string path, CancellationToken ct = default) =>
         CallAsync<CleanResult>("largeFiles.strip", new { path, backup = true }, ct);
 

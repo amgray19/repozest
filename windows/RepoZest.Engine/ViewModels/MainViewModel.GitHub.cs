@@ -38,7 +38,7 @@ public sealed partial class MainViewModel
 
     public void ShowGitHub()
     {
-        foreach (var name in new[] { nameof(OnGitHub), nameof(ShowGitHubText), nameof(ShowLiftProtection), nameof(GitHubNote) }) OnPropertyChanged(name);
+        foreach (var name in new[] { nameof(OnGitHub), nameof(ShowGitHubText), nameof(ShowLiftProtection), nameof(GitHubNote), nameof(ShowUpdateFromRemote), nameof(ShowUseRemote), nameof(SelectedAutoClean) }) OnPropertyChanged(name);
     }
 
     /// The account and repository facts. Quiet on failure: offline must not raise an error at launch.
@@ -129,6 +129,102 @@ public sealed partial class MainViewModel
         return repo is null ? Task.FromResult(false)
             : Run("Cleaning text on GitHub", async ct => await Client.GitHubCleanTextsAsync(repo.Path, ct));
     }
+
+    // MARK: the remote is ahead
+
+    public bool ShowUpdateFromRemote => SelectedRepo?.RemoteGap == "behind";
+    public bool ShowUseRemote => SelectedRepo?.RemoteGap == "rewritten";
+
+    public Task<bool> TakeRemoteAsync()
+    {
+        var repo = SelectedRepo;
+        return repo is null ? Task.FromResult(false) : Run("Updating from the remote", async ct =>
+        {
+            var result = await Client.TakeRemoteAsync(repo.Path, ct);
+            repo.RemoteGap = null;
+            repo.Update(result.Inspection, null);
+        });
+    }
+
+    /// The web page of the selected repository's GitHub remote, or null.
+    public Uri? RemoteUrl => WebUrl(SelectedRepo?.Inspection?.Origin);
+
+    public static Uri? WebUrl(string? origin)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(origin ?? "", @"^(?:https://(?:[^@/]+@)?|git@|ssh://git@)github\.com[:/]([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$");
+        return match.Success ? new Uri($"https://github.com/{match.Groups[1].Value}/{match.Groups[2].Value}") : null;
+    }
+
+    // MARK: cleaning on a schedule
+
+    public bool SelectedAutoClean => SelectedRepo?.AutoClean ?? _autoCleanAll;
+    bool _autoCleanAll;
+
+    public async Task SetAutoCleanAsync(bool on)
+    {
+        var repo = SelectedRepo;
+        if (repo is null || IsBusy || on == SelectedAutoClean) return;
+        if (await Run("Saving", async ct => await Client.SetAutoCleanAsync(repo.Path, on, ct))) repo.AutoClean = on;
+        OnPropertyChanged(nameof(SelectedAutoClean));
+    }
+
+    public async Task SetAutoCleanAllAsync(bool on)
+    {
+        if (await Run("Saving", async ct => await Client.AutoCleanAllAsync(on, ct))) _autoCleanAll = on;
+        OnPropertyChanged(nameof(SelectedAutoClean));
+    }
+
+    /// The scheduled run: commits not yet pushed, on this PC only. Returns what to announce, or null.
+    public async Task<string?> AutoCleanAsync()
+    {
+        if (_client is null || IsBusy || !(_autoCleanAll || Repos.Any(r => r.AutoClean == true))) return null;
+        AutoCleanResult? result = null;
+        await Run("Cleaning new commits", async ct =>
+        {
+            result = await Client.AutoCleanAsync(ct);
+            if (result.Cleaned.Count > 0) ApplyList((await Client.ListAsync(ct)).Repos);
+        });
+        RefreshVisible();
+        if (result is null) return null;
+        var parts = new List<string>();
+        if (result.Cleaned.Count > 0) parts.Add($"Cleaned on this PC, not pushed: {string.Join(", ", result.Cleaned.Select(c => $"{PathText.NameOf(c.Path)} ({c.Commits})"))}.");
+        if (result.Failed.Count > 0) parts.Add($"Couldn't clean: {string.Join(", ", result.Failed.Select(PathText.NameOf))}. See the console.");
+        return parts.Count == 0 ? null : string.Join(" ", parts);
+    }
+
+    // MARK: several at once
+
+    public bool HasFailedPushes => Repos.Any(r => r.CanPushAgain);
+
+    public Task<bool> RetryFailedPushesAsync() => Run("Retrying failed pushes", async ct =>
+    {
+        var failures = new List<string>();
+        foreach (var repo in Repos.Where(r => r.CanPushAgain).ToList())
+        {
+            try { repo.Update((await Client.PushAsync(repo.Path, ct)).Inspection, null); }
+            catch (EngineException e) when (e is not EngineExitedException)
+            {
+                failures.Add($"{repo.Name}: {e.Message}");
+                if (IsPushCode(e.Code)) repo.SetPushProblem(e.Code!, e.Message);
+            }
+        }
+        if (failures.Count > 0) ErrorMessage = string.Join("\n", failures);
+    });
+
+    public Task<bool> InstallAllHooksAsync() => Run("Installing commit hooks", async ct =>
+    {
+        var failures = new List<string>();
+        foreach (var repo in Repos.ToList())
+        {
+            try { await Client.HookSetAsync(repo.Path, true, ct); }
+            catch (EngineException e) when (e is not EngineExitedException) { failures.Add($"{repo.Name}: {e.Message}"); }
+        }
+        if (failures.Count > 0) ErrorMessage = string.Join("\n", failures);
+    });
+
+    /// Run without asking: Auto-Push is on and no repository is one others may hold copies of.
+    public bool RunNeedsNoQuestion => RunTargets().Count > 0 && RunTargets().All(r =>
+        r.HasRemote && r.Inspection is { } i && i.Analysis.Authors.All(a => a.Role != "kept") && !(_gitHubInfo.TryGetValue(r.Path, out var g) && (g.Forks > 0 || g.Parent is not null)));
 
     public Task<bool> PushThroughProtectionAsync() => Publish("Pushing through branch protection:", (repo, ct) => Client.GitHubPushProtectedAsync(repo.Path, ct));
 }

@@ -209,6 +209,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         catch (Exception e)
         {
             if (e is EngineException { Code: "worktrees" }) ShowWorktrees = true;
+            if (e is EngineException { Code: "behind" or "rewritten" } ahead && SelectedRepo is { } stale) stale.RemoteGap = ahead.Code;
             ErrorMessage = e.Message; // EngineException text is the engine's own, user-facing wording
             return false;
         }
@@ -278,7 +279,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         // Only the footer needs this, so a failure here is not a start-up error.
         if (_client is not null)
         {
-            try { BackupFolder = (await _client.SettingsGetAsync()).BackupFolder ?? ""; }
+            try { var s = await _client.SettingsGetAsync(); BackupFolder = s.BackupFolder ?? ""; _autoCleanAll = s.AutoCleanAll; }
             catch (EngineException) { }
         }
         Loaded = true;
@@ -377,6 +378,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             if (!existing.TryGetValue(PathText.Key(entry.Path), out var item)) item = new RepoItemViewModel(entry.Path);
             item.DirtyAction = entry.Choices?.DirtyAction ?? "skip";
+            item.AutoClean = entry.Choices?.AutoClean;
             item.Update(entry.Inspection, entry.Inspection is null ? entry.Error ?? "not available" : entry.Error);
             next.Add(item);
         }
@@ -561,6 +563,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 {
                     if (e.Message.Contains(CombineHint, StringComparison.Ordinal)) repo.NeedsCombine = true;
                     failures.Add($"{repo.Name}: {e.Message}");
+                    if (e.Code is "behind" or "rewritten") repo.RemoteGap = e.Code;
                     if (IsPushCode(e.Code))
                     {
                         repo.Update((await Client.InspectAsync(repo.Path, ct)).Inspection, null);

@@ -57,6 +57,17 @@ public sealed class RepoItemViewModel(string path) : ObservableObject
     }
 
     /// "Include in the next run": the user's choice for this session, else whatever can be cleaned.
+    /// The repository's own choice about cleaning unpushed commits on a schedule; null follows the setting for all.
+    public bool? AutoClean { get; set; }
+
+    /// Set when a push or clean found the remote ahead: "behind" or "rewritten".
+    public string? RemoteGap
+    {
+        get => _remoteGap;
+        set { _remoteGap = value; OnPropertyChanged(string.Empty); }
+    }
+    string? _remoteGap;
+
     public bool Included => CanClean && (_include ?? true);
     bool? _include;
 

@@ -30,6 +30,16 @@ Copy this to the top of "Blocks" and fill it in. Get the HEAD line from `git log
 
 ## Blocks
 
+## RESUME HERE (Windows 2026-12-12, remaining actions)
+- **Agent:** claude · claude-sonnet-5-5
+- **HEAD:** the commit holding this block · windows-handoff (pushed)
+- **In flight:** none
+- **Done this block:** `takeRemote` and `autoClean` in serve (`behind` and `rewritten` codes); Update from Remote, Use Remote Version, scheduled cleaning of unpushed commits, Auto-Push, Retry Failed Pushes, hooks for every repository, Export Diagnostics, Open Remote and Branch Settings, Save Image.
+- **Verified:** `checked:` 48 .NET tests and the targeted Swift tests pass; the menu items are present in the running app. `reported only:` none. None of the new buttons has been clicked, and Update from Remote has no test of its own. Mac suite not run.
+- **Next move:** bring Help up to date with these features.
+- **Do not stage:** none
+- **Watch out:** the screen was asleep, so nothing added since the GitHub work has been seen.
+
 ## RESUME HERE (Windows 2026-12-12, GitHub)
 - **Agent:** claude · claude-sonnet-5-5
 - **HEAD:** the commit holding this block · windows-handoff (pushed)

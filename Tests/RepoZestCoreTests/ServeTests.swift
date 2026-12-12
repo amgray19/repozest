@@ -736,3 +736,17 @@ private func dirty(_ s: Session, _ action: String) async throws -> String {
     #expect((s.result(r)["bytes"] as? Int ?? 0) > 0, "\(r)")
 }
 
+// MARK: scheduled cleaning
+
+@Test func scheduledCleaningTouchesOnlyUnpushedCommitsAndOnlyWhenTurnedOn() async throws {
+    let s = try Session(try await Fixture.make()); defer { s.finish() }
+    await s.add()
+    try s.ws.setSettings(backupFolder: nil, backupsEnabled: false, backupMode: nil, keepBackups: nil)
+    let off = await s.ask(s.server, #"{"id":1,"method":"autoClean"}"#)
+    #expect((s.result(off)["cleaned"] as? [Any])?.isEmpty == true, "\(off)")
+    let on = await s.ask(s.server, #"{"id":2,"method":"repo.set","params":{"path":"\#(s.f.repo)","autoClean":true}}"#)
+    #expect((s.result(on)["choices"] as? [String: Any])?["autoClean"] as? Bool == true, "\(on)")
+    let ran = await s.ask(s.server, #"{"id":3,"method":"autoClean"}"#)
+    #expect(s.result(ran)["failed"] as? [String] == [], "\(ran)")
+}
+

@@ -42,9 +42,15 @@ public sealed partial class MainWindow : Window
         AddShortcut((Windows.System.VirtualKey)190, Windows.System.VirtualKeyModifiers.Control, Vm.StopAfterThisRepository);
         AddShortcut(Windows.System.VirtualKey.R, Windows.System.VirtualKeyModifiers.Control | Windows.System.VirtualKeyModifiers.Shift, () => OnCheckAll(this, new RoutedEventArgs()));
         ((FrameworkElement)Content).Loaded += (_, _) => ShowHelpOnFirstLaunch();
-        _recheck.Tick += (_, _) => { if (Vm.IsIdle) OnCheckAll(this, new RoutedEventArgs()); };
+        _recheck.Tick += async (_, _) =>
+        {
+            if (!Vm.IsIdle) return;
+            if (await Vm.AutoCleanAsync() is { } done && _notify) _tray?.Notify("RepoZest", done);
+            if (Vm.IsIdle) OnCheckAll(this, new RoutedEventArgs());
+        };
         SetRecheck(LoadRecheckHours());
         _notify = ReadChoice("notify") == "1";
+        AutoPushItem.IsChecked = ReadChoice("auto-push") == "1";
         SetTray(ReadChoice("tray") == "1");
         AppWindow.Closing += OnClosingWindow;
         Closed += (_, _) => _tray?.Dispose();
@@ -528,6 +534,11 @@ public sealed partial class MainWindow : Window
             return;
         }
         var push = Vm.RunCanPush;
+        if (AutoPushItem.IsChecked && Vm.RunNeedsNoQuestion)
+        {
+            await Vm.RunAsync(true);
+            return;
+        }
         var warnings = Vm.CloneWarnings();
         if (push && warnings.Length > 0) text += "\n\n" + warnings;
         var backups = await Vm.DescribeBackupsAsync(NetworkLink());
@@ -613,12 +624,15 @@ public sealed partial class MainWindow : Window
         var extraAI = new TextBox { Header = "Also Treat as AI (one per line)", AcceptsReturn = true, Height = 90, Text = string.Join("\r", current.ExtraAI ?? []) };
         var published = new ToggleSwitch { Header = "Use RepoZest's list of new AI tools", IsOn = current.UseRemoteAI };
         var listed = string.Join("\n", (current.RemoteAI ?? []).Select(a => a.Trim('<', '>')));
+        var autoAll = new ToggleSwitch { Header = "Clean unpushed commits on a schedule", IsOn = current.AutoCleanAll };
         var hidden = new CheckBox { Content = "Include hidden folders when scanning", IsChecked = current.ScanHidden };
         var cleaning = new StackPanel
         {
             Spacing = 10, Padding = new Thickness(0, 8, 0, 0),
             Children =
             {
+                autoAll,
+                new TextBlock { Text = "When RepoZest rechecks your list (Settings > General), it cleans the commits you haven't pushed yet, here on this PC. Nothing is pushed.", TextWrapping = TextWrapping.WrapWholeWords, Opacity = 0.7, MaxWidth = 440, FontSize = 12 },
                 published,
                 new TextBlock { Text = listed.Length == 0 ? "RepoZest checks its GitHub repository once a day for AI tools added since this version. Only exact bot addresses and GitHub [bot] names are used." : "Published List\n" + listed, TextWrapping = TextWrapping.WrapWholeWords, Opacity = 0.7, MaxWidth = 440, IsTextSelectionEnabled = true },
                 extraAI,
@@ -661,6 +675,7 @@ public sealed partial class MainWindow : Window
         var patterns = extraAI.Text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (saved && (!patterns.SequenceEqual(current.ExtraAI ?? []) || (hidden.IsChecked == true) != current.ScanHidden || published.IsOn != current.UseRemoteAI))
             saved = await Vm.SaveCleaningAsync(patterns, hidden.IsChecked == true, published.IsOn);
+        if (saved && autoAll.IsOn != current.AutoCleanAll) await Vm.SetAutoCleanAllAsync(autoAll.IsOn);
         if (saved && edited is { } list) await Vm.SaveProfilesAsync(list.Profiles, list.DefaultId);
     }
 
