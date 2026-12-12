@@ -312,6 +312,25 @@ A push that fails, here or in `clean`, answers with `code` `tooLarge`, `protecte
 
 `backup.estimate` takes `paths` and returns `bytes` the backups would copy, `bytesPerSecond` last measured for this backup folder (or null), and whether the folder is `remote`.
 
+### `github.*`
+
+The token is found as the Mac app finds it (the saved one, then the GitHub CLI's) and never appears in a reply.
+
+| Method | Parameters | Result |
+|---|---|---|
+| `github.status` | | `signedIn`, `login` (null when GitHub can't be reached), `source`, `rejected` |
+| `github.signIn` | `token` | the same, after GitHub accepted the token and it was saved |
+| `github.deviceStart`, then `github.deviceWait` | | `userCode` and `verificationUri`; then the status once approved. `cancel` stops the wait |
+| `github.signOut` | | the status; the GitHub CLI stays signed in but isn't used until you sign in again |
+| `github.info` | `paths` (added repositories) | `repos`: `path`, `fullName`, `private`, `forks`, `parent`, `canPush`, `admin` |
+| `github.repos` | | your repositories that aren't in the list |
+| `github.clone` | `repos` (names from the last listing), `folder` | `paths` cloned and added, `failed` |
+| `github.texts`, then `github.cleanTexts` | `path` | `total` and the `changes` to approve; then exactly those are written |
+| `github.pushProtected` | `path` | like `push`, lifting only what blocks a force push and putting it back |
+| `github.restoreProtection` | | `warnings` for protection an interrupted push left off |
+
+A debug build talks to a stand-in server on `127.0.0.1` when `REPOZEST_GITHUB_API` names one, and keeps its token apart. Release builds ignore the variable.
+
 ### `safety.get` and `hook.set`
 
 Params `{"path": "..."}`, plus `"on": true|false` for `hook.set`. Return `path`, `hook` (`none`, `installed`, or `blocked`), `hookReason`, `branches` (the local branch names), and `backups`: `name`, `path`, and `date`, newest first.

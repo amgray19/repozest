@@ -50,12 +50,26 @@ public struct GitHub: Sendable {
     // MARK: Token
 
     /// Kept from the app's earlier name, RepoCleaner, so an existing sign-in carries over.
-    static let service = "com.leftwardlabs.repocleaner.github"
+    static var service: String { "com.leftwardlabs.repocleaner.github" + (isFakeGitHub ? ".test" : "") }
+
+    /// The OAuth app's client ID, the one in the Mac app's Info.plist. It is public; there is no secret.
+    public static let publicClientID = "Ov23liTQAVuFNkG60FrR"
+
+    // Debug builds can be pointed at a stand-in GitHub on this machine. Release builds ignore the variable, so a token
+    // can never be sent anywhere but GitHub.
+    #if DEBUG
+    static let stand = ProcessInfo.processInfo.environment["REPOZEST_GITHUB_API"]
+    #else
+    static let stand: String? = nil
+    #endif
+    static var isFakeGitHub: Bool { stand?.hasPrefix("http://127.0.0.1:") == true }
+    static var apiBase: String { isFakeGitHub ? stand! : "https://api.github.com" }
+    static var webBase: String { isFakeGitHub ? stand! : "https://github.com" }
 
     /// The saved token, else the GitHub CLI's, else nil. Reads the Keychain and may run `gh`: call off the main actor.
     public static func findToken() async -> (token: String, source: String)? {
         if let t = keychainToken() { return (t, "RepoZest") }
-        if let r = try? await Tool.run("gh", ["auth", "token"]), r.code == 0 {
+        if !isFakeGitHub, let r = try? await Tool.run("gh", ["auth", "token"]), r.code == 0 {
             let t = r.out.trimmingCharacters(in: .whitespacesAndNewlines)
             if !t.isEmpty { return (t, "GitHub CLI") }
         }
@@ -172,7 +186,7 @@ public struct GitHub: Sendable {
     }()
 
     func send(_ method: String, _ path: String, body: Any? = nil) async throws -> (Data, Int) {
-        var req = URLRequest(url: URL(string: "https://api.github.com\(path)")!)
+        var req = URLRequest(url: URL(string: "\(Self.apiBase)\(path)")!)
         req.httpMethod = method
         // GitHub marks responses cacheable for 60 seconds; a re-check right after a change must see the change.
         req.cachePolicy = .reloadIgnoringLocalCacheData

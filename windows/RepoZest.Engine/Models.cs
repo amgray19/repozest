@@ -115,3 +115,15 @@ public sealed record SecretsResult(string Path, IReadOnlyList<SecretItem> Findin
 public sealed record TrialOutcome(int Planned, bool Ok, IReadOnlyList<string> Mismatches, int AiLinesLeft, int ToClaimLeft);
 
 public sealed record BackupEstimate(long Bytes, double? BytesPerSecond, bool Remote);
+
+public sealed record GitHubAccount(bool SignedIn, string? Login, string? Source, bool Rejected);
+public sealed record DeviceSignIn(string UserCode, string VerificationUri);
+public sealed record GitHubInfo(string Path, string FullName, bool Private, int Forks, string? Parent, bool? CanPush, bool? Admin = null);
+public sealed record GitHubInfoResult(IReadOnlyList<GitHubInfo> Repos);
+public sealed record GitHubListed(string FullName, bool Private, bool Fork);
+public sealed record GitHubListResult(IReadOnlyList<GitHubListed> Repos);
+public sealed record GitHubTextChange(string Id, string Label, int? Number, string Title);
+public sealed record GitHubTexts(int Total, IReadOnlyList<GitHubTextChange> Changes);
+public sealed record CloneResult(IReadOnlyList<string> Paths, IReadOnlyList<string> Failed);
+public sealed record CleanedTexts(int Cleaned);
+public sealed record ProtectionWarnings(IReadOnlyList<string> Warnings);

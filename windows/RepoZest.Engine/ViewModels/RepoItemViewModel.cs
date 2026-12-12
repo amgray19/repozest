@@ -77,6 +77,7 @@ public sealed class RepoItemViewModel(string path) : ObservableObject
 
     public bool PushFailed => _pushCode is not null;
     public bool PushTooLarge => _pushCode == "tooLarge";
+    public bool PushProtected => _pushCode == "protected";
     public bool PushSignIn => _pushCode == "auth";
     public bool CanPushAgain => _pushCode is "protected" or "auth" or "pushFailed";
 

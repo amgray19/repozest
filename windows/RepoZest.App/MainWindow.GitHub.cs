@@ -1,0 +1,162 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using RepoZest.Engine;
+using Windows.ApplicationModel.DataTransfer;
+
+namespace RepoZest.App;
+
+/// GitHub screens, worded as the Mac's.
+public sealed partial class MainWindow
+{
+    const string TokenUrl = "https://github.com/settings/tokens/new?scopes=repo&description=RepoZest";
+
+    async Task StartGitHub()
+    {
+        await Vm.LoadGitHubAsync();
+        var warnings = await Vm.RestoreProtectionAsync();
+        if (warnings.Count > 0) await ShowMessageAsync("Branch protection may still be off", string.Join("\n\n", warnings));
+    }
+
+    async void OnLiftProtection(object sender, RoutedEventArgs e)
+    {
+        if (Vm.SelectedRepo is not { } repo) return;
+        if (await ConfirmAsync($"Allow force pushes for {repo.Name} just for this push?", "RepoZest turns on \"Allow force pushes\" for its protected branches and lifts only the force-push rule from repository rulesets, pushes, then puts every setting back the way it was.", "Push"))
+            await Vm.PushThroughProtectionAsync();
+    }
+
+    async void OnCleanGitHub(object sender, RoutedEventArgs e)
+    {
+        if (Vm.SelectedRepo is not { } repo || await Vm.ReadGitHubTextAsync() is not { } texts) return;
+        if (texts.Changes.Count == 0)
+        {
+            await ShowMessageAsync("Already clean on GitHub", $"None of your {texts.Total} descriptions and comments in {repo.Name} has an AI co-author line or footer.");
+            return;
+        }
+        var list = string.Join("\n", texts.Changes.Take(8).Select(c => $"{c.Label}{(c.Number is { } n ? $" #{n}" : "")}: {c.Title}"));
+        if (texts.Changes.Count > 8) list += $"\nand {texts.Changes.Count - 8} more";
+        var title = texts.Changes.Count == 1 ? "Clean 1 description or comment on GitHub?" : $"Clean {texts.Changes.Count} descriptions and comments on GitHub?";
+        if (await ConfirmAsync(title, $"AI co-author lines and \"Generated with\" footers are removed from:\n\n{list}\n\nGitHub keeps the old text in each one's edit history.", "Clean on GitHub"))
+            await Vm.CleanGitHubTextAsync();
+    }
+
+    async void OnAddFromGitHub(object sender, RoutedEventArgs e)
+    {
+        if (!Vm.GitHubSignedIn)
+        {
+            await ShowMessageAsync("Sign in to GitHub first", "Sign in under File > Settings > GitHub, then add your repositories from GitHub.");
+            return;
+        }
+        if (await Vm.ListGitHubAsync() is not { } repos) return;
+        var picked = new HashSet<string>();
+        var list = new ListView { SelectionMode = ListViewSelectionMode.Multiple, Height = 320 };
+        var search = new TextBox { PlaceholderText = "Search" };
+        var filling = false;
+        void Fill()
+        {
+            filling = true;
+            list.Items.Clear();
+            foreach (var r in repos.Where(r => r.FullName.Contains(search.Text, StringComparison.OrdinalIgnoreCase)))
+            {
+                var item = new ListViewItem { Content = $"{r.FullName}  ·  {(r.Private ? "Private" : "Public")}{(r.Fork ? "  ·  Fork" : "")}", Tag = r.FullName };
+                list.Items.Add(item);
+                if (picked.Contains(r.FullName)) list.SelectedItems.Add(item);
+            }
+            filling = false;
+        }
+        var body = new StackPanel
+        {
+            Spacing = 10, Width = 440,
+            Children =
+            {
+                new TextBlock { Text = repos.Count == 0 ? "Every GitHub repository is in your list." : "Your repositories that aren't in the list. The ones you choose are cloned to a folder you pick.", TextWrapping = TextWrapping.WrapWholeWords, Opacity = 0.7 },
+                search, list,
+            },
+        };
+        var dialog = new ContentDialog { XamlRoot = Content.XamlRoot, Title = "Add from GitHub", Content = body, PrimaryButtonText = "Clone...", CloseButtonText = "Cancel", IsPrimaryButtonEnabled = false };
+        // A repository stays ticked while a search hides it.
+        list.SelectionChanged += (_, args) =>
+        {
+            if (filling) return;
+            foreach (ListViewItem i in args.AddedItems) picked.Add((string)i.Tag);
+            foreach (ListViewItem i in args.RemovedItems) picked.Remove((string)i.Tag);
+            dialog.IsPrimaryButtonEnabled = picked.Count > 0;
+            dialog.PrimaryButtonText = picked.Count > 0 ? $"Clone {picked.Count}..." : "Clone...";
+        };
+        search.TextChanged += (_, _) => Fill();
+        Fill();
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await PickFolderAsync("Clone Here") is { } folder) await Vm.CloneAsync(picked.ToList(), folder);
+    }
+
+    /// The Settings > GitHub tab. Its buttons act at once; Save and Cancel don't apply to them.
+    (FrameworkElement View, Action Close) GitHubTab()
+    {
+        var panel = new StackPanel { Spacing = 10, Padding = new Thickness(0, 8, 0, 0) };
+        CancellationTokenSource? flow = null;
+        var error = new TextBlock { TextWrapping = TextWrapping.WrapWholeWords };
+        void Fill()
+        {
+            panel.Children.Clear();
+            var account = Vm.GitHubAccount;
+            if (account.SignedIn)
+            {
+                panel.Children.Add(new TextBlock { Text = account.Login is null ? "Signed in. GitHub can't be reached right now." : $"Signed in as {account.Login}" });
+                panel.Children.Add(new TextBlock { Text = $"Token from {account.Source}", Opacity = 0.7 });
+                var outButton = new Button { Content = "Sign Out" };
+                outButton.Click += async (_, _) => { await Vm.SignOutAsync(); Fill(); };
+                panel.Children.Add(outButton);
+            }
+            else
+            {
+                var browser = new Button { Content = "Sign In with GitHub..." };
+                var code = new TextBlock { FontSize = 24, FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"), IsTextSelectionEnabled = true, Visibility = Visibility.Collapsed };
+                var open = new Button { Content = "Copy Code and Open GitHub", Visibility = Visibility.Collapsed };
+                var token = new PasswordBox { Header = "Personal access token", PlaceholderText = "github_pat_… or ghp_…" };
+                var signIn = new Button { Content = "Sign In" };
+                browser.Click += async (_, _) =>
+                {
+                    browser.IsEnabled = false;
+                    error.Text = "Asking GitHub for a code…";
+                    var source = flow = new CancellationTokenSource();
+                    try
+                    {
+                        var device = await Vm.StartDeviceSignInAsync(source.Token);
+                        code.Text = device.UserCode;
+                        code.Visibility = open.Visibility = Visibility.Visible;
+                        error.Text = "Copy the code, paste it on the GitHub page that opens, and approve RepoZest. This window signs you in on its own after that.";
+                        open.Click += async (_, _) =>
+                        {
+                            var data = new DataPackage();
+                            data.SetText(device.UserCode);
+                            Clipboard.SetContent(data);
+                            if (Uri.TryCreate(device.VerificationUri, UriKind.Absolute, out var url) && url is { Scheme: "https", Host: "github.com" })
+                                await Windows.System.Launcher.LaunchUriAsync(url);
+                        };
+                        await Vm.FinishDeviceSignInAsync(source.Token);
+                        error.Text = "";
+                        Fill();
+                    }
+                    catch (OperationCanceledException) { }
+                    catch (EngineException x) { error.Text = x.Message; browser.IsEnabled = true; code.Visibility = open.Visibility = Visibility.Collapsed; }
+                };
+                signIn.Click += async (_, _) =>
+                {
+                    if (token.Password.Trim().Length == 0) return;
+                    error.Text = "Checking…";
+                    if (await Vm.SignInAsync(token.Password.Trim())) { error.Text = ""; Fill(); }
+                    else error.Text = Vm.ErrorMessage ?? "";
+                };
+                foreach (var child in new UIElement[] { browser, code, open, token, signIn, new HyperlinkButton { Content = "Create a Token on GitHub", NavigateUri = new Uri(TokenUrl), Padding = new Thickness(0) } })
+                    panel.Children.Add(child);
+            }
+            panel.Children.Add(error);
+            panel.Children.Add(new TextBlock
+            {
+                Text = "If the GitHub CLI is signed in (gh auth login), RepoZest uses its sign-in. Otherwise, paste a token with the repo scope; it's kept in Windows Credential Manager. Signing in lets RepoZest show forks and visibility, clean your pull request descriptions, add your GitHub repositories, and turn branch protection off and back on around a push.",
+                TextWrapping = TextWrapping.WrapWholeWords, Opacity = 0.7, FontSize = 12,
+            });
+        }
+        Fill();
+        return (new ScrollViewer { Content = panel, MaxHeight = 420 }, () => flow?.Cancel());
+    }
+}

@@ -440,7 +440,9 @@ public struct Workspace: @unchecked Sendable {
 
     /// "Push Only": no backup and no rewrite, for a repository already cleaned. A .mailmap repository is pushed
     /// normally, any other with leases, so remote commits this copy lacks still refuse it.
-    public func push(_ path: String, log: @escaping Log, events: CleanEvents = CleanEvents()) async throws -> CleanOutcome {
+    /// `send` replaces the plain push, for one that has to lift branch protection around it; every check still runs first.
+    public func push(_ path: String, log: @escaping Log, events: CleanEvents = CleanEvents(),
+                     send: ((Engine, String, Bool) async throws -> PushResult)? = nil) async throws -> CleanOutcome {
         let r = try await root(path, log: log)
         let (e, _) = await engine(for: r, log: log)
         events.status("Checking the remote")
@@ -454,7 +456,7 @@ public struct Workspace: @unchecked Sendable {
         if !big.isEmpty { throw PushFailure(.tooLarge, "Not pushed: \(big.map(\.path).joined(separator: ", ")) exceed GitHub's 100 MB limit.") }
         try await passPointOfNoReturn(events)
         events.status("Pushing")
-        let result = try await e.push(r, force: force)
+        let result = if let send { try await send(e, r, force) } else { try await e.push(r, force: force) }
         guard result == .ok else { throw PushFailure(result) }
         events.say("Pushed.")
         return CleanOutcome(path: r, inspection: i, pushed: true, cleaned: false)

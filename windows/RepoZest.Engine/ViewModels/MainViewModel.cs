@@ -172,6 +172,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     void RaiseSelectionState()
     {
+        ShowGitHub();
         OnPropertyChanged(nameof(ShowDetail));
         OnPropertyChanged(nameof(ShowPreviewPage));
         OnPropertyChanged(nameof(ShowNoSelection));

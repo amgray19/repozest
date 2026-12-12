@@ -30,6 +30,16 @@ Copy this to the top of "Blocks" and fill it in. Get the HEAD line from `git log
 
 ## Blocks
 
+## RESUME HERE (Windows 2026-12-12, GitHub)
+- **Agent:** claude · claude-sonnet-5-5
+- **HEAD:** the commit holding this block · windows-handoff (pushed)
+- **In flight:** none
+- **Done this block:** `github.*` serve methods (sign in by token or browser, repository facts, Add from GitHub, text cleanup, push through branch protection, restore at launch) and their screens: Settings > GitHub, File > Add from GitHub, the GitHub card, "Allow Force Push and Push".
+- **Verified:** `checked:` 48 .NET tests pass, one of them running the GitHub flow end to end against a stand-in on 127.0.0.1; the Settings tab's controls are present in the window. `reported only:` none. Not seen on screen (the display was asleep), never run against real GitHub, browser sign-in not exercised, Mac suite not run.
+- **Next move:** _needs you_ sign in under Settings > GitHub with the real account and try Add from GitHub.
+- **Do not stage:** none
+- **Watch out:** unlike the Mac, Add from GitHub doesn't look for copies already on this PC or offer to trash the clone after pushing. The GitHub card has no contribution graph check. Not built: MSIX and the Store listing.
+
 ## RESUME HERE (Windows 2026-12-12, AI list, estimate, File Explorer)
 - **Agent:** claude · claude-sonnet-5-5
 - **HEAD:** the commit holding this block · windows-handoff (pushed)

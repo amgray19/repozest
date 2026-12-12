@@ -121,7 +121,7 @@ extension GitHub {
     /// Starts GitHub's device sign-in for an OAuth app. The client ID is public; there is no secret.
     public static func startDeviceFlow(clientID: String) async throws -> DeviceCode {
         struct R: Decodable { let deviceCode: String; let userCode: String; let verificationUri: String; let interval: Int; let expiresIn: Int }
-        let r: R = try await form("https://github.com/login/device/code", ["client_id": clientID, "scope": "repo user:email"])
+        let r: R = try await form("\(webBase)/login/device/code", ["client_id": clientID, "scope": "repo user:email"])
         guard let url = URL(string: r.verificationUri), url.host == "github.com" else { throw Failure(String(localized: "GitHub sent an unexpected sign-in page.")) }
         return DeviceCode(userCode: r.userCode, verificationUri: url, deviceCode: r.deviceCode, interval: r.interval, expiresIn: r.expiresIn)
     }
@@ -133,7 +133,7 @@ extension GitHub {
         let deadline = Date().addingTimeInterval(TimeInterval(code.expiresIn))
         while Date() < deadline {
             try await Task.sleep(for: .seconds(wait))
-            let r: R = try await form("https://github.com/login/oauth/access_token",
+            let r: R = try await form("\(webBase)/login/oauth/access_token",
                                       ["client_id": clientID, "device_code": code.deviceCode, "grant_type": "urn:ietf:params:oauth:grant-type:device_code"])
             if let t = r.accessToken { return t }
             switch r.error {

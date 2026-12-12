@@ -29,7 +29,7 @@ struct Params: Decodable {
     var profile: String?, scope: ScopeParams?, method: String?, dirtyAction: String?
     var profiles: [Profile]?, defaultID: UUID?, email: String?
     var on: Bool?, removeSecrets: [String]?
-    var extraAI: [String]?, scanHidden: Bool?, useRemoteAI: Bool?, force: Bool?
+    var extraAI: [String]?, scanHidden: Bool?, useRemoteAI: Bool?, force: Bool?, token: String?, repos: [String]?
 }
 
 struct ScopeParams: Decodable { var branches: [String]?, tags: Bool? }
@@ -116,6 +116,10 @@ public actor Server {
     var workspace: Workspace
     /// What the last scan of each repository found: a clean removes only secrets named from this list.
     private var found: [String: [SecretFinding]] = [:]
+    var signedOut = false
+    var device: GitHub.DeviceCode?
+    var listed: [GitHubRepo] = []
+    var pendingTexts: [String: [(text: GitHubText, cleaned: String)]] = [:]
     let version: String
     /// One lock for everything a cancel and a running request must agree on, so a stop and the point of no return never interleave.
     private struct Flags { var tasks: [RequestID: Task<AnyResult, Error>] = [:], stopped = Set<RequestID>(), past = Set<RequestID>(), finished = Set<RequestID>() }
@@ -400,6 +404,37 @@ public actor Server {
                 }
             }
             return ["bytes": AnyResult(value: bytes), "bytesPerSecond": AnyResult(value: Null(ws.backupSpeed)), "remote": AnyResult(value: remote)]
+        case "github.status":
+            return await account()
+        case "github.signIn":
+            return try await keep(try need(p.token, "a token", method).trimmingCharacters(in: .whitespacesAndNewlines))
+        case "github.deviceStart":
+            return try await startDevice()
+        case "github.deviceWait":
+            return try await finishDevice()
+        case "github.signOut":
+            return try signOut()
+        case "github.info":
+            guard let paths = p.paths else { throw Failure("github.info needs paths.") }
+            return ["repos": try await repoInfo(paths, ws)]
+        case "github.repos":
+            return ["repos": try await listRepos(ws)]
+        case "github.clone":
+            guard let names = p.repos, !names.isEmpty else { throw Failure("github.clone needs repos.") }
+            let o = try await cloneListed(names, into: try need(p.folder, "a folder", method), ws, log, events)
+            if !o.added.isEmpty { try workspace.add(o.added) }
+            return ClonedJSON(paths: o.added, failed: o.failed)
+        case "github.texts":
+            return try await texts(try await chosen(try need(p.path, "a path", method), ws, log), ws, log)
+        case "github.cleanTexts":
+            return ["cleaned": try await cleanTexts(try await chosen(try need(p.path, "a path", method), ws, log), ws, log)]
+        case "github.pushProtected":
+            let r = try await chosen(try need(p.path, "a path", method), ws, log)
+            try await recoverAside(r, ws, log)
+            let o = try await ws.pushThroughProtection(r, try await gitHub(), log: log, events: events)
+            return ["path": AnyResult(value: o.path), "inspection": AnyResult(value: InspectionJSON(o.inspection)), "pushed": AnyResult(value: o.pushed)]
+        case "github.restoreProtection":
+            return ["warnings": await ws.restoreLiftedProtection(try? await gitHub(), log: log)]
         case "shutdown":
             return ["ok": true]
         default:

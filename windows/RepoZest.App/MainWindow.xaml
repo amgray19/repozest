@@ -30,6 +30,11 @@
                         <KeyboardAccelerator Key="O" Modifiers="Control" />
                     </MenuFlyoutItem.KeyboardAccelerators>
                 </MenuFlyoutItem>
+                <MenuFlyoutItem Text="Add from GitHub..." Click="OnAddFromGitHub" AutomationProperties.Name="Add from GitHub">
+                    <MenuFlyoutItem.KeyboardAccelerators>
+                        <KeyboardAccelerator Key="O" Modifiers="Control,Shift" />
+                    </MenuFlyoutItem.KeyboardAccelerators>
+                </MenuFlyoutItem>
                 <MenuFlyoutItem Text="Scan Folder..." Click="OnScan" AutomationProperties.Name="Scan Folder">
                     <MenuFlyoutItem.KeyboardAccelerators>
                         <KeyboardAccelerator Key="F" Modifiers="Control,Shift" />
@@ -292,6 +297,7 @@
                                     <Button Content="Clean Now" Click="OnClean" HorizontalAlignment="Stretch" IsEnabled="{x:Bind Vm.CanCleanSelected, Mode=OneWay}" Style="{StaticResource AccentButtonStyle}" AutomationProperties.Name="Clean Now" />
                                     <Button Content="Clean and Push" Click="OnCleanPush" HorizontalAlignment="Stretch" IsEnabled="{x:Bind Vm.CanPushSelected, Mode=OneWay}" AutomationProperties.Name="Clean and Push" />
                                     <Button Content="Push Again" Click="OnPushAgain" HorizontalAlignment="Stretch" Visibility="{x:Bind Vm.ShowPushAgain, Mode=OneWay}" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" AutomationProperties.Name="Push Again" />
+                                    <Button Content="Allow Force Push and Push..." Click="OnLiftProtection" HorizontalAlignment="Stretch" Visibility="{x:Bind Vm.ShowLiftProtection, Mode=OneWay}" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" AutomationProperties.Name="Allow Force Push and Push" />
                                     <Button Content="Sign-In Help" Click="OnSignInHelp" HorizontalAlignment="Stretch" Visibility="{x:Bind Vm.ShowSignInHelp, Mode=OneWay}" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" AutomationProperties.Name="Sign-In Help" />
                                     <Button Content="Strip Files Over 95 MB..." Click="OnStripLarge" HorizontalAlignment="Stretch" Visibility="{x:Bind Vm.ShowStripLarge, Mode=OneWay}" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" AutomationProperties.Name="Strip Files Over 95 MB..." />
                                     <Button Content="Remove Extra Worktrees..." Click="OnWorktrees" HorizontalAlignment="Stretch" Visibility="{x:Bind Vm.ShowWorktrees, Mode=OneWay}" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" />
@@ -416,6 +422,15 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                                 <TextBlock Text="{x:Bind Vm.SecretsNote, Mode=OneWay}" Style="{StaticResource Text}" FontSize="13" Foreground="{ThemeResource SecondaryBrush}" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- GitHub -->
+                        <Border Style="{StaticResource Card}" Visibility="{x:Bind Vm.OnGitHub, Mode=OneWay}">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="GitHub" Style="{StaticResource Text}" FontWeight="SemiBold" />
+                                <TextBlock Text="{x:Bind Vm.GitHubNote, Mode=OneWay}" Style="{StaticResource Text}" FontSize="13" IsTextSelectionEnabled="True" />
+                                <Button Content="Clean on GitHub..." Click="OnCleanGitHub" Visibility="{x:Bind Vm.ShowGitHubText, Mode=OneWay}" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" AutomationProperties.Name="Clean on GitHub" />
                             </StackPanel>
                         </Border>
 

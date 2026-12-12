@@ -83,6 +83,33 @@ public sealed class ServeClient : IAsyncDisposable
 
     public Task<CleanResult> PushAsync(string path, CancellationToken ct = default) => CallAsync<CleanResult>("push", new { path }, ct);
 
+    public Task<GitHubAccount> GitHubStatusAsync(CancellationToken ct = default) => CallAsync<GitHubAccount>("github.status", null, ct);
+
+    public Task<GitHubAccount> GitHubSignInAsync(string token, CancellationToken ct = default) => CallAsync<GitHubAccount>("github.signIn", new { token }, ct);
+
+    public Task<DeviceSignIn> GitHubDeviceStartAsync(CancellationToken ct = default) => CallAsync<DeviceSignIn>("github.deviceStart", null, ct);
+
+    public Task<GitHubAccount> GitHubDeviceWaitAsync(CancellationToken ct = default) => CallAsync<GitHubAccount>("github.deviceWait", null, ct);
+
+    public Task<GitHubAccount> GitHubSignOutAsync(CancellationToken ct = default) => CallAsync<GitHubAccount>("github.signOut", null, ct);
+
+    public Task<GitHubInfoResult> GitHubInfoAsync(IEnumerable<string> paths, CancellationToken ct = default) =>
+        CallAsync<GitHubInfoResult>("github.info", new { paths = paths.ToArray() }, ct);
+
+    public Task<GitHubListResult> GitHubReposAsync(CancellationToken ct = default) => CallAsync<GitHubListResult>("github.repos", null, ct);
+
+    public Task<CloneResult> GitHubCloneAsync(IEnumerable<string> repos, string folder, CancellationToken ct = default) =>
+        CallAsync<CloneResult>("github.clone", new { repos = repos.ToArray(), folder }, ct);
+
+    public Task<GitHubTexts> GitHubTextsAsync(string path, CancellationToken ct = default) => CallAsync<GitHubTexts>("github.texts", new { path }, ct);
+
+    public Task<CleanedTexts> GitHubCleanTextsAsync(string path, CancellationToken ct = default) => CallAsync<CleanedTexts>("github.cleanTexts", new { path }, ct);
+
+    public Task<CleanResult> GitHubPushProtectedAsync(string path, CancellationToken ct = default) => CallAsync<CleanResult>("github.pushProtected", new { path }, ct);
+
+    public Task<ProtectionWarnings> GitHubRestoreProtectionAsync(CancellationToken ct = default) =>
+        CallAsync<ProtectionWarnings>("github.restoreProtection", null, ct);
+
     public Task<CleanResult> StripLargeFilesAsync(string path, CancellationToken ct = default) =>
         CallAsync<CleanResult>("largeFiles.strip", new { path, backup = true }, ct);
 

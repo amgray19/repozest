@@ -234,6 +234,7 @@ public sealed partial class MainWindow : Window
     {
         await Vm.InitializeAsync();
         if (folders.Count > 0) await Vm.AddAsync(folders);
+        await StartGitHub();
     }
 
     /// A later launch, such as a second "Clean with RepoZest": show this window and add its folders.
@@ -527,6 +528,8 @@ public sealed partial class MainWindow : Window
             return;
         }
         var push = Vm.RunCanPush;
+        var warnings = Vm.CloneWarnings();
+        if (push && warnings.Length > 0) text += "\n\n" + warnings;
         var backups = await Vm.DescribeBackupsAsync(NetworkLink());
         if (backups.Length > 0) text += "\n\n" + backups;
         var dialog = new ContentDialog
@@ -633,13 +636,16 @@ public sealed partial class MainWindow : Window
         if (stored is null) return;
         var profiles = new ProfilesEditor(stored, () => Win32FolderPicker.Pick(WindowNative.GetWindowHandle(this), "Choose a Folder"),
             Vm.IdentityDetail.Contains('@') ? (Vm.IdentityName, Vm.IdentityDetail) : ("", ""));
-        var tabs = new Pivot { Width = 460, Items = { new PivotItem { Header = "Profiles", Content = profiles.View }, new PivotItem { Header = "Backups", Content = backups }, new PivotItem { Header = "Cleaning", Content = cleaning }, new PivotItem { Header = "General", Content = general } } };
+        var (gitHubView, closeGitHub) = GitHubTab();
+        var tabs = new Pivot { Width = 460, Items = { new PivotItem { Header = "GitHub", Content = gitHubView }, new PivotItem { Header = "Profiles", Content = profiles.View }, new PivotItem { Header = "Backups", Content = backups }, new PivotItem { Header = "Cleaning", Content = cleaning }, new PivotItem { Header = "General", Content = general } } };
         var dialog = new ContentDialog
         {
             XamlRoot = Content.XamlRoot, Title = "Settings", Content = tabs,
             PrimaryButtonText = "Save", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary,
         };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        var chosen = await dialog.ShowAsync();
+        closeGitHub();
+        if (chosen != ContentDialogResult.Primary) return;
         var edited = profiles.Result();
         SaveRecheck(RecheckChoices[Math.Max(0, recheck.SelectedIndex)].Hours);
         _notify = notify.IsOn;
