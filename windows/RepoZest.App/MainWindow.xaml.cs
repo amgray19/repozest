@@ -725,12 +725,15 @@ public sealed partial class MainWindow : Window
         var profiles = new ProfilesEditor(stored, () => Win32FolderPicker.Pick(WindowNative.GetWindowHandle(this), "Choose a Folder"),
             Vm.IdentityDetail.Contains('@') ? (Vm.IdentityName, Vm.IdentityDetail) : ("", ""));
         var (gitHubView, closeGitHub) = GitHubTab();
-        var tabs = new Pivot { Width = 460, Items = { new PivotItem { Header = "GitHub", Content = gitHubView }, new PivotItem { Header = "Profiles", Content = profiles.View }, new PivotItem { Header = "Backups", Content = backups }, new PivotItem { Header = "Cleaning", Content = cleaning }, new PivotItem { Header = "General", Content = general } } };
+        var tabs = new Pivot { Width = 520, Items = { new PivotItem { Header = "Profiles", Content = profiles.View }, new PivotItem { Header = "Backups", Content = backups }, new PivotItem { Header = "Cleaning", Content = cleaning }, new PivotItem { Header = "GitHub", Content = gitHubView }, new PivotItem { Header = "General", Content = general } } };
         var dialog = new ContentDialog
         {
             XamlRoot = Content.XamlRoot, Title = "Settings", Content = tabs,
             PrimaryButtonText = "Save", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary,
         };
+        // Five tabs need more than a dialog's usual width, and smaller headers than a page's.
+        dialog.Resources["ContentDialogMaxWidth"] = 640.0;
+        tabs.Resources["PivotHeaderItemFontSize"] = 16.0;
         var chosen = await dialog.ShowAsync();
         closeGitHub();
         if (chosen != ContentDialogResult.Primary) return;

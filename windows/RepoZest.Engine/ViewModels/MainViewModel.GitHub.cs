@@ -43,10 +43,11 @@ public sealed partial class MainViewModel
     {
         if (n.Fork) return "Commits in a fork count toward your contribution graph only after they're merged into the original repository.";
         if (n.Yours <= 0) return "";
-        if (n.Verified == true) return $"{n.Yours} commits on {n.Branch} will count toward your contribution graph.";
+        var commits = n.Yours == 1 ? "1 commit" : $"{n.Yours} commits";
+        if (n.Verified == true) return $"{commits} on {n.Branch} will count toward your contribution graph.";
         return n.Known
-            ? $"{n.Email} isn't a verified address on your GitHub account, so {n.Yours} commits on {n.Branch} won't show on your contribution graph. Add it in GitHub's email settings."
-            : $"{n.Yours} commits on {n.Branch} will be yours. They count toward your contribution graph if {n.Email} is a verified address on your GitHub account.";
+            ? $"{n.Email} isn't a verified address on your GitHub account, so {commits} on {n.Branch} won't show on your contribution graph. Add it in GitHub's email settings."
+            : $"{commits} on {n.Branch} will be yours. {(n.Yours == 1 ? "It counts" : "They count")} toward your contribution graph if {n.Email} is a verified address on your GitHub account.";
     }
 
     async void LoadGraph()

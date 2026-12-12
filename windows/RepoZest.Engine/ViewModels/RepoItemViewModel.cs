@@ -113,7 +113,9 @@ public sealed class RepoItemViewModel(string path) : ObservableObject
 
     public bool IsChecking => Status == RepoStatus.Checking;
     public bool IsClean => Status == RepoStatus.Clean;
-    public bool IsNeedsCleaning => Status == RepoStatus.NeedsCleaning;
+    public bool IsNeedsCleaning => Status == RepoStatus.NeedsCleaning && !NotYours && OlderThan is null;
+    public bool IsNotYours => Status == RepoStatus.NeedsCleaning && NotYours;
+    public bool IsOlderCopy => Status == RepoStatus.NeedsCleaning && !NotYours && OlderThan is not null;
     public bool IsProblem => Status == RepoStatus.Problem;
 
     /// Uncommitted changes and an unreadable repository are both a problem, but the Mac draws them differently.
