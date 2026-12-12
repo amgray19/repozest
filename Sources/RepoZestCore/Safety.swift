@@ -74,6 +74,7 @@ extension Engine {
     /// Deletes undo points past their time: after `undoDays`, unless the clean they hold is still unpushed (then up to `proofDays`).
     func expireUndo(_ repo: String, in dir: String) async {
         let fm = FileManager.default
+        guard Self.undoFolderIsPlain(repo, dir) else { return }
         let keep = await retainedUndoPoints(repo, in: dir)
         for name in (try? fm.contentsOfDirectory(atPath: dir)) ?? [] where name.hasPrefix("undo-") {
             let p = "\(dir)/\(name)"
@@ -87,6 +88,12 @@ extension Engine {
 
     /// Runs the expiry for a repository that has an undo folder, without making one. Cheap when nothing is old. Called after a push
     /// and when a repository is read, so a point doesn't outlive its time just because nothing was cleaned again.
+    /// False when the undo folder, the git directory above it, or the repository's `.git` is a link: deleting or writing through it
+    /// could reach files outside the repository, so nothing is touched.
+    static func undoFolderIsPlain(_ repo: String, _ dir: String) -> Bool {
+        ![dir, (dir as NSString).deletingLastPathComponent, "\(repo)/.git"].contains { isLink($0) }
+    }
+
     func trimUndo(_ repo: String) async {
         guard let dir = try? await undoFolder(repo), FileManager.default.fileExists(atPath: dir) else { return }
         await expireUndo(repo, in: dir)
@@ -95,7 +102,7 @@ extension Engine {
     /// After a push that went through: notes, beside each undo point, which of its clean's results origin now has, so the point
     /// stops counting as waiting to be pushed even if that remote branch is deleted later. Only what a verified push delivered.
     func recordPushed(_ repo: String) async {
-        guard let dir = try? await undoFolder(repo) else { return }
+        guard let dir = try? await undoFolder(repo), Self.undoFolderIsPlain(repo, dir) else { return }
         for name in ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []) where name.hasPrefix("undo-") && name.hasSuffix(".bundle") {
             let path = "\(dir)/\(name)"
             guard let text = try? String(contentsOfFile: path + ".tips", encoding: .utf8) else { continue }

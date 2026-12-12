@@ -1084,3 +1084,39 @@ private func exists(_ p: String) -> Bool { FileManager.default.fileExists(atPath
     await e.trimUndo(f.repo)
     #expect(exists(point), "pushes done outside the app fall back to the ancestry rule")
 }
+
+// MARK: the expiry never deletes through a link
+
+private func linkedUndoFolder(_ f: Fixture) throws -> (target: String, victim: String) {
+    let target = "\(f.tmp)/Documents"
+    try FileManager.default.createDirectory(atPath: target, withIntermediateDirectories: true)
+    let victim = "\(target)/undo-x.bundle"
+    try "precious".write(toFile: victim, atomically: true, encoding: .utf8)
+    try age(victim, days: 30)
+    try FileManager.default.createSymbolicLink(atPath: "\(f.repo)/.git/repocleaner", withDestinationPath: target)
+    return (target, victim)
+}
+
+@Test func aScanOrTrimNeverDeletesThroughALinkedUndoFolder() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    let (_, victim) = try linkedUndoFolder(f)
+    _ = try await e.inspect(f.repo, withStatus: false)
+    #expect(exists(victim), "a scanned repository is read-only")
+    await e.trimUndo(f.repo)
+    _ = try await e.inspect(f.repo)
+    await e.recordPushed(f.repo)
+    #expect(exists(victim), "a linked folder is never trimmed or written through, chosen or not")
+}
+
+@Test func aScanLeavesARealOldPointAloneButAChosenRepoExpiresIt() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let e = f.engine()
+    let point = try await cleanedLocally(f, e)
+    try await Fixture.git(["remote", "remove", "origin"], in: f.repo)
+    try age(point, days: 30)
+    _ = try await e.inspect(f.repo, withStatus: false)
+    #expect(exists(point))
+    _ = try await e.inspect(f.repo)
+    #expect(!exists(point))
+}

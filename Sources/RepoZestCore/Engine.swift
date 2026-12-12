@@ -285,7 +285,7 @@ public struct Engine: Sendable {
         i.dirty = withStatus ? !(try await git(repo, Self.trackedChanges)).isEmpty : false
         i.origin = await origin(repo)
         i.latestBackup = latestBackup(repo)
-        await trimUndo(repo)
+        if withStatus { await trimUndo(repo) }   // an unchosen repository is read-only until the user picks it
         if let t = try? await git(repo, ["log", "--all", "-1", "--format=%ct"]), let s = TimeInterval(t) { i.lastCommit = Date(timeIntervalSince1970: s) }
         return i
     }
