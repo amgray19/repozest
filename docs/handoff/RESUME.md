@@ -30,6 +30,16 @@ Copy this to the top of "Blocks" and fill it in. Get the HEAD line from `git log
 
 ## Blocks
 
+## RESUME HERE (Windows 2026-12-11, non-ASCII path fix)
+- **Agent:** claude · claude-sonnet-5-5
+- **HEAD:** 5341c67 · windows-handoff (local, not pushed)
+- **In flight:** none
+- **Done this block:** the log redaction test no longer needs `sleep`. Fixed `createExclusive` on Windows (`_wsopen_s`, binary mode): it wrote `ключ.env` under a garbled name. Added a regression test and gated one execute-bit check.
+- **Verified:** `checked:` Git Bash, 304 tests, 15 failing, 26 issues. The log test and the new test also pass from PowerShell. `reported only:` none. The Mac suite has not run on these changes.
+- **Next move:** find what holds `.env` open (error 32) in `aScopedRunDropsTheSavedCopyWhenTheStashStillHoldsTheSameEdit`.
+- **Do not stage:** none
+- **Watch out:** `swift test` must pass on the Mac before any of this reaches `main`.
+
 ## RESUME HERE (Windows handoff 2026-12-11, combined)
 - **Agent:** claude · claude-sonnet-5-5
 - **HEAD:** 3c9b412 · windows-handoff (local, not pushed)
