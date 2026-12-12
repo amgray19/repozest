@@ -46,4 +46,13 @@ The same variable switches on the integration tests. The app uses the engine's d
 powershell -ExecutionPolicy Bypass -File windows/package.ps1
 ```
 
-It builds `dist\windows\RepoZest` with the app, the engine (as `repozest.exe`), the Swift runtime, and git-filter-repo. The PC it runs on still needs Git for Windows and Python from python.org. It is unsigned; the MSIX package and Store listing are not built yet.
+It builds `dist\windows\RepoZest` with the app, the engine (as `repozest.exe`), the Swift runtime, and git-filter-repo. The PC it runs on still needs Git for Windows and Python from python.org. It is unsigned.
+
+Add `-Msix` to also build `dist\windows\RepoZest.msix`. For the Store, pass `-IdentityName`, `-Publisher`, and `-PublisherDisplayName` exactly as Partner Center shows them; the defaults are for local trials only. To try the package on a PC with Developer Mode on:
+
+```
+Add-AppxPackage -Register dist\windows\RepoZest\AppxManifest.xml
+Get-AppxPackage LeftwardLabs.RepoZest.Dev | Remove-AppxPackage   # when done
+```
+
+The File Explorer right-click entry is hidden in the packaged app: Windows keeps a package's registry writes to itself, and a packaged menu entry needs a shell extension that is not written yet. The Store listing is not written either.

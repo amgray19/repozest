@@ -30,6 +30,16 @@ Copy this to the top of "Blocks" and fill it in. Get the HEAD line from `git log
 
 ## Blocks
 
+## RESUME HERE (Windows 2026-12-12, screens checked and MSIX built)
+- **Agent:** claude · claude-sonnet-5-5
+- **HEAD:** the commit holding this block · windows-handoff (pushed)
+- **In flight:** none
+- **Done this block:** scan result pills, Profiles Revert, rotating log, Not Yours and Older Copy icons, Settings tab order, dialogs follow the window theme, plural graph line, parity screenshots in both themes, `package.ps1 -Msix`.
+- **Verified:** `checked:` 50 .NET tests pass; main, detail, Not Yours, Settings, GitHub card, and Add from GitHub screenshots read in light or dark, GitHub ones against a local stand-in; the registered package launched, its `repozest` alias answered, and it was removed. `reported only:` none. The scan results dialog, Run confirm and results, tray menu, and notifications have not been looked at. Never run against real GitHub. Mac suite not run.
+- **Next move:** _needs you_ on a Mac, run `swift test` on `windows-handoff`, then compare the two apps side by side.
+- **Do not stage:** `dist/`
+- **Watch out:** still not done: a packaged File Explorer menu entry (needs a shell extension), the Store listing and real package identity, keyboard-only, Narrator, and 150% scaling passes.
+
 ## RESUME HERE (Windows 2026-12-12, end of the parity build)
 - **Agent:** claude · claude-sonnet-5-5
 - **HEAD:** the commit holding this block · windows-handoff (pushed)

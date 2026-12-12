@@ -723,7 +723,7 @@ public sealed partial class MainWindow : Window
         };
         var recheck = new ComboBox { Header = "Check the list again", ItemsSource = RecheckChoices.Select(c => c.Text).ToList(), MinWidth = 200 };
         recheck.SelectedIndex = Math.Max(0, Array.FindIndex(RecheckChoices, c => c.Hours == _recheckHours));
-        var explorer = new ToggleSwitch { Header = "Show Clean with RepoZest in File Explorer", IsOn = ExplorerMenu.IsOn() };
+        var explorer = new ToggleSwitch { Header = "Show Clean with RepoZest in File Explorer", IsOn = ExplorerMenu.IsOn(), Visibility = ExplorerMenu.Available ? Visibility.Visible : Visibility.Collapsed };
         var inTray = new ToggleSwitch { Header = "Show RepoZest in the notification area", IsOn = _tray is not null };
         var notify = new ToggleSwitch { Header = "Notify me when a run finishes or a repository needs cleaning again", IsOn = _notify };
         var general = new StackPanel { Spacing = 10, Padding = new Thickness(0, 8, 0, 0), Children = { inTray, explorer, recheck, notify, new TextBlock { Text = "Notifications come from the notification area icon.", Opacity = 0.7, FontSize = 12 } } };

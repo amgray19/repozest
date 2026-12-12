@@ -9,6 +9,19 @@ public static class ExplorerMenu
 {
     public const string Verb = @"Software\Classes\Directory\shell\RepoZest";
 
+    /// False inside an MSIX package, where Windows keeps registry writes to the package and File Explorer never sees them.
+    public static bool Available { get; } = !IsPackaged();
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern int GetCurrentPackageFullName(ref int length, char[]? name);
+
+    static bool IsPackaged()
+    {
+        const int noPackage = 15700; // APPMODEL_ERROR_NO_PACKAGE
+        var length = 0;
+        return GetCurrentPackageFullName(ref length, null) != noPackage;
+    }
+
     public static bool IsOn(string key = Verb)
     {
         using var found = Registry.CurrentUser.OpenSubKey(key + @"\command");

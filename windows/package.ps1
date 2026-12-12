@@ -1,5 +1,13 @@
 # Builds a folder that runs without the development tools: dist\windows\RepoZest\app\RepoZest.App.exe
 # The PC still needs Git for Windows and Python from python.org. Nothing is signed, installed, or published.
+# With -Msix it also builds dist\windows\RepoZest.msix, unsigned: the Store signs what is uploaded to it.
+# For the Store, pass the three identity values exactly as Partner Center shows them.
+param(
+    [switch]$Msix,
+    [string]$IdentityName = "LeftwardLabs.RepoZest.Dev",
+    [string]$Publisher = "CN=RepoZest Development",
+    [string]$PublisherDisplayName = "Leftward Labs LLC"
+)
 $ErrorActionPreference = "Stop"
 $repo = Split-Path $PSScriptRoot -Parent
 $out = Join-Path $repo "dist\windows\RepoZest"
@@ -35,3 +43,37 @@ Copy-Item "$repo\Resources\Licenses\*" "$out\Resources\Licenses" -Recurse
 Copy-Item "$repo\LICENSE" $out
 
 "Built $out"
+
+if ($Msix) {
+    Add-Type -AssemblyName System.Drawing
+    New-Item -ItemType Directory -Force "$out\Images" | Out-Null
+    $icon = [Drawing.Image]::FromFile("$repo\Resources\AppIcon-1024.png")
+    foreach ($tile in @{ StoreLogo = 50; Square44x44Logo = 44; Square150x150Logo = 150 }.GetEnumerator()) {
+        $bitmap = New-Object Drawing.Bitmap $tile.Value, $tile.Value
+        $g = [Drawing.Graphics]::FromImage($bitmap)
+        $g.InterpolationMode = "HighQualityBicubic"
+        $g.DrawImage($icon, 0, 0, $tile.Value, $tile.Value)
+        $bitmap.Save("$out\Images\$($tile.Key).png")
+        $g.Dispose(); $bitmap.Dispose()
+    }
+    $icon.Dispose()
+
+    # The same version as the Mac app; the Store wants four parts, the last one zero.
+    [xml]$plist = Get-Content "$repo\Info.plist"
+    $key = $plist.plist.dict.key | Where-Object { $_ -eq "CFBundleShortVersionString" }
+    $version = [version]$plist.SelectSingleNode("//key[text()='$key']/following-sibling::string[1]").InnerText
+    $four = "{0}.{1}.{2}.0" -f $version.Major, $version.Minor, [Math]::Max(0, $version.Build)
+
+    $manifest = Get-Content "$PSScriptRoot\msix\AppxManifest.xml" -Raw
+    foreach ($value in @{ IdentityName = $IdentityName; Publisher = $Publisher; PublisherDisplayName = $PublisherDisplayName; Version = $four }.GetEnumerator()) {
+        $manifest = $manifest.Replace("{$($value.Key)}", [Security.SecurityElement]::Escape($value.Value))
+    }
+    [IO.File]::WriteAllText("$out\AppxManifest.xml", $manifest)
+
+    $tools = Get-ChildItem "$env:USERPROFILE\.nuget\packages\microsoft.windows.sdk.buildtools\*\bin\*\x64\makeappx.exe" | Sort-Object FullName | Select-Object -Last 1
+    if (-not $tools) { throw "makeappx.exe was not found in the Windows SDK build tools package." }
+    $package = "$repo\dist\windows\RepoZest.msix"
+    & $tools.FullName pack /d $out /p $package /o | Select-Object -Last 1
+    if ($LASTEXITCODE) { throw "The package did not build." }
+    "Built $package (version $four)"
+}
