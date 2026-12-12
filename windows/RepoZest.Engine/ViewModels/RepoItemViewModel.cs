@@ -186,15 +186,24 @@ public sealed class RepoItemViewModel(string path) : ObservableObject
     public string StatToClaim => Inspection is null ? "\u2026" : Inspection.Analysis.ToClaim.ToString("N0");
     public string StatKept => Inspection is null ? "\u2026" : Inspection.KeptContributors.ToString("N0");
 
-    /// The engine names a backup by its time; anything it can't be read from is shown as it is.
-    public string StatLastBackup => Inspection?.LatestBackup ?? "None";
+    /// The engine names a backup by its UTC time; shown as on the Mac: the day large, the year and time under it.
+    public static DateTime? BackupTime(string? name)
+    {
+        var digits = System.Text.RegularExpressions.Regex.Match(name ?? "", @"\d{14}").Value;
+        return DateTime.TryParseExact(digits, "yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AssumeUniversal, out var time) ? time : null;
+    }
+
+    public string StatLastBackup => Inspection?.LatestBackup is not { } name ? "None"
+        : BackupTime(name)?.ToString("MMM d", System.Globalization.CultureInfo.GetCultureInfo("en-US")) ?? name;
 
     public string CaptionAiLines => Inspection is null ? "" : Inspection.Analysis.Footers > 0
         ? $"{Inspection.Analysis.Trailers} co-author, {Plural(Inspection.Analysis.Footers, "footer line")} to remove"
         : $"{Plural(Inspection.Analysis.Trailers, "co-author line")} to remove";
     public string CaptionToClaim => Inspection is null ? "" : Inspection.Analysis.Commits == 1 ? "of 1 commit" : $"of {Inspection.Analysis.Commits} commits become yours";
     public string CaptionKept => Inspection is null ? "" : Inspection.KeptContributors == 1 ? "1 other person keeps their credit" : $"{Inspection.KeptContributors} other people keep their credit";
-    public string CaptionBackup => Inspection?.LatestBackup is null ? "made before each rewrite" : "";
+    public string CaptionBackup => Inspection?.LatestBackup is not { } name ? "made before each rewrite"
+        : BackupTime(name)?.ToString("yyyy, h:mm tt", System.Globalization.CultureInfo.GetCultureInfo("en-US")) ?? "";
 
     /// "Force-push as is" cleans nothing, so only Clean and Push applies to it.
     public bool CanClean => !NotYours && Inspection is { } i && (i.Dirty ? DirtyAction is "stash" or "commit" : !i.IsClean);

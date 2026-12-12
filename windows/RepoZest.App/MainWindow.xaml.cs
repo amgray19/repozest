@@ -37,6 +37,10 @@ public sealed partial class MainWindow : Window
         };
         if (AppFile(Path.Combine("logs", "repozest.log")) is { } logFile) Vm.DiskLog = new RotatingLog(logFile);
         _started = Start(folders ?? []);
+#if DEBUG
+        // For screenshots: the scan results without driving the system folder picker.
+        if (Environment.GetEnvironmentVariable("REPOZEST_SCAN") is { Length: > 0 } scanFolder) Root.Loaded += async (_, _) => { await _started; await ScanIn(scanFolder); };
+#endif
         AppWindow.SetIcon(IconPath);
         // Comma and period have no VirtualKey names, so these three are wired here.
         AddShortcut((Windows.System.VirtualKey)188, Windows.System.VirtualKeyModifiers.Control, () => OnSettings(this, new RoutedEventArgs()));
@@ -410,6 +414,9 @@ public sealed partial class MainWindow : Window
             PrimaryButtonText = "Export Run Report...", SecondaryButtonText = "Copy Note for Collaborators",
             CloseButtonText = "Done", DefaultButton = ContentDialogButton.Close,
         };
+        // Wide enough that "Copy Note for Collaborators" is not cut off.
+        list.Width = 560;
+        dialog.Resources["ContentDialogMaxWidth"] = 720.0;
         var answer = await ShowAsync(dialog);
         if (answer == ContentDialogResult.Secondary) Copy(Vm.CollaboratorNote);
         if (answer != ContentDialogResult.Primary) return;
@@ -522,8 +529,11 @@ public sealed partial class MainWindow : Window
 
     async void OnScan(object sender, RoutedEventArgs e)
     {
-        var folder = await PickFolderAsync("Find Repositories In");
-        if (folder is null) return;
+        if (await PickFolderAsync("Find Repositories In") is { } folder) await ScanIn(folder);
+    }
+
+    async Task ScanIn(string folder)
+    {
         var found = await Vm.ScanAsync(folder);
         if (found is null) return;
         if (found.Count == 0)
@@ -540,7 +550,7 @@ public sealed partial class MainWindow : Window
             var text = new StackPanel { Spacing = 2, Padding = new Thickness(0, 4, 0, 4) };
             text.Children.Add(new TextBlock { Text = PathText.NameOf(path), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
             if (c?.Pills is { Length: > 0 } pills) text.Children.Add(new TextBlock { Text = pills, FontSize = 12, Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCautionBrush"] });
-            text.Children.Add(new TextBlock { Text = path, FontSize = 12, Opacity = 0.7, TextTrimming = TextTrimming.CharacterEllipsis });
+            text.Children.Add(new TextBlock { Text = path.Replace('/', '\\'), FontSize = 12, Opacity = 0.7, TextTrimming = TextTrimming.CharacterEllipsis });
             if (c is not null) text.Children.Add(new TextBlock { Text = c.Counts, FontSize = 12, Opacity = 0.7 });
             var item = new ListViewItem { Content = text, Tag = path };
             AutomationProperties.SetName(item, $"{PathText.NameOf(path)}. {c?.Pills}. {path}. {c?.Counts}");
@@ -606,6 +616,7 @@ public sealed partial class MainWindow : Window
         if (AutoPushItem.IsChecked && Vm.RunNeedsNoQuestion)
         {
             await Vm.RunAsync(true);
+            ShowResultsOfSeveral();
             return;
         }
         var warnings = Vm.CloneWarnings();
@@ -625,6 +636,14 @@ public sealed partial class MainWindow : Window
         var answer = await ShowAsync(dialog);
         if (answer == ContentDialogResult.Primary) await Vm.RunAsync(push);
         else if (answer == ContentDialogResult.Secondary) await Vm.RunAsync();
+        else return;
+        ShowResultsOfSeveral();
+    }
+
+    /// As on the Mac, a run of more than one repository ends on its results.
+    void ShowResultsOfSeveral()
+    {
+        if (Vm.RunResults.Count > 1) OnRunResults(this, new RoutedEventArgs());
     }
 
     void OnStop(object sender, RoutedEventArgs e) => Vm.Stop();

@@ -1,3 +1,4 @@
+using RepoZest.Engine.ViewModels;
 using System.Diagnostics;
 using RepoZest.Engine;
 
@@ -438,5 +439,13 @@ public class RealEngineTests
         var c = new ScanCandidate("x", 2, 1, 3, true, "y");
         Assert.Equal("2 other contributors  ·  Backed up before  ·  Older copy", c.Pills);
         Assert.Equal("1 AI trailer, 3 commits to claim", c.Counts);
+    }
+
+    [Fact]
+    public void ABackupNameIsReadAsItsUtcTime()
+    {
+        var time = RepoItemViewModel.BackupTime("backup-20261212084733Z.tar");
+        Assert.Equal(new DateTime(2026, 12, 12, 8, 47, 33, DateTimeKind.Utc), time!.Value.ToUniversalTime());
+        Assert.Null(RepoItemViewModel.BackupTime("something else"));
     }
 }
