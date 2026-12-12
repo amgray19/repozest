@@ -350,4 +350,20 @@ public class RealEngineTests
         Assert.NotNull(await vm.FindAddressesAsync());
         Assert.True(await vm.SaveCleaningAsync([], false), vm.ErrorMessage);
     }
+
+    [RealEngineFact]
+    public async Task ARepositoryLeftOutOfTheRunIsNotCleaned()
+    {
+        using var sandbox = new Sandbox();
+        sandbox.MakeRepository();
+        await using var vm = new ViewModels.MainViewModel(sandbox.Start, a => a());
+        await vm.InitializeAsync();
+        await vm.AddAsync([sandbox.Repo]);
+        vm.SelectedRepo = Assert.Single(vm.Repos);
+        Assert.Equal(1, vm.Runnable);
+
+        vm.SetIncluded(false);
+        Assert.Equal(0, vm.Runnable);
+        Assert.False(vm.CanRun);
+    }
 }

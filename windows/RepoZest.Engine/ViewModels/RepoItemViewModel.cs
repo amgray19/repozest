@@ -56,6 +56,16 @@ public sealed class RepoItemViewModel(string path) : ObservableObject
         OnPropertyChanged(string.Empty); // every property
     }
 
+    /// "Include in the next run": the user's choice for this session, else whatever can be cleaned.
+    public bool Included => CanClean && (_include ?? true);
+    bool? _include;
+
+    public void SetIncluded(bool on)
+    {
+        _include = on;
+        OnPropertyChanged(string.Empty);
+    }
+
     string? _pushCode, _pushMessage;
 
     /// A push that didn't go through: the engine's code and message, until the repository is read again.

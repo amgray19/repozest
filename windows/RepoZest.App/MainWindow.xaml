@@ -353,6 +353,14 @@
                             </StackPanel>
                         </Border>
 
+                        <!-- Next Run -->
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Next Run" Style="{StaticResource Text}" FontWeight="SemiBold" />
+                                <CheckBox Content="Include in the next run" IsChecked="{x:Bind Vm.IsSelectedIncluded, Mode=OneWay}" IsEnabled="{x:Bind Vm.CanCleanSelected, Mode=OneWay}" Click="OnIncluded" />
+                            </StackPanel>
+                        </Border>
+
                         <!-- How to Clean -->
                         <Border Style="{StaticResource Card}">
                             <StackPanel Spacing="10">

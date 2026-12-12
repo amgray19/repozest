@@ -55,6 +55,22 @@ public sealed partial class MainViewModel
             ApplyList((await Client.ListAsync(ct)).Repos);
         });
 
+    bool _stopAfterThis;
+
+    /// Ctrl+.: a run stops once the current repository is finished; nothing is cut off mid-rewrite.
+    public void StopAfterThisRepository() => _stopAfterThis = true;
+
+    public bool IsSelectedIncluded => SelectedRepo?.Included == true;
+
+    public void SetIncluded(bool on)
+    {
+        if (SelectedRepo is not { } repo || repo.Included == on) return;
+        repo.SetIncluded(on);
+        OnPropertyChanged(nameof(Runnable));
+        OnPropertyChanged(nameof(RunText));
+        OnPropertyChanged(nameof(CanRun));
+    }
+
     public Task<bool> ClaimAllAsync(IReadOnlyList<AddressRow> picks) =>
         Run("Adding your addresses", async ct =>
         {

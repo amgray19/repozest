@@ -39,7 +39,7 @@ public sealed partial class MainWindow : Window
         AppWindow.SetIcon(IconPath);
         // Comma and period have no VirtualKey names, so these three are wired here.
         AddShortcut((Windows.System.VirtualKey)188, Windows.System.VirtualKeyModifiers.Control, () => OnSettings(this, new RoutedEventArgs()));
-        AddShortcut((Windows.System.VirtualKey)190, Windows.System.VirtualKeyModifiers.Control, () => OnStop(this, new RoutedEventArgs()));
+        AddShortcut((Windows.System.VirtualKey)190, Windows.System.VirtualKeyModifiers.Control, Vm.StopAfterThisRepository);
         AddShortcut(Windows.System.VirtualKey.R, Windows.System.VirtualKeyModifiers.Control | Windows.System.VirtualKeyModifiers.Shift, () => OnCheckAll(this, new RoutedEventArgs()));
         ((FrameworkElement)Content).Loaded += (_, _) => ShowHelpOnFirstLaunch();
     }
@@ -206,6 +206,8 @@ public sealed partial class MainWindow : Window
             if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
         }
     }
+
+    void OnIncluded(object sender, RoutedEventArgs e) => Vm.SetIncluded(((CheckBox)sender).IsChecked == true);
 
     async void OnRunResults(object sender, RoutedEventArgs e)
     {

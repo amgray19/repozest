@@ -82,6 +82,8 @@ A profile is an identity commits are credited to: a name, an email, and the othe
 
 `id: running` `icon: PlayCircle`
 
+**Run** (Ctrl+R) cleans every repository marked **Include in the next run**, one at a time. **Stop After This Repository** (Ctrl+.) stops once the current one is finished; RepoZest never stops in the middle of a rewrite.
+
 Each repository goes through the same steps: back up, save an undo point, rewrite, check that the result matches the preview, then push. If any step fails, the steps after it don't run, and the repository shows what happened.
 
 ## Pushing
@@ -169,6 +171,7 @@ RepoZest recognizes AI tools by their bot addresses and GitHub bot names, never 
 | Ctrl+O | Add Repositories
 | Ctrl+Shift+F | Scan Folder
 | Ctrl+R | Run
+| Ctrl+. | Stop After This Repository
 | Ctrl+Shift+R, F5 | Check All Again
 | Ctrl+Shift+P | Preview Changes
 | Ctrl+Shift+L | Last Run Results

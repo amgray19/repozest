@@ -46,6 +46,7 @@ public sealed partial class MainViewModel
 
     void RaiseDirtyState()
     {
+        OnPropertyChanged(nameof(IsSelectedIncluded));
         OnPropertyChanged(nameof(ShowPushAgain));
         OnPropertyChanged(nameof(ShowSignInHelp));
         OnPropertyChanged(nameof(ShowStripLarge));

@@ -63,7 +63,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public string BackupButtonText => BackupFolder.Length == 0 ? "Select..." : "Change...";
 
     /// Repositories a Run would clean.
-    public int Runnable => Repos.Count(r => r.CanClean);
+    public int Runnable => Repos.Count(r => r.Included);
     public string RunText => Runnable > 0 ? $"Run {Runnable}" : "Run";
     public bool CanRun => IsIdle && Runnable > 0;
 
@@ -474,7 +474,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         return $"RepoZest will clean {(n == 1 ? "1 repository that needs" : $"{n} repositories that need")} it. Each gets a backup when backups are on and an undo point first. Nothing is pushed.";
     }
 
-    List<RepoItemViewModel> RunTargets() => Repos.Where(r => r.CanClean).ToList();
+    List<RepoItemViewModel> RunTargets() => Repos.Where(r => r.Included).ToList();
 
     public async Task<bool> CleanSelectedAsync(bool push)
     {
@@ -536,10 +536,12 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         Run("Cleaning every repository that needs it", async ct =>
         {
             ClearRunResults();
+            _stopAfterThis = false;
             var failures = new List<string>();
             foreach (var repo in RunTargets())
             {
                 ct.ThrowIfCancellationRequested();
+                if (_stopAfterThis) break;
                 try
                 {
                     var result = await Client.CleanAsync(repo.Path, false, true, ct);
