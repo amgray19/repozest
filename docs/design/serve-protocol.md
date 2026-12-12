@@ -302,6 +302,10 @@ Params `{"path": "...", "backup": true}`. Takes the same safety copy a clean doe
 
 A push that fails, here or in `clean`, answers with `code` `tooLarge`, `protected`, `auth`, or `pushFailed`.
 
+### Cleaning settings
+
+`settings.get` and `settings.set` also carry `extraAI` (the "Also Treat as AI" texts, at least three characters each) and `scanHidden`. `scan` returns `paths`, every repository found, and `needing`, the ones with something to clean.
+
 ### `safety.get` and `hook.set`
 
 Params `{"path": "..."}`, plus `"on": true|false` for `hook.set`. Return `path`, `hook` (`none`, `installed`, or `blocked`), `hookReason`, `branches` (the local branch names), and `backups`: `name`, `path`, and `date`, newest first.

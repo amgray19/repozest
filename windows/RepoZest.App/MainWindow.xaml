@@ -58,6 +58,12 @@
                     </MenuFlyoutItem.KeyboardAccelerators>
                 </MenuFlyoutItem>
                 <MenuFlyoutSeparator />
+                <MenuFlyoutItem Text="Last Run Results..." Click="OnRunResults" IsEnabled="{x:Bind Vm.HasRunResults, Mode=OneWay}" AutomationProperties.Name="Last Run Results">
+                    <MenuFlyoutItem.KeyboardAccelerators>
+                        <KeyboardAccelerator Key="L" Modifiers="Control,Shift" />
+                    </MenuFlyoutItem.KeyboardAccelerators>
+                </MenuFlyoutItem>
+                <MenuFlyoutItem Text="Find My Other Addresses..." Click="OnFindAddresses" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" AutomationProperties.Name="Find My Other Addresses" />
                 <MenuFlyoutItem Text="Setup Check..." Click="OnSetupCheck" AutomationProperties.Name="Setup Check" />
                 <MenuFlyoutItem Text="Clean Now" Click="OnClean" IsEnabled="{x:Bind Vm.CanCleanSelected, Mode=OneWay}" AutomationProperties.Name="Clean Now" />
                 <MenuFlyoutItem Text="Clean and Push" Click="OnCleanPush" IsEnabled="{x:Bind Vm.CanPushSelected, Mode=OneWay}" AutomationProperties.Name="Clean and Push" />

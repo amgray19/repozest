@@ -694,3 +694,20 @@ private func dirty(_ s: Session, _ action: String) async throws -> String {
     #expect(try await Fixture.git(["rev-parse", "HEAD"], in: s.f.repo) == before)
 }
 
+// MARK: cleaning settings
+
+@Test func extraAIPatternsAndScanSettingsSaveAndRefuseTooShortAPattern() async throws {
+    let s = try Session(try await Fixture.make()); defer { s.finish() }
+    let server = s.server
+    let bad = await s.ask(server, #"{"id":1,"method":"settings.set","params":{"extraAI":["ai"]}}"#)
+    #expect(s.error(bad) == "\"ai\" is too short: use at least three characters.", "\(bad)")
+    let r = await s.ask(server, #"{"id":2,"method":"settings.set","params":{"extraAI":[" robot-helper ",""],"scanHidden":true}}"#)
+    #expect(s.result(r)["extraAI"] as? [String] == ["robot-helper"] && s.result(r)["scanHidden"] as? Bool == true, "\(r)")
+}
+
+@Test func aScanNamesTheRepositoriesThatNeedCleaning() async throws {
+    let s = try Session(try await Fixture.make()); defer { s.finish() }
+    let r = await s.ask(s.server, #"{"id":1,"method":"scan","params":{"folder":"\#(s.f.repo)"}}"#)
+    #expect((s.result(r)["needing"] as? [String])?.count == 1, "\(r)")
+}
+

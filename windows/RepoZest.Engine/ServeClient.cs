@@ -129,6 +129,9 @@ public sealed class ServeClient : IAsyncDisposable
     public Task<BackupSettings> SettingsSetAsync(string? backupFolder = null, bool? backupsEnabled = null, string? backupMode = null, int? keepBackups = null, CancellationToken ct = default) =>
         CallAsync<BackupSettings>("settings.set", new { backupFolder, backupsEnabled, backupMode, keepBackups }, ct);
 
+    public Task<BackupSettings> CleaningSetAsync(IReadOnlyList<string> extraAI, bool scanHidden, CancellationToken ct = default) =>
+        CallAsync<BackupSettings>("settings.set", new { extraAI, scanHidden }, ct);
+
     /// Stops request `target` if it is running. Cancelling the token passed to a method does this for you.
     public async Task<bool> CancelAsync(int target)
     {

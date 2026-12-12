@@ -329,4 +329,25 @@ public class RealEngineTests
         Assert.True(await vm.CheckSetupAsync());
         Assert.NotEmpty(vm.SetupItems);
     }
+
+    [RealEngineFact]
+    public async Task RunsAreRecordedAndCleaningSettingsSave()
+    {
+        using var sandbox = new Sandbox();
+        sandbox.MakeRepository();
+        await using var vm = new ViewModels.MainViewModel(sandbox.Start, a => a());
+        await vm.InitializeAsync();
+        await vm.SetBackupFolderAsync(Path.Combine(sandbox.Root, "backups"));
+        await vm.AddAsync([sandbox.Repo]);
+        Assert.False(vm.HasRunResults);
+
+        Assert.True(await vm.RunAsync(), vm.ErrorMessage);
+        Assert.Contains("project: Cleaned, not pushed", vm.RunReport());
+        Assert.True(await vm.SaveCleaningAsync(["robot-helper"], true), vm.ErrorMessage);
+        var settings = (await vm.LoadSettingsAsync())!;
+        Assert.Equal(["robot-helper"], settings.ExtraAI!);
+        Assert.True(settings.ScanHidden);
+        Assert.NotNull(await vm.FindAddressesAsync());
+        Assert.True(await vm.SaveCleaningAsync([], false), vm.ErrorMessage);
+    }
 }

@@ -29,6 +29,7 @@ struct Params: Decodable {
     var profile: String?, scope: ScopeParams?, method: String?, dirtyAction: String?
     var profiles: [Profile]?, defaultID: UUID?, email: String?
     var on: Bool?, removeSecrets: [String]?
+    var extraAI: [String]?, scanHidden: Bool?
 }
 
 struct ScopeParams: Decodable { var branches: [String]?, tags: Bool? }
@@ -86,8 +87,11 @@ struct SecretJSON: Encodable { let id: String, kind: String, label: String, path
 struct RepoJSON: Encodable { let path: String, inspection: Null<InspectionJSON>, error: Null<String>, choices: ChoicesJSON }
 /// Every documented key is always present: `backupFolder` is null when unset.
 struct SettingsJSON: Encodable {
-    let backupFolder: Null<String>, backupsEnabled: Bool, backupMode: String, keepBackups: Int
-    init(_ s: StoredSettings) { backupFolder = Null(s.backupFolder); backupsEnabled = s.backupsEnabled; backupMode = s.backupMode; keepBackups = s.keepBackups }
+    let backupFolder: Null<String>, backupsEnabled: Bool, backupMode: String, keepBackups: Int, extraAI: [String], scanHidden: Bool
+    init(_ s: StoredSettings) {
+        backupFolder = Null(s.backupFolder); backupsEnabled = s.backupsEnabled; backupMode = s.backupMode; keepBackups = s.keepBackups
+        extraAI = s.extraAI; scanHidden = s.scanHidden
+    }
 }
 struct CancelJSON: Encodable { let canceled: Bool, reason: Null<String> }
 struct ChangeJSON: Encodable {
@@ -256,7 +260,16 @@ public actor Server {
             let folder = try need(p.folder, "a folder", method)
             var isFolder: ObjCBool = false
             guard FileManager.default.fileExists(atPath: folder, isDirectory: &isFolder), isFolder.boolValue else { throw Failure("\(folder) is not a folder") }
-            return ["paths": await Engine.findReposInBackground(under: URL(fileURLWithPath: folder).standardizedFileURL, hidden: false)]
+            let paths = await Engine.findReposInBackground(under: URL(fileURLWithPath: folder).standardizedFileURL, hidden: ws.settings.scanHidden)
+            // What a scan offers: something to clean, and not only other people's work. No `git status`: none of these is chosen yet.
+            var needing: [String] = []
+            for path in paths {
+                let (e, profile) = await ws.engine(for: path, log: { _ in })
+                guard let i = try? await e.inspect(path, withStatus: false), !i.isClean else { continue }
+                if profile.identity.isSet, !i.analysis.hasYours { continue }
+                needing.append(path)
+            }
+            return ["paths": paths, "needing": needing]
         case "inspect":
             let r = try await ws.root(try need(p.path, "a path", method), log: log)
             // Only a repository in the saved list is trusted with git status.
@@ -370,7 +383,8 @@ public actor Server {
         case "settings.get":
             return SettingsJSON(ws.settings)
         case "settings.set":
-            try ws.setSettings(backupFolder: p.backupFolder, backupsEnabled: p.backupsEnabled, backupMode: p.backupMode, keepBackups: p.keepBackups)
+            try ws.setSettings(backupFolder: p.backupFolder, backupsEnabled: p.backupsEnabled, backupMode: p.backupMode, keepBackups: p.keepBackups,
+                               extraAI: p.extraAI, scanHidden: p.scanHidden)
             return SettingsJSON(ws.settings)
         case "shutdown":
             return ["ok": true]

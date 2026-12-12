@@ -27,7 +27,7 @@ public sealed record RepoEntry(string Path, Inspection? Inspection, string? Erro
 
 public sealed record ListResult(IReadOnlyList<RepoEntry> Repos);
 
-public sealed record PathsResult(IReadOnlyList<string> Paths);
+public sealed record PathsResult(IReadOnlyList<string> Paths, IReadOnlyList<string>? Needing = null);
 
 public sealed record RepoScope(IReadOnlyList<string>? Branches, bool Tags);
 
@@ -81,7 +81,7 @@ public sealed record Profile(
 
 public sealed record ProfilesResult(string? DefaultID, IReadOnlyList<Profile> Profiles);
 
-public sealed record BackupSettings(string? BackupFolder, string BackupMode, bool BackupsEnabled, int KeepBackups);
+public sealed record BackupSettings(string? BackupFolder, string BackupMode, bool BackupsEnabled, int KeepBackups, IReadOnlyList<string>? ExtraAI = null, bool ScanHidden = false);
 
 /// Events the engine sends before a reply, tagged with the request they belong to.
 public abstract record EngineEvent(int Id);

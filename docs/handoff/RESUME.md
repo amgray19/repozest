@@ -30,6 +30,16 @@ Copy this to the top of "Blocks" and fill it in. Get the HEAD line from `git log
 
 ## Blocks
 
+## RESUME HERE (Windows 2026-12-12, settings, results, addresses)
+- **Agent:** claude · claude-sonnet-5-5
+- **HEAD:** the commit holding this block · windows-handoff (pushed)
+- **In flight:** none
+- **Done this block:** profile and branch menus, Setup Check, AI in This History, Settings > Cleaning (`extraAI`, `scanHidden`), scan offers only repositories with something to clean, Last Run Results with a saved report, Find My Other Addresses.
+- **Verified:** `checked:` 43 .NET tests pass with the real engine; the new Swift tests pass on Windows. `reported only:` none. The Mac suite has not run on any of this.
+- **Next move:** _needs you_ on a Mac, run `swift test` on `windows-handoff` before it goes near `main`.
+- **Do not stage:** none
+- **Watch out:** still missing from the Mac app: GitHub (sign-in, repo cards, clone, text cleanup, protection), Add from GitHub, watching and the notification area, scheduled cleaning, notifications, General settings, the published AI list fetch, run confirm sheet with time estimate, Include in the next run, Stop After This Repository (Stop cancels now), File Explorer menu, MSIX, and the Store listing. No keyboard-only, Narrator, or 150% scaling pass yet.
+
 ## RESUME HERE (Windows 2026-12-12, parity screens and bridge methods)
 - **Agent:** claude · claude-sonnet-5-5
 - **HEAD:** the commit holding this block · windows-handoff (pushed)

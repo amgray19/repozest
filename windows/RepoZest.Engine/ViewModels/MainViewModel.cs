@@ -429,7 +429,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             var scanned = await Client.ScanAsync(folder, ct);
             var saved = Repos.Select(r => PathText.Key(r.Path)).ToHashSet();
-            found = scanned.Paths.Where(p => !saved.Contains(PathText.Key(p))).ToList();
+            found = (scanned.Needing ?? scanned.Paths).Where(p => !saved.Contains(PathText.Key(p))).ToList();
         });
         return ok ? found : null;
     }
@@ -488,6 +488,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 _secretsOwner = null;
                 Secrets = null;
                 repo.Update(result.Inspection, null);
+                ClearRunResults();
+                Record(repo, result.Pushed ? "Pushed" : result.Cleaned ? "Cleaned, not pushed" : "Left as is, not pushed");
             }
             catch (EngineException e) when (IsPushCode(e.Code))
             {
@@ -533,6 +535,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public Task<bool> RunAsync() =>
         Run("Cleaning every repository that needs it", async ct =>
         {
+            ClearRunResults();
             var failures = new List<string>();
             foreach (var repo in RunTargets())
             {
@@ -541,11 +544,13 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 {
                     var result = await Client.CleanAsync(repo.Path, false, true, ct);
                     repo.Update(result.Inspection, null);
+                    Record(repo, "Cleaned, not pushed");
                 }
                 catch (EngineException e) when (e is not EngineExitedException)
                 {
                     if (e.Message.Contains(CombineHint, StringComparison.Ordinal)) repo.NeedsCombine = true;
                     failures.Add($"{repo.Name}: {e.Message}");
+                    Record(repo, e.Message);
                 }
             }
             if (failures.Count > 0) ErrorMessage = string.Join("\n", failures);

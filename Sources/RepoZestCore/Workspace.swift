@@ -12,6 +12,9 @@ public struct StoredSettings: Codable, Sendable {
     public var backupsEnabled: Bool
     public var backupMode: String
     public var keepBackups: Int
+    /// "Also Treat as AI": text that marks an author or co-author as an AI tool.
+    public var extraAI: [String] = []
+    public var scanHidden = false
 }
 
 /// What the status line and log of a clean or combine show, as it runs. Empty by default.
@@ -102,11 +105,13 @@ public struct Workspace: @unchecked Sendable {
         StoredSettings(backupFolder: defaults.string(forKey: "backupFolder").flatMap { $0.isEmpty ? nil : $0 },
                        backupsEnabled: defaults.object(forKey: "backupsEnabled") as? Bool ?? true,
                        backupMode: (BackupMode(rawValue: defaults.string(forKey: "backupMode") ?? "") ?? .archive).rawValue,
-                       keepBackups: defaults.integer(forKey: "keepBackups"))
+                       keepBackups: defaults.integer(forKey: "keepBackups"),
+                       extraAI: defaults.stringArray(forKey: "extraAIPatterns") ?? [], scanHidden: defaults.bool(forKey: "scanHidden"))
     }
 
     /// Writes the backup settings the app and CLI read. Nil leaves a value alone; an empty `backupFolder` clears it.
-    public func setSettings(backupFolder: String?, backupsEnabled: Bool?, backupMode: String?, keepBackups: Int?) throws {
+    public func setSettings(backupFolder: String?, backupsEnabled: Bool?, backupMode: String?, keepBackups: Int?,
+                            extraAI: [String]? = nil, scanHidden: Bool? = nil) throws {
         if let m = backupMode, BackupMode(rawValue: m) == nil { throw Failure("backupMode must be archive or files.") }
         if let k = keepBackups, k < 0 { throw Failure("keepBackups must be 0 or more.") }
         if let f = backupFolder, !f.isEmpty, !Tool.isAbsolute(f) { throw Failure("backupFolder must be a full path.") }
@@ -114,6 +119,13 @@ public struct Workspace: @unchecked Sendable {
         if let b = backupsEnabled { defaults.set(b, forKey: "backupsEnabled") }
         if let m = backupMode { defaults.set(m, forKey: "backupMode") }
         if let k = keepBackups { defaults.set(k, forKey: "keepBackups") }
+        // A pattern of a character or two would mark real people as tools.
+        if let list = extraAI {
+            let patterns = list.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            if let short = patterns.first(where: { $0.count < 3 }) { throw Failure("\"\(short)\" is too short: use at least three characters.") }
+            defaults.set(patterns, forKey: "extraAIPatterns")
+        }
+        if let h = scanHidden { defaults.set(h, forKey: "scanHidden") }
         defaults.synchronize()
     }
 

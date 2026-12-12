@@ -52,6 +52,8 @@ In a repository's **How to Clean** card, **Add a .mailmap (no force-push)** leav
 
 **Add Repositories…** (Ctrl+O) adds folders you choose.
 
+**Scan Folder…** (Ctrl+Shift+F) searches a folder for repositories and lists the ones with something to clean. Caches, tool installs, and repositories with none of your commits are always left out. Turn on **Include hidden folders when scanning** in Settings > Cleaning to also find repositories like ~/.claude.
+
 ## The list
 
 The sidebar shows each repository's state. Removing a repository from the list never deletes it.
@@ -71,6 +73,10 @@ A profile is an identity commits are credited to: a name, an email, and the othe
 **Set this identity in each repository it cleans** writes the profile's name and email into each repository's Git settings, so new commits there carry it even when your global Git setting is different.
 
 **Sign cleaned commits with my Git signing key** re-signs commits after a clean, using the GPG or SSH key in git config user.signingkey. Only commits you both wrote and committed are signed, so GitHub shows them as Verified again.
+
+## Finding your other addresses
+
+**Find My Other Addresses…** looks through your repositories for authors that look like you, such as an old address or a GitHub noreply address. Mark the ones that are yours, choose **Claim**, and their commits become yours too, in every repository. Nothing is claimed until you choose Claim.
 
 # Running a Clean
 
@@ -95,6 +101,10 @@ Each repository's **Uncommitted changes** setting decides what happens when file
 **Force-push as is, without cleaning** pushes the existing commits and leaves your changes alone.
 
 **Commit everything, then clean** commits the changes first so they are part of the clean.
+
+## After a run
+
+**Last Run Results…** (Ctrl+Shift+L) shows what happened to each repository. **Export Run Report…** saves it as a file.
 
 # Previewing and Testing
 
@@ -150,6 +160,8 @@ If you'd rather not rewrite a shared repository at all, use the .mailmap method 
 
 RepoZest recognizes AI tools by their bot addresses and GitHub bot names, never by a person's name, so a person named Claude keeps their credit.
 
+**Also Treat as AI** adds your own entries: any author or co-author containing the text, case ignored, is treated as an AI tool.
+
 # Keyboard Shortcuts
 
 `id: keys` `icon: Keyboard`
@@ -159,6 +171,7 @@ RepoZest recognizes AI tools by their bot addresses and GitHub bot names, never 
 | Ctrl+R | Run
 | Ctrl+Shift+R, F5 | Check All Again
 | Ctrl+Shift+P | Preview Changes
+| Ctrl+Shift+L | Last Run Results
 | Ctrl+Alt+R | Show in File Explorer
 | Ctrl+Alt+L | Show or Hide Console
 | Delete | Remove from List

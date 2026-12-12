@@ -1,0 +1,64 @@
+namespace RepoZest.Engine.ViewModels;
+
+public sealed record RunResultRow(string Name, string Outcome, DateTimeOffset At)
+{
+    public string Line => $"{Name}: {Outcome}";
+}
+
+/// An address found in the list's history that looks like the user's, and a repository it was found in.
+public sealed record AddressRow(string Email, string Line, string RepoPath);
+
+/// Last Run Results, and Find My Other Addresses.
+public sealed partial class MainViewModel
+{
+    readonly List<RunResultRow> _runResults = [];
+    public IReadOnlyList<RunResultRow> RunResults => _runResults;
+    public bool HasRunResults => _runResults.Count > 0;
+
+    void ClearRunResults()
+    {
+        _runResults.Clear();
+        OnPropertyChanged(nameof(HasRunResults));
+    }
+
+    void Record(RepoItemViewModel repo, string outcome)
+    {
+        _runResults.Add(new RunResultRow(repo.Name, outcome, DateTimeOffset.Now));
+        OnPropertyChanged(nameof(HasRunResults));
+    }
+
+    public string RunReport() =>
+        "RepoZest run report\r\n" + string.Join("\r\n", _runResults.Select(r => $"{r.At:yyyy-MM-dd HH:mm}  {r.Line}")) + "\r\n";
+
+    /// The engine marks each author that looks like you; this only gathers them across the list.
+    public async Task<IReadOnlyList<AddressRow>?> FindAddressesAsync()
+    {
+        var found = new Dictionary<string, AddressRow>(StringComparer.OrdinalIgnoreCase);
+        var ok = await Run("Looking for your other addresses", async ct =>
+        {
+            foreach (var repo in Repos.Where(r => r.Inspection is not null).ToList())
+            {
+                Activity = $"Looking in {repo.Name}";
+                var result = await Client.InspectAsync(repo.Path, ct);
+                foreach (var a in result.Inspection.Analysis.Authors.Where(a => a.LikelyYou))
+                    found.TryAdd(a.Email, new AddressRow(a.Email, a.Line, repo.Path));
+            }
+        });
+        return ok ? found.Values.ToList() : null;
+    }
+
+    /// The AI list decides what counts as cleaned, so every repository is read again.
+    public Task<bool> SaveCleaningAsync(IReadOnlyList<string> extraAI, bool scanHidden) =>
+        Run("Saving settings", async ct =>
+        {
+            await Client.CleaningSetAsync(extraAI, scanHidden, ct);
+            ApplyList((await Client.ListAsync(ct)).Repos);
+        });
+
+    public Task<bool> ClaimAllAsync(IReadOnlyList<AddressRow> picks) =>
+        Run("Adding your addresses", async ct =>
+        {
+            foreach (var pick in picks) ShowProfile(await Client.ProfilesClaimAsync(pick.RepoPath, pick.Email, ct));
+            ApplyList((await Client.ListAsync(ct)).Repos);
+        });
+}

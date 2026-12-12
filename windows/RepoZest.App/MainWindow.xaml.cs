@@ -207,6 +207,52 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    async void OnRunResults(object sender, RoutedEventArgs e)
+    {
+        var list = new ListView { SelectionMode = ListViewSelectionMode.None, MaxHeight = 360, ItemsSource = Vm.RunResults.Select(r => r.Line).ToList() };
+        AutomationProperties.SetName(list, "Run results");
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot, Title = "Last Run Results", Content = list,
+            PrimaryButtonText = "Export Run Report...", CloseButtonText = "Done", DefaultButton = ContentDialogButton.Close,
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        var folder = Win32FolderPicker.Pick(WindowNative.GetWindowHandle(this), "Save the Report In");
+        if (folder is null) return;
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, $"RepoZest run report {DateTime.Now:yyyy-MM-dd HHmmss}.txt"), Vm.RunReport());
+        }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException)
+        {
+            await ShowMessageAsync("Couldn't save the report", x.Message);
+        }
+    }
+
+    async void OnFindAddresses(object sender, RoutedEventArgs e)
+    {
+        var found = await Vm.FindAddressesAsync();
+        if (found is null) return;
+        if (found.Count == 0)
+        {
+            await ShowMessageAsync("Find My Other Addresses", "No other addresses in your repositories look like yours.");
+            return;
+        }
+        // Nothing is ticked for you: claiming an address rewrites its commits as yours.
+        var panel = new StackPanel { Spacing = 4 };
+        panel.Children.Add(new TextBlock { Text = "Mark the ones that are yours. Their commits become yours too, in every repository.", TextWrapping = TextWrapping.WrapWholeWords, Opacity = 0.75 });
+        var boxes = found.Select(a => (Row: a, Box: new CheckBox { Content = a.Line })).ToList();
+        foreach (var b in boxes) panel.Children.Add(b.Box);
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot, Title = "Find My Other Addresses", Content = new ScrollViewer { Content = panel, MaxHeight = 360 },
+            PrimaryButtonText = "Claim", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close,
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        var picks = boxes.Where(b => b.Box.IsChecked == true).Select(b => b.Row).ToList();
+        if (picks.Count > 0) await Vm.ClaimAllAsync(picks);
+    }
+
     async void OnStripLarge(object sender, RoutedEventArgs e)
     {
         var repo = Vm.SelectedRepo;
@@ -387,11 +433,23 @@ public sealed partial class MainWindow : Window
                 new TextBlock { Text = "Before rewriting a repository, RepoZest saves a dated copy here. An archive is a single .tar file, much faster over a network drive. File by file makes a folder you can browse, but copies slowly to a network drive.", TextWrapping = TextWrapping.WrapWholeWords, Opacity = 0.7, MaxWidth = 440 },
             },
         };
+        var extraAI = new TextBox { Header = "Also Treat as AI (one per line)", AcceptsReturn = true, Height = 90, Text = string.Join("\r", current.ExtraAI ?? []) };
+        var hidden = new CheckBox { Content = "Include hidden folders when scanning", IsChecked = current.ScanHidden };
+        var cleaning = new StackPanel
+        {
+            Spacing = 10, Padding = new Thickness(0, 8, 0, 0),
+            Children =
+            {
+                extraAI,
+                new TextBlock { Text = "Any author or co-author containing this text, case ignored, is treated as an AI tool.", TextWrapping = TextWrapping.WrapWholeWords, Opacity = 0.7, MaxWidth = 440 },
+                hidden,
+            },
+        };
         var stored = await Vm.GetProfilesAsync();
         if (stored is null) return;
         var profiles = new ProfilesEditor(stored, () => Win32FolderPicker.Pick(WindowNative.GetWindowHandle(this), "Choose a Folder"),
             Vm.IdentityDetail.Contains('@') ? (Vm.IdentityName, Vm.IdentityDetail) : ("", ""));
-        var tabs = new Pivot { Width = 460, Items = { new PivotItem { Header = "Profiles", Content = profiles.View }, new PivotItem { Header = "Backups", Content = backups } } };
+        var tabs = new Pivot { Width = 460, Items = { new PivotItem { Header = "Profiles", Content = profiles.View }, new PivotItem { Header = "Backups", Content = backups }, new PivotItem { Header = "Cleaning", Content = cleaning } } };
         var dialog = new ContentDialog
         {
             XamlRoot = Content.XamlRoot, Title = "Settings", Content = tabs,
@@ -400,6 +458,9 @@ public sealed partial class MainWindow : Window
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
         var edited = profiles.Result();
         var saved = await Vm.SaveSettingsAsync(new BackupSettings(folder.Text.Length == 0 ? null : folder.Text, (string)mode.SelectedItem, enabled.IsOn, (int)(double.IsNaN(keep.Value) ? 0 : keep.Value)));
+        var patterns = extraAI.Text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (saved && (!patterns.SequenceEqual(current.ExtraAI ?? []) || (hidden.IsChecked == true) != current.ScanHidden))
+            saved = await Vm.SaveCleaningAsync(patterns, hidden.IsChecked == true);
         if (saved && edited is { } list) await Vm.SaveProfilesAsync(list.Profiles, list.DefaultId);
     }
 
