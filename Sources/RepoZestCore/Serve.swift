@@ -436,6 +436,20 @@ public actor Server {
         case "backup.usage":
             guard let base = ws.settings.backupFolder else { throw Failure("Choose a backup folder in Settings.") }
             return ["repos": await Engine.backupUsage(in: base).map { UsageJSON(name: $0.repo, count: $0.count, bytes: $0.bytes) }]
+        case "access.check":
+            let r = try await chosen(try need(p.path, "a path", method), ws, log)
+            let access = await ws.engine(for: r, log: log).0.writeAccess(r)
+            return ["path": AnyResult(value: r), "notYours": AnyResult(value: access == .no), "known": AnyResult(value: access != .unknown)]
+        case "copies.check":
+            var engines: [String: Engine] = [:], copies: [(id: String, origin: String)] = []
+            for saved in ws.repos {
+                let e = await ws.engine(for: saved.path, log: { _ in }).0
+                engines[saved.path] = e
+                copies.append((saved.path, await e.origin(saved.path)))
+            }
+            let found = engines
+            let older = await behindCopies(copies) { id in await found[id]?.staleness(id, online: true) != nil }
+            return ["older": marksWithLiveCopy(older, existing: Set(copies.map(\.id)))]
         case "github.repos":
             return ["repos": try await listRepos(ws)]
         case "github.local":

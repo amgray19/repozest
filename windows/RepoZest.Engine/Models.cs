@@ -137,3 +137,6 @@ public sealed record BackupUsageResult(IReadOnlyList<BackupUse> Repos);
 
 public sealed record LocalCopy(string FullName, IReadOnlyList<string> Paths);
 public sealed record LocalCopies(IReadOnlyList<LocalCopy> Repos);
+
+public sealed record AccessCheck(string Path, bool NotYours, bool Known);
+public sealed record CopiesCheck(IReadOnlyDictionary<string, string> Older);

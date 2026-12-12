@@ -98,6 +98,10 @@ public sealed class ServeClient : IAsyncDisposable
 
     public Task<LocalCopies> GitHubLocalAsync(string? folder = null, CancellationToken ct = default) => CallAsync<LocalCopies>("github.local", new { folder }, ct);
 
+    public Task<AccessCheck> CheckAccessAsync(string path, CancellationToken ct = default) => CallAsync<AccessCheck>("access.check", new { path }, ct);
+
+    public Task<CopiesCheck> CheckCopiesAsync(CancellationToken ct = default) => CallAsync<CopiesCheck>("copies.check", null, ct);
+
     public Task<GraphNote> GitHubGraphAsync(string path, CancellationToken ct = default) => CallAsync<GraphNote>("github.graph", new { path }, ct);
 
     public Task<BackupUsageResult> BackupUsageAsync(CancellationToken ct = default) => CallAsync<BackupUsageResult>("backup.usage", null, ct);

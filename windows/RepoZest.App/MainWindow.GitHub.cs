@@ -17,6 +17,7 @@ public sealed partial class MainWindow
         await Vm.LoadGitHubAsync();
         var warnings = await Vm.RestoreProtectionAsync();
         if (warnings.Count > 0) await ShowMessageAsync("Branch protection may still be off", string.Join("\n\n", warnings));
+        await Vm.CheckRemotesAsync();
     }
 
     async void OnLiftProtection(object sender, RoutedEventArgs e)

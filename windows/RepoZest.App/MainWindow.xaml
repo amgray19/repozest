@@ -374,6 +374,14 @@
                             </StackPanel>
                         </Border>
 
+                        <!-- Verification -->
+                        <Border Style="{StaticResource Card}" Visibility="{x:Bind Vm.ShowVerification, Mode=OneWay}">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="{x:Bind Vm.VerificationTitle, Mode=OneWay}" Style="{StaticResource Text}" FontWeight="SemiBold" />
+                                <TextBlock Text="{x:Bind Vm.VerificationText, Mode=OneWay}" Style="{StaticResource Text}" FontSize="13" />
+                            </StackPanel>
+                        </Border>
+
                         <!-- How to Clean -->
                         <Border Style="{StaticResource Card}">
                             <StackPanel Spacing="10">

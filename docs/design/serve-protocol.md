@@ -340,6 +340,10 @@ A debug build talks to a stand-in server on `127.0.0.1` when `REPOZEST_GITHUB_AP
 
 `autoClean` cleans unpushed commits in every repository set to do that (`repo.set` `autoClean`, or the `autoCleanAll` setting) and returns `cleaned` (`path`, `commits`) and `failed`. It never pushes.
 
+### `access.check` and `copies.check`
+
+`access.check` with `path` asks the remote, by a dry-run push, whether you may push: `notYours` when it refuses, `known` false when it couldn't be decided. `copies.check` returns `older`, a map from each added copy that is behind to the up-to-date copy of the same remote.
+
 ### `safety.get` and `hook.set`
 
 Params `{"path": "..."}`, plus `"on": true|false` for `hook.set`. Return `path`, `hook` (`none`, `installed`, or `blocked`), `hookReason`, `branches` (the local branch names), and `backups`: `name`, `path`, and `date`, newest first.

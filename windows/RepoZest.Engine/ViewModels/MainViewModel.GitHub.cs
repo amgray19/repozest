@@ -79,7 +79,7 @@ public sealed partial class MainViewModel
     public void ShowGitHub()
     {
         LoadGraph();
-        foreach (var name in new[] { nameof(OnGitHub), nameof(ShowGitHubText), nameof(ShowLiftProtection), nameof(GitHubNote), nameof(ShowUpdateFromRemote), nameof(ShowUseRemote), nameof(SelectedAutoClean), nameof(ShowCopyStatus) }) OnPropertyChanged(name);
+        foreach (var name in new[] { nameof(OnGitHub), nameof(ShowGitHubText), nameof(ShowLiftProtection), nameof(GitHubNote), nameof(ShowUpdateFromRemote), nameof(ShowUseRemote), nameof(SelectedAutoClean), nameof(ShowCopyStatus), nameof(ShowVerification), nameof(VerifiedOk), nameof(VerificationTitle), nameof(VerificationText) }) OnPropertyChanged(name);
     }
 
     /// The account and repository facts. Quiet on failure: offline must not raise an error at launch.
@@ -218,6 +218,47 @@ public sealed partial class MainViewModel
         var repo = SelectedRepo;
         return repo is null ? Task.FromResult(false)
             : Run("Cleaning text on GitHub", async ct => await Client.GitHubCleanTextsAsync(repo.Path, ct));
+    }
+
+    // MARK: not yours, older copies, and verification
+
+    /// Asked one repository at a time, so anything you do goes between the questions. Quiet when offline.
+    public async Task CheckRemotesAsync()
+    {
+        if (_client is null) return;
+        try
+        {
+            foreach (var repo in Repos.Where(r => r.HasRemote).ToList())
+            {
+                var check = await _client.CheckAccessAsync(repo.Path);
+                // A probe that can't decide never clears a known Not Yours.
+                if (check.Known) repo.NotYours = check.NotYours;
+            }
+            var older = (await _client.CheckCopiesAsync()).Older;
+            foreach (var repo in Repos) repo.OlderThan = older.GetValueOrDefault(repo.Path);
+        }
+        catch (EngineException) { }
+        RaiseSelectionState();
+        RefreshVisible();
+    }
+
+    public bool ShowVerification => SelectedRepo?.Verified is not null;
+    public bool VerifiedOk => SelectedRepo?.Verified is { Trailers: 0, ToClaim: 0, Footers: 0 };
+    public string VerificationTitle => VerifiedOk ? "Verified Clean" : "Verification Failed";
+
+    public string VerificationText
+    {
+        get
+        {
+            if (SelectedRepo?.Verified is not { } v) return "";
+            static string Line(bool ok, string text) => (ok ? "✓  " : "✗  ") + text;
+            var mine = v.ToClaim == 0 ? "Sole author of your commits" : v.ToClaim == 1 ? "1 commit is still not yours" : $"{v.ToClaim} commits are still not yours";
+            return string.Join("\n",
+                Line(v.Trailers == 0, $"{v.Trailers} Co-Authored-By trailers remain from AI tools or you"),
+                Line(v.Footers == 0, $"{v.Footers} \"Generated with\" footer lines remain"),
+                Line(v.ToClaim == 0, mine),
+                Line(true, $"Other people whose credit is kept: {v.Authors.Count(a => a.Role == "kept")}"));
+        }
     }
 
     // MARK: the remote is ahead

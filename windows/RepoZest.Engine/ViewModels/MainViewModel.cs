@@ -497,6 +497,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             {
                 var result = await Client.CleanAsync(repo.Path, push, true, ct, TickedSecrets(repo));
                 if (result.Pushed) _pushed.Add(repo.Path);
+                if (result.Cleaned) repo.Verified = result.Inspection.Analysis;
                 _secretsOwner = null;
                 Secrets = null;
                 repo.Update(result.Inspection, null);
@@ -560,6 +561,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 {
                     var result = await Client.CleanAsync(repo.Path, push && repo.HasRemote, true, ct);
                     if (result.Pushed) _pushed.Add(repo.Path);
+                    if (result.Cleaned) repo.Verified = result.Inspection.Analysis;
                     repo.Update(result.Inspection, null);
                     Record(repo, result.Pushed ? "Pushed" : "Cleaned, not pushed");
                 }

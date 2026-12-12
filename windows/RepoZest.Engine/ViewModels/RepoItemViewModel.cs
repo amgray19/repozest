@@ -68,7 +68,19 @@ public sealed class RepoItemViewModel(string path) : ObservableObject
     }
     string? _remoteGap;
 
-    public bool Included => CanClean && (_include ?? true);
+    /// The remote refuses your pushes: someone else's project, never cleaned or pushed.
+    public bool NotYours { get => _notYours; set { _notYours = value; OnPropertyChanged(string.Empty); } }
+    bool _notYours;
+
+    /// The path of an up-to-date copy of the same remote, when this one is behind it.
+    public string? OlderThan { get => _olderThan; set { _olderThan = value; OnPropertyChanged(string.Empty); } }
+    string? _olderThan;
+
+    /// Set after a clean: what the rewritten history was checked to hold.
+    public Analysis? Verified { get => _verified; set { _verified = value; OnPropertyChanged(string.Empty); } }
+    Analysis? _verified;
+
+    public bool Included => CanClean && (_include ?? OlderThan is null);
     bool? _include;
 
     public void SetIncluded(bool on)
@@ -108,7 +120,9 @@ public sealed class RepoItemViewModel(string path) : ObservableObject
     public bool IsDirty => Status == RepoStatus.Problem && Inspection is not null;
     public bool IsStopped => Status == RepoStatus.Problem && Inspection is null;
 
-    public string StatusText => _pushCode switch
+    bool Unclean => _pushCode is null && Status == RepoStatus.NeedsCleaning;
+
+    public string StatusText => Unclean && NotYours ? "Not yours" : Unclean && OlderThan is not null ? "Older copy" : _pushCode switch
     {
         "tooLarge" => "A file is too large for GitHub",
         "protected" => "Branch protection blocked the push",
@@ -125,7 +139,9 @@ public sealed class RepoItemViewModel(string path) : ObservableObject
         _ => Inspection is null ? "Stopped" : "Uncommitted changes",
     };
 
-    public string StatusDetail => _pushCode switch
+    public string StatusDetail => Unclean && NotYours ? "The remote doesn't accept pushes from you, so this is someone else's project. RepoZest never rewrites or pushes it."
+        : Unclean && OlderThan is { } live ? $"Another copy in your list, {live}, is up to date with the same remote. Clean that one instead."
+        : _pushCode switch
     {
         "tooLarge" => "GitHub rejects files over 100 MB. Strip files over 95 MB from the history, then push again.",
         "protected" => "Allow force pushes for this repository on GitHub, push again, then turn protection back on.",
@@ -179,8 +195,8 @@ public sealed class RepoItemViewModel(string path) : ObservableObject
     public string CaptionBackup => Inspection?.LatestBackup is null ? "made before each rewrite" : "";
 
     /// "Force-push as is" cleans nothing, so only Clean and Push applies to it.
-    public bool CanClean => Inspection is { } i && (i.Dirty ? DirtyAction is "stash" or "commit" : !i.IsClean);
-    public bool CanPush => Inspection is { } i && HasRemote && (!i.Dirty || DirtyAction != "skip");
+    public bool CanClean => !NotYours && Inspection is { } i && (i.Dirty ? DirtyAction is "stash" or "commit" : !i.IsClean);
+    public bool CanPush => !NotYours && Inspection is { } i && HasRemote && (!i.Dirty || DirtyAction != "skip");
 
     static string Plural(int n, string noun) => n == 1 ? $"1 {noun}" : $"{n} {noun}s";
 }

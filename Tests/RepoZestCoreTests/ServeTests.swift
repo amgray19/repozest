@@ -750,3 +750,14 @@ private func dirty(_ s: Session, _ action: String) async throws -> String {
     #expect(s.result(ran)["failed"] as? [String] == [], "\(ran)")
 }
 
+// MARK: not yours and older copies
+
+@Test func aWritableRemoteIsNotMarkedNotYoursAndOneCopyIsNeverOlder() async throws {
+    let s = try Session(try await Fixture.make()); defer { s.finish() }
+    await s.add()
+    let access = await s.ask(s.server, #"{"id":1,"method":"access.check","params":{"path":"\#(s.f.repo)"}}"#)
+    #expect(s.result(access)["notYours"] as? Bool == false, "\(access)")
+    let copies = await s.ask(s.server, #"{"id":2,"method":"copies.check"}"#)
+    #expect((s.result(copies)["older"] as? [String: String])?.isEmpty == true, "\(copies)")
+}
+
