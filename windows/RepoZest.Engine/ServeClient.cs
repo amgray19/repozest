@@ -81,6 +81,11 @@ public sealed class ServeClient : IAsyncDisposable
     public Task<ProfilesResult> ProfilesClaimAsync(string path, string email, CancellationToken ct = default) =>
         CallAsync<ProfilesResult>("profiles.claim", new { path, email }, ct);
 
+    public Task<CleanResult> PushAsync(string path, CancellationToken ct = default) => CallAsync<CleanResult>("push", new { path }, ct);
+
+    public Task<CleanResult> StripLargeFilesAsync(string path, CancellationToken ct = default) =>
+        CallAsync<CleanResult>("largeFiles.strip", new { path, backup = true }, ct);
+
     public Task SetDirtyActionAsync(string path, string dirtyAction, CancellationToken ct = default) =>
         CallAsync<JsonElement>("repo.set", new { path, dirtyAction }, ct);
 

@@ -487,9 +487,41 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 var result = await Client.CleanAsync(repo.Path, push, true, ct);
                 repo.Update(result.Inspection, null);
             }
+            catch (EngineException e) when (IsPushCode(e.Code))
+            {
+                // The clean itself worked: read the repository again, then say why it isn't on the remote.
+                repo.Update((await Client.InspectAsync(repo.Path, ct)).Inspection, null);
+                repo.SetPushProblem(e.Code!, e.Message);
+                throw;
+            }
             catch (EngineException e) when (e is not EngineExitedException && e.Message.Contains(CombineHint, StringComparison.Ordinal))
             {
                 repo.NeedsCombine = true;
+                throw;
+            }
+        });
+    }
+
+    static bool IsPushCode(string? code) => code is "tooLarge" or "protected" or "auth" or "pushFailed";
+
+    /// "Push Only" and "Push Again": no backup and no rewrite.
+    public Task<bool> PushSelectedAsync() => Publish("Pushing", (repo, ct) => Client.PushAsync(repo.Path, ct));
+
+    public Task<bool> StripLargeFilesAsync() => Publish("Stripping files over 95 MB", (repo, ct) => Client.StripLargeFilesAsync(repo.Path, ct));
+
+    Task<bool> Publish(string activity, Func<RepoItemViewModel, CancellationToken, Task<CleanResult>> send)
+    {
+        var repo = SelectedRepo;
+        if (repo is null) return Task.FromResult(false);
+        return Run($"{activity} {repo.Name}", async ct =>
+        {
+            try
+            {
+                repo.Update((await send(repo, ct)).Inspection, null);
+            }
+            catch (EngineException e) when (IsPushCode(e.Code))
+            {
+                repo.SetPushProblem(e.Code!, e.Message);
                 throw;
             }
         });

@@ -28,6 +28,23 @@ public struct CleanEvents: Sendable {
     }
 }
 
+/// A push that didn't go through, with the kind a client acts on.
+public struct PushFailure: Error, LocalizedError, Sendable {
+    public let code: String, message: String
+    public var errorDescription: String? { message }
+    public init(_ result: PushResult, _ message: String? = nil) {
+        let text: String
+        switch result {
+        case .tooLarge: code = "tooLarge"; text = "A file is too large for GitHub. GitHub rejects files over 100 MB."
+        case .protected: code = "protected"; text = "Branch protection blocked the push."
+        case .auth: code = "auth"; text = "Git couldn't sign in to GitHub."
+        case .failed(let m): code = "pushFailed"; text = m
+        case .ok: code = "pushFailed"; text = "Push failed."
+        }
+        self.message = message ?? text
+    }
+}
+
 public struct CleanOutcome: Sendable { public var path: String; public var inspection: Inspection; public var pushed: Bool; public var cleaned = true }
 
 /// The saved profiles, list, and settings, and the flows built on them, shared by the `repozest` commands and `repozest serve`.
@@ -329,12 +346,12 @@ public struct Workspace: @unchecked Sendable {
         guard push, !i.origin.isEmpty else { events.say("Not pushed."); return CleanOutcome(path: r, inspection: i, pushed: false) }
         if !mailmap {
             let big = try await e.largeFiles(r)
-            if !big.isEmpty { throw Failure("Not pushed: \(big.map(\.path).joined(separator: ", ")) exceed GitHub's 100 MB limit.") }
+            if !big.isEmpty { throw PushFailure(.tooLarge, "Not pushed: \(big.map(\.path).joined(separator: ", ")) exceed GitHub's 100 MB limit.") }
             if let confirmPush, !(await confirmPush((r as NSString).lastPathComponent)) { events.say("Not pushed."); return CleanOutcome(path: r, inspection: i, pushed: false) }
         }
         events.status("Pushing")
         let result = try await mailmap ? e.push(r, force: false) : e.push(r)
-        guard result == .ok else { throw Failure("Push failed: \(result)") }
+        guard result == .ok else { throw PushFailure(result) }
         events.say("Pushed.")
         return CleanOutcome(path: r, inspection: i, pushed: true)
     }
@@ -348,14 +365,54 @@ public struct Workspace: @unchecked Sendable {
         guard push, !i.origin.isEmpty else { return unpushed() }
         try await e.checkRemoteNotAhead(r)
         let big = try await e.largeFiles(r)
-        if !big.isEmpty { throw Failure("Not pushed: \(big.map(\.path).joined(separator: ", ")) exceed GitHub's 100 MB limit.") }
+        if !big.isEmpty { throw PushFailure(.tooLarge, "Not pushed: \(big.map(\.path).joined(separator: ", ")) exceed GitHub's 100 MB limit.") }
         if let confirmPush, !(await confirmPush((r as NSString).lastPathComponent)) { return unpushed() }
         try await passPointOfNoReturn(events)
         events.status("Pushing")
         let result = try await e.push(r)
-        guard result == .ok else { throw Failure("Push failed: \(result)") }
+        guard result == .ok else { throw PushFailure(result) }
         events.say("Pushed as is. This was not a verified clean.")
         return CleanOutcome(path: r, inspection: i, pushed: true, cleaned: false)
+    }
+
+    /// "Push Only": no backup and no rewrite, for a repository already cleaned. A .mailmap repository is pushed
+    /// normally, any other with leases, so remote commits this copy lacks still refuse it.
+    public func push(_ path: String, log: @escaping Log, events: CleanEvents = CleanEvents()) async throws -> CleanOutcome {
+        let r = try await root(path, log: log)
+        let (e, _) = await engine(for: r, log: log)
+        events.status("Checking the remote")
+        if await e.writeAccess(r) == .no { throw Failure(Self.notYours) }
+        let i = try await e.inspect(r)
+        guard !i.origin.isEmpty else { throw Failure("No origin remote.") }
+        let force = repos.first { $0.path == r }?.method != "mailmap"
+        if force { try await e.checkRemoteNotAhead(r) }
+        events.status("Checking file sizes")
+        let big = try await e.largeFiles(r)
+        if !big.isEmpty { throw PushFailure(.tooLarge, "Not pushed: \(big.map(\.path).joined(separator: ", ")) exceed GitHub's 100 MB limit.") }
+        try await passPointOfNoReturn(events)
+        events.status("Pushing")
+        let result = try await e.push(r, force: force)
+        guard result == .ok else { throw PushFailure(result) }
+        events.say("Pushed.")
+        return CleanOutcome(path: r, inspection: i, pushed: true, cleaned: false)
+    }
+
+    /// "Strip Files Over 95 MB": behind the same safety copy a clean takes, then pushed again.
+    public func stripLargeFiles(_ path: String, backups: Bool, log: @escaping Log, events: CleanEvents = CleanEvents()) async throws -> CleanOutcome {
+        try needBackupFolder(backups)
+        let r = try await root(path, log: log)
+        let (e, _) = await engine(for: r, backups: backups, log: log)
+        if await e.writeAccess(r) == .no { throw Failure(Self.notYours) }
+        guard try await e.git(r, Engine.trackedChanges).isEmpty else { throw Failure(Engine.filesChanged) }
+        try await safetyCopy(r, e, events)
+        try await passPointOfNoReturn(events)
+        events.status("Stripping files over 95 MB")
+        try await e.stripBigFiles(r)
+        events.status("Pushing")
+        let result = try await e.push(r)
+        guard result == .ok else { throw PushFailure(result) }
+        events.say("Pushed.")
+        return CleanOutcome(path: r, inspection: try await e.inspect(r), pushed: true)
     }
 
     /// `confirm` is asked with the undo point's date; nil goes ahead. Returns false when declined.

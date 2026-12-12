@@ -260,7 +260,7 @@ public enum Tool {
 
 extension Tool {
     /// A path in one canonical spelling for comparing two paths. On Windows the 8.3 short form ("C:\Users\ANDREW~1")
-    /// and the long form ("C:\Users\Andrew Gray") name the same folder, so each is expanded (the nearest existing
+    /// and the long form ("C:\Users\Andrew Example") name the same folder, so each is expanded (the nearest existing
     /// ancestor, when the path itself doesn't exist yet), slashes are forward, and case is folded. Elsewhere it
     /// only resolves symlinks.
     static func canonicalPath(_ path: String) -> String {

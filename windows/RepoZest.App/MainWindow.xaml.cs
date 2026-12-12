@@ -97,6 +97,7 @@ public sealed partial class MainWindow : Window
             menu.Items.Add(item);
         }
         Item("Clean Now", OnClean, Vm.CanCleanSelected);
+        Item("Push Only", OnPushOnly, Vm.IsIdle && repo.HasRemote);
         menu.Items.Add(new MenuFlyoutSeparator());
         Item("Show in File Explorer", OnReveal);
         Item("Copy Path", (_, _) => Copy(repo.DisplayPath));
@@ -105,6 +106,27 @@ public sealed partial class MainWindow : Window
         Item("Remove from List", OnRemove, Vm.IsIdle);
         menu.ShowAt((FrameworkElement)sender, e.GetPosition((UIElement)sender));
     }
+
+    async void OnPushOnly(object sender, RoutedEventArgs e)
+    {
+        var repo = Vm.SelectedRepo;
+        if (repo is null) return;
+        if (await ConfirmAsync($"Push {repo.Name}?", $"RepoZest force-pushes every branch and tag to {repo.Remote} without cleaning first. Anyone with a copy may need to fetch again.", "Push"))
+            await Vm.PushSelectedAsync();
+    }
+
+    async void OnPushAgain(object sender, RoutedEventArgs e) => await Vm.PushSelectedAsync();
+
+    async void OnStripLarge(object sender, RoutedEventArgs e)
+    {
+        var repo = Vm.SelectedRepo;
+        if (repo is null) return;
+        if (await ConfirmAsync($"Strip large files from {repo.Name}?", "RepoZest backs it up first, then removes every file over 95 MB from its entire history and pushes again. Only the backup can bring those files back.", "Strip and Push"))
+            await Vm.StripLargeFilesAsync();
+    }
+
+    async void OnSignInHelp(object sender, RoutedEventArgs e) =>
+        await Windows.System.Launcher.LaunchUriAsync(new Uri("https://docs.github.com/en/get-started/getting-started-with-git/caching-your-github-credentials-in-git"));
 
     void OnDragOver(object sender, DragEventArgs e)
     {

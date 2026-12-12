@@ -626,3 +626,22 @@ private func dirty(_ s: Session, _ action: String) async throws -> String {
     #expect((first?["aliases"] as? [String])?.contains("other@example.com") == true, "\(r)")
 }
 
+// MARK: push only
+
+@Test func pushOnlySendsTheBranchesWithoutRewriting() async throws {
+    let s = try Session(try await Fixture.make()); defer { s.finish() }
+    await s.add()
+    let before = try await Fixture.git(["rev-parse", "HEAD"], in: s.f.repo)
+    let r = await s.ask(s.server, #"{"id":1,"method":"push","params":{"path":"\#(s.f.repo)"}}"#)
+    #expect(s.result(r)["pushed"] as? Bool == true, "\(r)")
+    #expect(try await Fixture.git(["rev-parse", "HEAD"], in: s.f.repo) == before)
+}
+
+@Test func pushOnlyWithoutAnOriginSaysSo() async throws {
+    let s = try Session(try await Fixture.make()); defer { s.finish() }
+    await s.add()
+    _ = try await Fixture.git(["remote", "remove", "origin"], in: s.f.repo)
+    let r = await s.ask(s.server, #"{"id":1,"method":"push","params":{"path":"\#(s.f.repo)"}}"#)
+    #expect(s.error(r) == "No origin remote.", "\(r)")
+}
+

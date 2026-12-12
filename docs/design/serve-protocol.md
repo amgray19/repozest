@@ -292,6 +292,16 @@ Params `{"profiles": [...], "defaultID": "<id>"}`, the whole list in the shape `
 
 Params `{"path": "...", "email": "..."}`. "This Is Me": adds the address to the profile the repository uses, and returns the profiles. Needs a repository added through `add`.
 
+### `push`
+
+Params `{"path": "..."}`. "Push Only": no backup and no rewrite. A rewrite-method repository is pushed with leases, a `.mailmap` one normally. Returns `path`, `inspection`, and `pushed`.
+
+### `largeFiles.strip`
+
+Params `{"path": "...", "backup": true}`. Takes the same safety copy a clean does, removes every file over 95 MB from history, and pushes again.
+
+A push that fails, here or in `clean`, answers with `code` `tooLarge`, `protected`, `auth`, or `pushFailed`.
+
 ### `settings.get`
 
 No params. The backup settings the app saved. All four keys are always present.

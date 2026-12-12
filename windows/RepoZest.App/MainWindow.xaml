@@ -281,6 +281,9 @@
                                 <StackPanel Grid.Column="2" Spacing="8" VerticalAlignment="Center">
                                     <Button Content="Clean Now" Click="OnClean" HorizontalAlignment="Stretch" IsEnabled="{x:Bind Vm.CanCleanSelected, Mode=OneWay}" Style="{StaticResource AccentButtonStyle}" AutomationProperties.Name="Clean Now" />
                                     <Button Content="Clean and Push" Click="OnCleanPush" HorizontalAlignment="Stretch" IsEnabled="{x:Bind Vm.CanPushSelected, Mode=OneWay}" AutomationProperties.Name="Clean and Push" />
+                                    <Button Content="Push Again" Click="OnPushAgain" HorizontalAlignment="Stretch" Visibility="{x:Bind Vm.ShowPushAgain, Mode=OneWay}" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" AutomationProperties.Name="Push Again" />
+                                    <Button Content="Sign-In Help" Click="OnSignInHelp" HorizontalAlignment="Stretch" Visibility="{x:Bind Vm.ShowSignInHelp, Mode=OneWay}" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" AutomationProperties.Name="Sign-In Help" />
+                                    <Button Content="Strip Files Over 95 MB..." Click="OnStripLarge" HorizontalAlignment="Stretch" Visibility="{x:Bind Vm.ShowStripLarge, Mode=OneWay}" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" AutomationProperties.Name="Strip Files Over 95 MB..." />
                                     <Button Content="Remove Extra Worktrees..." Click="OnWorktrees" HorizontalAlignment="Stretch" Visibility="{x:Bind Vm.ShowWorktrees, Mode=OneWay}" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" />
                                     <Button Content="Combine with Remote..." Click="OnCombine" HorizontalAlignment="Stretch" Visibility="{x:Bind Vm.ShowCombine, Mode=OneWay}" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" AutomationProperties.Name="Combine with Remote" />
                                 </StackPanel>

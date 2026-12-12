@@ -40,8 +40,15 @@ public sealed partial class MainViewModel
     public bool IsDirtyAsIs => SelectedRepo?.DirtyAction == "asIs";
     public bool IsDirtyCommit => SelectedRepo?.DirtyAction == "commit";
 
+    public bool ShowPushAgain => SelectedRepo?.CanPushAgain == true;
+    public bool ShowSignInHelp => SelectedRepo?.PushSignIn == true;
+    public bool ShowStripLarge => SelectedRepo?.PushTooLarge == true;
+
     void RaiseDirtyState()
     {
+        OnPropertyChanged(nameof(ShowPushAgain));
+        OnPropertyChanged(nameof(ShowSignInHelp));
+        OnPropertyChanged(nameof(ShowStripLarge));
         OnPropertyChanged(nameof(IsDirtySelected));
         OnPropertyChanged(nameof(IsDirtySkip));
         OnPropertyChanged(nameof(IsDirtyStash));

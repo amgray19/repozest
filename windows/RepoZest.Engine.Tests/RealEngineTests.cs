@@ -257,4 +257,30 @@ public class RealEngineTests
         Assert.Equal("other@example.com", Assert.Single(saved.Aliases));
         Assert.True(saved.Sign);
     }
+
+    [RealEngineFact]
+    public async Task PushOnlySendsToTheRemoteAndLeavesNoFailureBehind()
+    {
+        using var sandbox = new Sandbox();
+        sandbox.MakeRepository();
+        await using var vm = new ViewModels.MainViewModel(sandbox.Start, a => a());
+        await vm.InitializeAsync();
+        await vm.AddAsync([sandbox.Repo]);
+        vm.SelectedRepo = Assert.Single(vm.Repos);
+
+        Assert.True(await vm.PushSelectedAsync());
+        Assert.Null(vm.ErrorMessage);
+        Assert.False(vm.SelectedRepo!.PushFailed);
+    }
+
+    [Fact]
+    public void AFailedPushShowsTheMacsWordsUntilTheRepositoryIsReadAgain()
+    {
+        var repo = new ViewModels.RepoItemViewModel("C:/x/field-notes");
+        repo.SetPushProblem("auth", "Git couldn't sign in to GitHub.");
+        Assert.Equal("Git couldn't sign in to GitHub", repo.StatusText);
+        Assert.True(repo.PushSignIn && repo.CanPushAgain);
+        repo.Update(null, "gone");
+        Assert.False(repo.PushFailed);
+    }
 }

@@ -51,12 +51,28 @@ public sealed class RepoItemViewModel(string path) : ObservableObject
     {
         Inspection = inspection;
         Error = error;
+        _pushCode = null;
         if (inspection?.IsClean == true) _needsCombine = false;
         OnPropertyChanged(string.Empty); // every property
     }
 
+    string? _pushCode, _pushMessage;
+
+    /// A push that didn't go through: the engine's code and message, until the repository is read again.
+    public void SetPushProblem(string code, string message)
+    {
+        (_pushCode, _pushMessage) = (code, message);
+        OnPropertyChanged(string.Empty);
+    }
+
+    public bool PushFailed => _pushCode is not null;
+    public bool PushTooLarge => _pushCode == "tooLarge";
+    public bool PushSignIn => _pushCode == "auth";
+    public bool CanPushAgain => _pushCode is "protected" or "auth" or "pushFailed";
+
     public RepoStatus Status =>
-        Inspection is null ? (Error is null ? RepoStatus.Checking : RepoStatus.Problem)
+        _pushCode is not null ? RepoStatus.Problem
+        : Inspection is null ? (Error is null ? RepoStatus.Checking : RepoStatus.Problem)
         : Inspection.IsClean ? RepoStatus.Clean
         : Inspection.Dirty ? RepoStatus.Problem
         : RepoStatus.NeedsCleaning;
@@ -70,7 +86,16 @@ public sealed class RepoItemViewModel(string path) : ObservableObject
     public bool IsDirty => Status == RepoStatus.Problem && Inspection is not null;
     public bool IsStopped => Status == RepoStatus.Problem && Inspection is null;
 
-    public string StatusText => Status switch
+    public string StatusText => _pushCode switch
+    {
+        "tooLarge" => "A file is too large for GitHub",
+        "protected" => "Branch protection blocked the push",
+        "auth" => "Git couldn't sign in to GitHub",
+        "pushFailed" => "Push failed",
+        _ => ReadStatusText,
+    };
+
+    string ReadStatusText => Status switch
     {
         RepoStatus.Checking => "Checking history",
         RepoStatus.Clean => "Already clean",
@@ -78,7 +103,16 @@ public sealed class RepoItemViewModel(string path) : ObservableObject
         _ => Inspection is null ? "Stopped" : "Uncommitted changes",
     };
 
-    public string StatusDetail => Status switch
+    public string StatusDetail => _pushCode switch
+    {
+        "tooLarge" => "GitHub rejects files over 100 MB. Strip files over 95 MB from the history, then push again.",
+        "protected" => "Allow force pushes for this repository on GitHub, push again, then turn protection back on.",
+        "auth" => "Run gh auth login in Terminal or add an SSH key, then push again.",
+        "pushFailed" => _pushMessage!,
+        _ => ReadStatusDetail,
+    };
+
+    string ReadStatusDetail => Status switch
     {
         RepoStatus.Checking => "Reading commits and trailers.",
         RepoStatus.Clean => "Every commit from you or your AI tools is yours, and no AI co-author trailers or Finder .DS_Store files remain.",

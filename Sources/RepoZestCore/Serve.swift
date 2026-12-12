@@ -181,7 +181,8 @@ public actor Server {
             if flags.withLock({ $0.stopped.contains(id) }) { return Self.failure(id, "Stopped.") }
             return Self.failure(id, Workspace.message(error), code: (error as? RemoteAhead)?.gap == .diverged ? "diverged"
                                 : Workspace.message(error) == Engine.extraWorktreesProblem ? "worktrees"
-                                : Workspace.message(error) == Engine.filesChanged ? "dirty" : nil)
+                                : Workspace.message(error) == Engine.filesChanged ? "dirty"
+                                : (error as? PushFailure)?.code)
         }
     }
 
@@ -271,6 +272,13 @@ public actor Server {
             let o = try await ws.clean(r, push: p.push ?? false, backups: p.backup ?? true, useDirtyChoice: true, log: log, events: events)
             return ["path": AnyResult(value: o.path), "inspection": AnyResult(value: InspectionJSON(o.inspection)), "pushed": AnyResult(value: o.pushed),
                     "cleaned": AnyResult(value: o.cleaned)]
+        case "push", "largeFiles.strip":
+            let r = try await chosen(try need(p.path, "a path", method), ws, log)
+            if method == "largeFiles.strip" { try needBackupFolder(p, ws) }
+            try await recoverAside(r, ws, log)
+            let o = method == "push" ? try await ws.push(r, log: log, events: events)
+                                     : try await ws.stripLargeFiles(r, backups: p.backup ?? true, log: log, events: events)
+            return ["path": AnyResult(value: o.path), "inspection": AnyResult(value: InspectionJSON(o.inspection)), "pushed": AnyResult(value: o.pushed)]
         case "undo":
             let r = try await chosen(try need(p.path, "a path", method), ws, log)
             try await recoverAside(r, ws, log)
