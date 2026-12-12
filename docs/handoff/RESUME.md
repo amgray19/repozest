@@ -30,6 +30,16 @@ Copy this to the top of "Blocks" and fill it in. Get the HEAD line from `git log
 
 ## Blocks
 
+## RESUME HERE (Windows 2026-12-12, Swift suite green on Windows)
+- **Agent:** claude · claude-sonnet-5-5
+- **HEAD:** the commit holding this block · windows-handoff (pushed)
+- **In flight:** none
+- **Done this block:** fixed the 12 failing Swift tests on Windows; restoring a symlinked secret no longer warns falsely when Windows returns the target with backslashes; author pills are centered; the sidebar footer has the Edit button the Mac has.
+- **Verified:** `checked:` 322 Swift tests and 51 .NET tests pass on Windows (the .NET run needs the debug engine; the fake GitHub override is ignored by release builds); the pill's center matches its row through UI Automation. `reported only:` none. The Edit button's pencil icon has not been seen. Mac suite not run.
+- **Next move:** _needs you_ on a Mac, run `swift test` on `windows-handoff`, then compare the two apps side by side.
+- **Do not stage:** `dist/`
+- **Watch out:** needs a person: tray menu and notifications, a Narrator pass, a keyboard walk, real 150% scaling, real GitHub sign-in, the Store listing and package identity.
+
 ## RESUME HERE (Windows 2026-12-12, only Mac and hands-on work left)
 - **Agent:** claude · claude-sonnet-5-5
 - **HEAD:** the commit holding this block · windows-handoff (pushed)
