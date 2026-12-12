@@ -72,7 +72,7 @@ private func theirCommit(_ f: Fixture) async throws -> String {
     let e = f.engine()
     // The callback runs inside filter-repo, so these edits land after the clean-tree check and before its reset.
     try await e.runFilterRepo(f.repo, ["--invert-paths", "--path", "gone.txt",
-                                       "--message-callback", "open('kept.txt', 'w').write('edited\\n')\nreturn message + b' x'"], shown: "test")
+                                       "--message-callback", "open('kept.txt', 'wb').write(b'edited\\n')\nreturn message + b' x'"], shown: "test")
     #expect(try String(contentsOfFile: "\(f.repo)/kept.txt", encoding: .utf8) == "edited\n")
     #expect(!FileManager.default.fileExists(atPath: "\(f.repo)/gone.txt"), "the rewrite still updates the other files")
     #expect(try await out(["status", "--porcelain"], f.repo) == "M kept.txt")
@@ -82,7 +82,7 @@ private func theirCommit(_ f: Fixture) async throws -> String {
     let f = try await Fixture.make(); defer { f.cleanup() }
     try await commitFiles(f, ["gone.txt": "bye\n"])
     try await f.engine().runFilterRepo(f.repo, ["--invert-paths", "--path", "gone.txt",
-                                                "--message-callback", "open('gone.txt', 'w').write('edited\\n')\nreturn message"], shown: "test")
+                                                "--message-callback", "open('gone.txt', 'wb').write(b'edited\\n')\nreturn message"], shown: "test")
     #expect(try String(contentsOfFile: "\(f.repo)/gone.txt", encoding: .utf8) == "edited\n")
 }
 

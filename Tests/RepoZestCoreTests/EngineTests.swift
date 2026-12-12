@@ -37,6 +37,7 @@ struct Fixture {
         try FileManager.default.createDirectory(atPath: f.tmp, withIntermediateDirectories: true)
         try await git(["init", "-q", "--bare", "-b", "main", f.bare], in: f.tmp)
         try await git(["init", "-q", "-b", "main", f.repo], in: f.tmp)
+        try await git(["config", "core.autocrlf", "false"], in: f.repo)
         try await f.commit("Other Person", "other@example.com",
                            "feat\n\nCo-Authored-By: Claude <noreply@anthropic.com>\nCo-authored-by: Pat Human <pat@example.com>")
         try await f.commit("Old Me", "me-old@example.com", "alias commit")

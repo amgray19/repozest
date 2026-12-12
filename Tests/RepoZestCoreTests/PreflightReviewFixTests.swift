@@ -21,7 +21,7 @@ private func commit(_ f: Fixture, _ files: [String: String]) async throws {
     let said = Mutex("")
     let e = Engine(backupBase: nil, filterRepo: Fixture.filterRepo, rules: f.rules) { t in said.withLock { $0 += t } }
     try await e.runFilterRepo(f.repo, ["--replace-text", rules, "--invert-paths", "--path", "dir/gone",
-                                       "--message-callback", "open('conf', 'w').write('SECRET123 edited\\n')\nreturn message"], shown: "test")
+                                       "--message-callback", "open('conf', 'wb').write(b'SECRET123 edited\\n')\nreturn message"], shown: "test")
     #expect(try String(contentsOfFile: "\(f.repo)/conf", encoding: .utf8) == "SECRET123 edited\n")
     #expect(try String(contentsOfFile: "\(f.repo)/sub/other", encoding: .utf8) == "REMOVED\n")
     #expect(!FileManager.default.fileExists(atPath: "\(f.repo)/dir"), "the removed file and its empty folder are gone")
