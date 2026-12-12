@@ -102,3 +102,13 @@ public class EngineException(string message, string? code = null) : Exception(me
 
 /// The engine process ended, or could not be reached, before the request was answered.
 public sealed class EngineExitedException(string message) : EngineException(message);
+
+public sealed record BackupEntry(string Name, string Path, DateTimeOffset? Date)
+{
+    public string Title => Date is { } d ? d.ToLocalTime().ToString("g") : Name;
+}
+public sealed record SafetyResult(string Path, string Hook, string? HookReason, IReadOnlyList<BackupEntry> Backups);
+public sealed record RestoreResult(string Path, string? Replaced, Inspection Inspection);
+public sealed record SecretItem(string Id, string Kind, string Label, string Path, string Preview);
+public sealed record SecretsResult(string Path, IReadOnlyList<SecretItem> Findings);
+public sealed record TrialOutcome(int Planned, bool Ok, IReadOnlyList<string> Mismatches, int AiLinesLeft, int ToClaimLeft);

@@ -283,4 +283,29 @@ public class RealEngineTests
         repo.Update(null, "gone");
         Assert.False(repo.PushFailed);
     }
+
+    [RealEngineFact]
+    public async Task TheSafetyCardInstallsTheHookScansTestsAndRestores()
+    {
+        using var sandbox = new Sandbox();
+        sandbox.MakeRepository();
+        await using var vm = new ViewModels.MainViewModel(sandbox.Start, a => a());
+        await vm.InitializeAsync();
+        await vm.SetBackupFolderAsync(Path.Combine(sandbox.Root, "backups"));
+        await vm.AddAsync([sandbox.Repo]);
+        vm.SelectedRepo = Assert.Single(vm.Repos);
+        await vm.LoadDetailsAsync();
+
+        await vm.SetHookAsync(true);
+        Assert.True(vm.HookInstalled);
+        Assert.True(await vm.ScanSecretsAsync());
+        Assert.Empty(vm.Secrets!);
+        Assert.True(await vm.TryInACopyAsync());
+        Assert.StartsWith("The test copy came out exactly as listed", vm.TrialResult);
+
+        await vm.CleanSelectedAsync(push: false);
+        await vm.LoadDetailsAsync();
+        Assert.True(await vm.RestoreAsync(Assert.Single(vm.Backups)), vm.ErrorMessage);
+        Assert.Equal(1, vm.SelectedRepo!.Inspection!.AiLines);
+    }
 }

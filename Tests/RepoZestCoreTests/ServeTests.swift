@@ -645,3 +645,52 @@ private func dirty(_ s: Session, _ action: String) async throws -> String {
     #expect(s.error(r) == "No origin remote.", "\(r)")
 }
 
+// MARK: safety
+
+@Test func theHookInstallsAndComesOff() async throws {
+    let s = try Session(try await Fixture.make()); defer { s.finish() }
+    await s.add()
+    func set(_ on: Bool) async -> String? { s.result(await s.ask(s.server, #"{"id":1,"method":"hook.set","params":{"path":"\#(s.f.repo)","on":\#(on)}}"#))["hook"] as? String }
+    #expect(await set(true) == "installed")
+    #expect(await set(false) == "none")
+}
+
+@Test func aBackupFromACleanIsListedAndAnotherFolderIsNotRestored() async throws {
+    let s = try Session(try await Fixture.make()); defer { s.finish() }
+    await s.add()
+    let server = s.server
+    _ = await s.ask(server, #"{"id":1,"method":"clean","params":{"path":"\#(s.f.repo)"}}"#)
+    let got = await s.ask(server, #"{"id":2,"method":"safety.get","params":{"path":"\#(s.f.repo)"}}"#)
+    #expect((s.result(got)["backups"] as? [[String: Any]])?.count == 1, "\(got)")
+    let bad = await s.ask(server, #"{"id":3,"method":"restore","params":{"path":"\#(s.f.repo)","folder":"\#(s.f.tmp)"}}"#)
+    #expect(s.error(bad) == "That backup isn't one of this repository's.", "\(bad)")
+}
+
+@Test func aScannedSecretIsRemovedByTheNextClean() async throws {
+    let s = try Session(try await Fixture.make()); defer { s.finish() }
+    try Tool.exclusive { try "key".write(toFile: "\(s.f.repo)/id_rsa", atomically: true, encoding: .utf8) }
+    _ = try await Fixture.git(["add", "id_rsa"], in: s.f.repo)
+    _ = try await Fixture.git(["commit", "-m", "Add a key by mistake"], in: s.f.repo)
+    await s.add()
+    let server = s.server
+    let scan = await s.ask(server, #"{"id":1,"method":"secrets.scan","params":{"path":"\#(s.f.repo)"}}"#)
+    let ids = (s.result(scan)["findings"] as? [[String: Any]])?.compactMap { $0["id"] as? String } ?? []
+    #expect(ids == ["file:id_rsa"], "\(scan)")
+    let r = await s.ask(server, #"{"id":2,"method":"clean","params":{"path":"\#(s.f.repo)","removeSecrets":["file:id_rsa"]}}"#)
+    #expect(s.result(r)["cleaned"] as? Bool == true, "\(r)")
+    #expect(try await Fixture.git(["log", "HEAD", "--format=%H", "--", "id_rsa"], in: s.f.repo).isEmpty)
+    let stale = await s.ask(server, #"{"id":3,"method":"clean","params":{"path":"\#(s.f.repo)","removeSecrets":["file:id_rsa"]}}"#)
+    #expect(s.error(stale) == "Scan the history again before removing secrets.", "\(stale)")
+}
+
+@Test func theTrialAndTheShareDescribeTheRepositoryWithoutChangingIt() async throws {
+    let s = try Session(try await Fixture.make()); defer { s.finish() }
+    await s.add()
+    let before = try await Fixture.git(["rev-parse", "HEAD"], in: s.f.repo)
+    let t = await s.ask(s.server, #"{"id":1,"method":"trial","params":{"path":"\#(s.f.repo)"}}"#)
+    #expect(s.result(t)["ok"] as? Bool == true, "\(t)")
+    let a = await s.ask(s.server, #"{"id":2,"method":"share","params":{"path":"\#(s.f.repo)"}}"#)
+    #expect((s.result(a)["commits"] as? Int ?? 0) > 0, "\(a)")
+    #expect(try await Fixture.git(["rev-parse", "HEAD"], in: s.f.repo) == before)
+}
+

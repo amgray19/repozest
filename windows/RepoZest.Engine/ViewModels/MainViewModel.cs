@@ -484,7 +484,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             try
             {
-                var result = await Client.CleanAsync(repo.Path, push, true, ct);
+                var result = await Client.CleanAsync(repo.Path, push, true, ct, TickedSecrets(repo));
+                _secretsOwner = null;
+                Secrets = null;
                 repo.Update(result.Inspection, null);
             }
             catch (EngineException e) when (IsPushCode(e.Code))

@@ -1,0 +1,114 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+
+namespace RepoZest.Engine.ViewModels;
+
+/// One scanned secret with its tick box.
+public sealed partial class SecretRow(SecretItem item) : ObservableObject
+{
+    [ObservableProperty] bool _remove = true;
+
+    public string Id => item.Id;
+    public string Label => item.Label;
+    public string Where => item.Kind == "file" ? item.Path : $"{item.Preview} in {item.Path}";
+}
+
+/// The Safety card: commit hook, backups to restore, secrets, and the test in a copy.
+public sealed partial class MainViewModel
+{
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HookInstalled), nameof(HookAvailable), nameof(HookNote))] string _hook = "none";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HookNote))] string _hookReason = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasBackups))] IReadOnlyList<BackupEntry> _backups = [];
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSecrets), nameof(SecretsNote), nameof(ScanText))] IReadOnlyList<SecretRow>? _secrets;
+    [ObservableProperty] string _trialResult = "";
+
+    public bool HookInstalled => Hook == "installed";
+    public bool HookAvailable => Hook != "blocked";
+    public string HookNote => Hook == "blocked" ? HookReason
+        : "A commit hook removes co-author lines and \"Generated with\" footers of the AI tools RepoZest recognizes from each new commit message.";
+    public bool HasBackups => Backups.Count > 0;
+    public bool HasSecrets => Secrets is { Count: > 0 };
+    public string ScanText => Secrets is null ? "Scan History" : "Scan Again";
+    public string SecretsNote => Secrets switch
+    {
+        null => "Keys, tokens, and credential files can be removed in the same clean.",
+        { Count: 0 } => "No keys, tokens, or credential files found. Files over 1 MB and binary files aren't searched for keys.",
+        _ => "Ticked items are removed in the next clean: files from every commit (your copy here stays), keys replaced with ***REMOVED***. Removing a key from history doesn't make it safe. Revoke or rotate each one.",
+    };
+
+    /// The ticked secrets, sent with the next clean of the selected repository.
+    IReadOnlyList<string> TickedSecrets(RepoItemViewModel repo) =>
+        ReferenceEquals(repo, _secretsOwner) ? Secrets?.Where(s => s.Remove).Select(s => s.Id).ToList() ?? [] : [];
+
+    RepoItemViewModel? _secretsOwner;
+
+    void ClearSafety()
+    {
+        Hook = "none";
+        HookReason = "";
+        Backups = [];
+        Secrets = null;
+        TrialResult = "";
+    }
+
+    async Task LoadSafetyAsync(RepoItemViewModel repo)
+    {
+        var safety = await _client!.SafetyAsync(repo.Path);
+        if (!ReferenceEquals(repo, SelectedRepo)) return;
+        ShowSafety(safety);
+        // A scan belongs to the repository it ran on.
+        if (!ReferenceEquals(repo, _secretsOwner)) (Secrets, TrialResult) = (null, "");
+    }
+
+    void ShowSafety(SafetyResult safety)
+    {
+        HookReason = safety.HookReason ?? "";
+        Hook = safety.Hook;
+        Backups = safety.Backups;
+    }
+
+    public async Task SetHookAsync(bool on)
+    {
+        var repo = SelectedRepo;
+        if (repo is null || IsBusy || on == HookInstalled) return;
+        if (!await Run(on ? "Installing the commit hook" : "Removing the commit hook", async ct => ShowSafety(await Client.HookSetAsync(repo.Path, on, ct))))
+            OnPropertyChanged(nameof(HookInstalled)); // put the switch back
+    }
+
+    public Task<bool> RestoreAsync(BackupEntry backup)
+    {
+        var repo = SelectedRepo;
+        if (repo is null) return Task.FromResult(false);
+        return Run($"Restoring {repo.Name} from backup", async ct =>
+        {
+            var result = await Client.RestoreAsync(repo.Path, backup.Path, ct);
+            repo.Update(result.Inspection, null);
+        });
+    }
+
+    public Task<bool> ScanSecretsAsync()
+    {
+        var repo = SelectedRepo;
+        if (repo is null) return Task.FromResult(false);
+        return Run($"Scanning {repo.Name} for secrets", async ct =>
+        {
+            var found = await Client.ScanSecretsAsync(repo.Path, ct);
+            _secretsOwner = repo;
+            Secrets = found.Findings.Select(f => new SecretRow(f)).ToList();
+        });
+    }
+
+    public Task<bool> TryInACopyAsync()
+    {
+        var repo = SelectedRepo;
+        if (repo is null) return Task.FromResult(false);
+        TrialResult = "";
+        return Run($"Testing a copy of {repo.Name}", async ct =>
+        {
+            var t = await Client.TrialAsync(repo.Path, ct);
+            _secretsOwner ??= repo;
+            TrialResult = t.Ok
+                ? "The test copy came out exactly as listed, with no AI lines left."
+                : $"The test copy did not come out as listed: {t.Mismatches.Count} commits differ, {t.AiLinesLeft} AI lines and {t.ToClaimLeft} commits to claim left.";
+        });
+    }
+}

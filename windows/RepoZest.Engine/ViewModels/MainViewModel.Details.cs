@@ -78,6 +78,7 @@ public sealed partial class MainViewModel
         Branches = null;
         UndoPoint = null;
         ShowWorktrees = false;
+        ClearSafety();
     }
 
     static AuthorRow Row(AuthorInfo a)
@@ -103,6 +104,7 @@ public sealed partial class MainViewModel
             IncludeTags = result.Choices?.Scope?.Tags ?? true;
             Branches = result.Choices?.Scope?.Branches;
             UndoPoint = result.UndoPoint;
+            await LoadSafetyAsync(repo);
         }
         catch (EngineException e)
         {

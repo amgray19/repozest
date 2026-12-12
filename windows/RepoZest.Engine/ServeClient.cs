@@ -95,8 +95,18 @@ public sealed class ServeClient : IAsyncDisposable
     public Task<PreviewResult> PreviewAsync(string path, CancellationToken ct = default) =>
         CallAsync<PreviewResult>("preview", new { path }, ct);
 
-    public Task<CleanResult> CleanAsync(string path, bool push = false, bool backup = true, CancellationToken ct = default) =>
-        CallAsync<CleanResult>("clean", new { path, push, backup }, ct);
+    public Task<CleanResult> CleanAsync(string path, bool push = false, bool backup = true, CancellationToken ct = default, IReadOnlyList<string>? removeSecrets = null) =>
+        CallAsync<CleanResult>("clean", new { path, push, backup, removeSecrets = removeSecrets ?? [] }, ct);
+
+    public Task<SafetyResult> SafetyAsync(string path, CancellationToken ct = default) => CallAsync<SafetyResult>("safety.get", new { path }, ct);
+
+    public Task<SafetyResult> HookSetAsync(string path, bool on, CancellationToken ct = default) => CallAsync<SafetyResult>("hook.set", new { path, on }, ct);
+
+    public Task<RestoreResult> RestoreAsync(string path, string folder, CancellationToken ct = default) => CallAsync<RestoreResult>("restore", new { path, folder }, ct);
+
+    public Task<SecretsResult> ScanSecretsAsync(string path, CancellationToken ct = default) => CallAsync<SecretsResult>("secrets.scan", new { path }, ct);
+
+    public Task<TrialOutcome> TrialAsync(string path, CancellationToken ct = default) => CallAsync<TrialOutcome>("trial", new { path }, ct);
 
     public Task<UndoResult> UndoAsync(string path, CancellationToken ct = default) =>
         CallAsync<UndoResult>("undo", new { path }, ct);

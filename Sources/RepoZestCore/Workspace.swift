@@ -274,7 +274,7 @@ public struct Workspace: @unchecked Sendable {
     /// `confirmPush` is asked for the repository's name before the force-push; nil goes ahead.
     /// `useDirtyChoice` acts on the repository's saved choice for uncommitted changes, as the app does; without it
     /// (the command line) a rewrite of a repository with tracked changes is refused.
-    public func clean(_ path: String, push: Bool, backups: Bool, useDirtyChoice: Bool = false, confirmPush: (@Sendable (String) async -> Bool)? = nil,
+    public func clean(_ path: String, push: Bool, backups: Bool, useDirtyChoice: Bool = false, secrets: [SecretFinding] = [], confirmPush: (@Sendable (String) async -> Bool)? = nil,
                       log: @escaping Log, events: CleanEvents = CleanEvents()) async throws -> CleanOutcome {
         try needBackupFolder(backups)
         let r = try await root(path, log: log)
@@ -289,6 +289,7 @@ public struct Workspace: @unchecked Sendable {
         if await e.writeAccess(r) == .no { throw Failure(Self.notYours) }
         if action == "asIs" { return try await pushAsIs(r, e, push: push, confirmPush: confirmPush, events: events) }
         let mailmap = saved?.method == "mailmap"
+        if !secrets.isEmpty, mailmap { throw Failure("Removing secrets rewrites history: switch How to Clean to Rewrite history.") }
         var aside = false
         // Its own tasks: a stop must not kill git halfway through moving changes out of the tree or back into it.
         if action == "stash" {
@@ -321,6 +322,11 @@ public struct Workspace: @unchecked Sendable {
                 try await passPointOfNoReturn(events)
                 events.status("Cleaning history")
                 try await e.rewrite(r)
+                if !secrets.isEmpty {
+                    events.status("Removing secrets")
+                    if let warning = try await e.removeSecrets(r, secrets) { events.say("WARNING: \(warning)") }
+                    events.say("Removing a key from history doesn't make it safe. Revoke or rotate each one.")
+                }
                 if p.signCommits, await e.canSign(r) { events.status("Signing commits"); try await e.resign(r) }
                 events.status("Checking the result")
                 let verified = try await e.inspect(r)

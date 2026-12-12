@@ -76,6 +76,8 @@ Each repository goes through the same steps: back up, save an undo point, rewrit
 
 ## Pushing
 
+**Push Only** skips the backup and rewrite and only force-pushes, for a repository you already cleaned.
+
 RepoZest never force-pushes over commits on the remote that your copy doesn't have.
 
 ## Uncommitted changes
@@ -96,6 +98,8 @@ Each repository's **Uncommitted changes** setting decides what happens when file
 
 **Preview Changes…** (Ctrl+Shift+P) lists every commit a clean would change and how: the author before and after, and the lines that will be removed. Nothing is changed by looking.
 
+**Test in a Copy**, in the preview, cleans a temporary copy of the repository exactly as the real clean would, then checks the result against the preview. Your repository isn't touched. When it says **The test copy came out exactly as listed, with no AI lines left**, the real clean will do the same.
+
 # Backups, Undo, and Restore
 
 `id: safety` `icon: History`
@@ -104,13 +108,27 @@ RepoZest keeps two kinds of safety copies.
 
 **Undo point.** Before every clean, the repository's branches and tags are saved inside the repository itself. **Undo Last Clean** puts every branch and tag back as they were before the clean. Undo offers a point for 7 days. While a clean has not been pushed, RepoZest keeps its undo point file for up to 180 days, so it can tell its own cleaned history from other people's work. That file holds the history as it was before the clean, including any secrets or large files the clean removed. Pushing the clean, or deleting the **repocleaner** folder inside the repository's **.git** folder, ends that.
 
-**Backup.** With **Back up to a folder before each clean** on, a dated copy of the whole repository is saved to your backup folder first, skipping node_modules and Python virtual environments. RepoZest checks the backup before it rewrites anything.
+**Backup.** With **Back up to a folder before each clean** on, a dated copy of the whole repository is saved to your backup folder first, skipping node_modules and Python virtual environments. RepoZest checks the backup before it rewrites anything. **Restore from Backup** brings a repository back from any of its backups.
 
 ## Backup settings
 
 The backup location shows at the bottom left of the main window; choose **Change…** to pick another folder. In Settings > Backups you can pick the format: **One archive file (fastest)** makes a single .tar file, much faster over a network drive, that you open in File Explorer to unpack. **File by file (browsable in File Explorer)** makes a folder you can browse, but copies slowly to a network drive when a repository has thousands of files.
 
 **Keep** decides how many backups each repository keeps. Older backups are deleted only after a new one checks out.
+
+# Keeping It Clean
+
+`id: keep` `icon: CheckmarkStarburst`
+
+**Keep it clean as you commit** installs a commit hook that removes AI co-author lines and "Generated with" footers from each new commit message, whichever AI tool wrote it. Nothing is rewritten and nothing needs a force-push. RepoZest never replaces a hook it didn't write: a repository with its own commit hook, such as one from Husky or lefthook, keeps it.
+
+# Secrets and Large Files
+
+`id: secrets` `icon: Key`
+
+**Scan History**, in the **Safety** card, looks through every commit for keys, tokens, and credential files. Anything it finds is listed, with the secret itself masked. Tick the ones to remove, and they are taken out of history in the next clean. Removing a secret from history doesn't make it safe again: revoke or rotate it as well, because copies may already exist.
+
+GitHub refuses files over 100 MB.
 
 # Collaborators and Clones
 
@@ -151,6 +169,10 @@ RepoZest recognizes AI tools by their bot addresses and GitHub bot names, never 
 
 **The remote has newer commits.** RepoZest never force-pushes over them. If both sides have changes the other lacks, **Combine with Remote…** replays your commits on top of the remote's, then you clean again. If both changed the same lines, it stops, leaves your branch as it was, and says what to run.
 
+**The push asked for a password or was refused for sign-in.** Git on this PC isn't signed in to the remote. **Sign-In Help** opens GitHub's guide to saving your credentials, then choose **Push Again**.
+
+**A file is too large.** See **Secrets and Large Files**.
+
 **Changes couldn't be put back.** If set-aside changes conflict with the cleaned history, they stay saved, and the message says the command that brings them back.
 
-**Something looks wrong after a clean.** **Undo Last Clean** puts the repository back exactly as it was, for 7 days.
+**Something looks wrong after a clean.** **Undo Last Clean** puts the repository back exactly as it was, for 7 days. After that, use **Restore from Backup**.

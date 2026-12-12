@@ -117,6 +117,31 @@ public sealed partial class MainWindow : Window
 
     async void OnPushAgain(object sender, RoutedEventArgs e) => await Vm.PushSelectedAsync();
 
+    async void OnHookToggled(object sender, RoutedEventArgs e) => await Vm.SetHookAsync(((ToggleSwitch)sender).IsOn);
+
+    async void OnScanSecrets(object sender, RoutedEventArgs e) => await Vm.ScanSecretsAsync();
+
+    async void OnTrial(object sender, RoutedEventArgs e) => await Vm.TryInACopyAsync();
+
+    void OnBackupsOpening(object? sender, object e)
+    {
+        var menu = (MenuFlyout)sender!;
+        menu.Items.Clear();
+        foreach (var backup in Vm.Backups)
+        {
+            var item = new MenuFlyoutItem { Text = backup.Title, IsEnabled = Vm.IsIdle };
+            item.Click += async (_, _) =>
+            {
+                var name = Vm.SelectedRepo?.Name;
+                if (await ConfirmAsync($"Replace {name} with the backup from {backup.Title}?",
+                    "The current folder, including any uncommitted work, moves to the Recycle Bin, and the backup takes its place.", "Restore"))
+                    await Vm.RestoreAsync(backup);
+                await Vm.LoadDetailsAsync();
+            };
+            menu.Items.Add(item);
+        }
+    }
+
     async void OnStripLarge(object sender, RoutedEventArgs e)
     {
         var repo = Vm.SelectedRepo;

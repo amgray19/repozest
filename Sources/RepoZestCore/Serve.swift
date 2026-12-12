@@ -28,6 +28,7 @@ struct Params: Decodable {
     var backupFolder: String?, backupsEnabled: Bool?, backupMode: String?, keepBackups: Int?
     var profile: String?, scope: ScopeParams?, method: String?, dirtyAction: String?
     var profiles: [Profile]?, defaultID: UUID?, email: String?
+    var on: Bool?, removeSecrets: [String]?
 }
 
 struct ScopeParams: Decodable { var branches: [String]?, tags: Bool? }
@@ -80,6 +81,8 @@ struct ChoicesJSON: Encodable {
         dirtyAction = r?.dirtyAction.flatMap { ["stash", "asIs", "commit"].contains($0) ? $0 : nil } ?? "skip"
     }
 }
+struct BackupJSON: Encodable { let name: String, path: String, date: Null<Date> }
+struct SecretJSON: Encodable { let id: String, kind: String, label: String, path: String, preview: String }
 struct RepoJSON: Encodable { let path: String, inspection: Null<InspectionJSON>, error: Null<String>, choices: ChoicesJSON }
 /// Every documented key is always present: `backupFolder` is null when unset.
 struct SettingsJSON: Encodable {
@@ -107,6 +110,8 @@ struct ProgressEvent: Encodable { let id: RequestID, event: String, done: Int64,
 /// `repozest serve`: one JSON request per line in, replies and events per line out. See docs/design/serve-protocol.md.
 public actor Server {
     var workspace: Workspace
+    /// What the last scan of each repository found: a clean removes only secrets named from this list.
+    private var found: [String: [SecretFinding]] = [:]
     let version: String
     /// One lock for everything a cancel and a running request must agree on, so a stop and the point of no return never interleave.
     private struct Flags { var tasks: [RequestID: Task<AnyResult, Error>] = [:], stopped = Set<RequestID>(), past = Set<RequestID>(), finished = Set<RequestID>() }
@@ -269,7 +274,11 @@ public actor Server {
             let r = try await chosen(try need(p.path, "a path", method), ws, log)
             try needBackupFolder(p, ws)
             try await recoverAside(r, ws, log)
-            let o = try await ws.clean(r, push: p.push ?? false, backups: p.backup ?? true, useDirtyChoice: true, log: log, events: events)
+            let ticked = Set(p.removeSecrets ?? [])
+            let secrets = (found[r] ?? []).filter { ticked.contains($0.id) }
+            guard secrets.count == ticked.count else { throw Failure("Scan the history again before removing secrets.") }
+            let o = try await ws.clean(r, push: p.push ?? false, backups: p.backup ?? true, useDirtyChoice: true, secrets: secrets, log: log, events: events)
+            if !secrets.isEmpty { found[r] = nil }
             return ["path": AnyResult(value: o.path), "inspection": AnyResult(value: InspectionJSON(o.inspection)), "pushed": AnyResult(value: o.pushed),
                     "cleaned": AnyResult(value: o.cleaned)]
         case "push", "largeFiles.strip":
@@ -279,6 +288,48 @@ public actor Server {
             let o = method == "push" ? try await ws.push(r, log: log, events: events)
                                      : try await ws.stripLargeFiles(r, backups: p.backup ?? true, log: log, events: events)
             return ["path": AnyResult(value: o.path), "inspection": AnyResult(value: InspectionJSON(o.inspection)), "pushed": AnyResult(value: o.pushed)]
+        case "safety.get", "hook.set":
+            let r = try await chosen(try need(p.path, "a path", method), ws, log)
+            let e = await ws.engine(for: r, log: log).0
+            if method == "hook.set" {
+                guard let on = p.on else { throw Failure("hook.set needs on.") }
+                if on { try await e.installHook(r) } else { try await e.removeHook(r) }
+            }
+            var hook = "none", reason: String?
+            switch await e.hookState(r) {
+            case .none: break
+            case .installed: hook = "installed"
+            case .blocked(let why): hook = "blocked"; reason = why
+            }
+            return ["path": AnyResult(value: r), "hook": AnyResult(value: hook), "hookReason": AnyResult(value: Null(reason)),
+                    "backups": AnyResult(value: e.backups(r).map { BackupJSON(name: $0.name, path: $0.path, date: Null($0.date)) })]
+        case "restore":
+            let r = try await chosen(try need(p.path, "a path", method), ws, log)
+            let e = await ws.engine(for: r, log: log).0
+            let wanted = try need(p.folder, "a backup", method)
+            // Only a backup the engine itself lists for this repository: never an arbitrary folder.
+            guard let backup = e.backups(r).first(where: { $0.path == wanted }) else { throw Failure("That backup isn't one of this repository's.") }
+            try events.pointOfNoReturn()   // a restore killed halfway leaves no folder in place
+            let replaced = try await e.restore(r, from: backup)
+            return ["path": AnyResult(value: r), "replaced": AnyResult(value: Null(replaced?.path)),
+                    "inspection": AnyResult(value: InspectionJSON(try await e.inspect(r)))]
+        case "secrets.scan":
+            let r = try await chosen(try need(p.path, "a path", method), ws, log)
+            let list = try await ws.engine(for: r, log: log).0.scanSecrets(r)
+            found[r] = list
+            return ["path": AnyResult(value: r), "findings": AnyResult(value: list.map {
+                SecretJSON(id: $0.id, kind: $0.kind == .file ? "file" : "token", label: $0.label, path: $0.path, preview: $0.preview) })]
+        case "trial":
+            let r = try await chosen(try need(p.path, "a path", method), ws, log)
+            let t = try await ws.engine(for: r, log: log).0.trialRun(r)
+            return ["planned": AnyResult(value: t.planned), "ok": AnyResult(value: t.ok), "mismatches": AnyResult(value: t.mismatches),
+                    "aiLinesLeft": AnyResult(value: t.left.trailers + t.left.footers), "toClaimLeft": AnyResult(value: t.left.toClaim)]
+        case "share":
+            let r = try await chosen(try need(p.path, "a path", method), ws, log)
+            let e = await ws.engine(for: r, log: log).0
+            let s = e.rules.aiShare(try await e.commits(r))
+            return ["commits": AnyResult(value: s.commits), "aiCommits": AnyResult(value: s.aiCommits), "percent": AnyResult(value: s.percent),
+                    "byTool": AnyResult(value: s.byTool)]
         case "undo":
             let r = try await chosen(try need(p.path, "a path", method), ws, log)
             try await recoverAside(r, ws, log)

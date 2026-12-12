@@ -302,6 +302,22 @@ Params `{"path": "...", "backup": true}`. Takes the same safety copy a clean doe
 
 A push that fails, here or in `clean`, answers with `code` `tooLarge`, `protected`, `auth`, or `pushFailed`.
 
+### `safety.get` and `hook.set`
+
+Params `{"path": "..."}`, plus `"on": true|false` for `hook.set`. Return `path`, `hook` (`none`, `installed`, or `blocked`), `hookReason`, and `backups`: `name`, `path`, and `date`, newest first.
+
+### `restore`
+
+Params `{"path": "...", "folder": "<a backup's path>"}`. Only a backup `safety.get` lists for this repository is accepted. The current folder moves aside (`replaced` names where it went on Windows), and the backup takes its place.
+
+### `secrets.scan`
+
+Params `{"path": "..."}`. Returns `findings`: `id`, `kind` (`file` or `token`), `label`, `path`, and a masked `preview`. `clean` takes `removeSecrets`, a list of those ids, and removes them in the same rewrite. The ids are good for this session only.
+
+### `trial` and `share`
+
+Params `{"path": "..."}`. `trial` cleans a temporary copy and returns `planned`, `ok`, `mismatches`, `aiLinesLeft`, and `toClaimLeft`. `share` returns `commits`, `aiCommits`, `percent`, and `byTool`.
+
 ### `settings.get`
 
 No params. The backup settings the app saved. All four keys are always present.
