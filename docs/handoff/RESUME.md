@@ -30,6 +30,16 @@ Copy this to the top of "Blocks" and fill it in. Get the HEAD line from `git log
 
 ## Blocks
 
+## RESUME HERE (Windows 2026-12-12, end of the parity build)
+- **Agent:** claude · claude-sonnet-5-5
+- **HEAD:** the commit holding this block · windows-handoff (pushed)
+- **In flight:** none
+- **Done this block:** `access.check` and `copies.check` with the Not Yours and Older Copy statuses, the Verification card, `windows/package.ps1`.
+- **Verified:** `checked:` 48 .NET tests pass; full Swift suite on Windows ran 323 tests with 12 failing, all symlink, file-mode, or path cases that failed before this work; the packaged folder starts with only Git and Python on PATH. `reported only:` none. The screens added after the Help and Safety work have never been seen or clicked. Never run against real GitHub. Mac suite not run.
+- **Next move:** _needs you_ on a Mac, run `swift test` on `windows-handoff`, then compare the two apps side by side.
+- **Do not stage:** none
+- **Watch out:** still not done: MSIX and the Store listing (publisher identity), keyboard-only, Narrator, and 150% scaling passes, side-by-side comparison. Smaller known differences: scan results have no pills, the Profiles tab has no Revert, and the log is not rotated to disk.
+
 ## RESUME HERE (Windows 2026-12-12, parity table sweep)
 - **Agent:** claude · claude-sonnet-5-5
 - **HEAD:** the commit holding this block · windows-handoff (pushed)
