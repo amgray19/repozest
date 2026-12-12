@@ -42,6 +42,20 @@ public sealed partial class MainWindow : Window
         AddShortcut((Windows.System.VirtualKey)190, Windows.System.VirtualKeyModifiers.Control, Vm.StopAfterThisRepository);
         AddShortcut(Windows.System.VirtualKey.R, Windows.System.VirtualKeyModifiers.Control | Windows.System.VirtualKeyModifiers.Shift, () => OnCheckAll(this, new RoutedEventArgs()));
         ((FrameworkElement)Content).Loaded += (_, _) => ShowHelpOnFirstLaunch();
+        _recheck.Tick += (_, _) => { if (Vm.IsIdle) OnCheckAll(this, new RoutedEventArgs()); };
+        SetRecheck(LoadRecheckHours());
+        _notify = ReadChoice("notify") == "1";
+        SetTray(ReadChoice("tray") == "1");
+        AppWindow.Closing += OnClosingWindow;
+        Closed += (_, _) => _tray?.Dispose();
+        var busy = false;
+        Vm.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is nameof(Vm.Subtitle) or nameof(Vm.IsBusy)) UpdateTray();
+            if (args.PropertyName != nameof(Vm.IsBusy)) return;
+            if (busy && !Vm.IsBusy && _notify && Vm.TookRun()) _tray?.Notify("RepoZest", "The run finished.");
+            busy = Vm.IsBusy;
+        };
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -100,6 +114,7 @@ public sealed partial class MainWindow : Window
         Item("Push Only", OnPushOnly, Vm.IsIdle && repo.HasRemote);
         menu.Items.Add(new MenuFlyoutSeparator());
         Item("Show in File Explorer", OnReveal);
+        Item("Open in Terminal", (_, _) => OpenTerminal(repo.DisplayPath));
         Item("Copy Path", (_, _) => Copy(repo.DisplayPath));
         Item("Copy Status", (_, _) => Copy($"{repo.Name}: {repo.StatusText}. {repo.StatusDetail}"));
         menu.Items.Add(new MenuFlyoutSeparator());
@@ -207,6 +222,117 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    // MARK: check the list again
+
+    static readonly (string Text, int Hours)[] RecheckChoices = [("Never", 0), ("Every hour", 1), ("Every 6 hours", 6), ("Every day", 24)];
+    readonly DispatcherTimer _recheck = new();
+    int _recheckHours;
+
+    static string? AppFile(string name) =>
+        Environment.GetEnvironmentVariable("APPDATA") is { Length: > 0 } appData ? Path.Combine(appData, "RepoZest", name) : null;
+
+    static string ReadChoice(string name)
+    {
+        try { return AppFile(name) is { } f && File.Exists(f) ? File.ReadAllText(f).Trim() : ""; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ""; }
+    }
+
+    static void WriteChoice(string name, string value)
+    {
+        if (AppFile(name) is not { } f) return;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(f)!);
+            File.WriteAllText(f, value);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    static int LoadRecheckHours() => int.TryParse(ReadChoice("recheck-hours"), out var h) && RecheckChoices.Any(c => c.Hours == h) ? h : 0;
+
+    void SetRecheck(int hours)
+    {
+        _recheckHours = hours;
+        _recheck.Stop();
+        if (hours == 0) return;
+        _recheck.Interval = TimeSpan.FromHours(hours);
+        _recheck.Start();
+    }
+
+    void SaveRecheck(int hours)
+    {
+        SetRecheck(hours);
+        WriteChoice("recheck-hours", hours.ToString());
+    }
+
+    // MARK: notification area
+
+    TrayIcon? _tray;
+    bool _quitting, _notify;
+    int _needed;
+
+    void SetTray(bool on)
+    {
+        if (on && _tray is null)
+        {
+            _tray = new TrayIcon(WindowNative.GetWindowHandle(this), IconPath, ShowFromTray,
+                ("Open RepoZest", ShowFromTray), ("Check All Again", () => OnCheckAll(this, new RoutedEventArgs())), ("Quit RepoZest", Quit));
+            UpdateTray();
+        }
+        else if (!on && _tray is not null)
+        {
+            _tray.Dispose();
+            _tray = null;
+        }
+    }
+
+    void ShowFromTray()
+    {
+        AppWindow.Show();
+        Activate();
+    }
+
+    void Quit()
+    {
+        _quitting = true;
+        Close();
+    }
+
+    void UpdateTray()
+    {
+        var needed = Vm.NeedingCleaning;
+        _tray?.SetTip(needed == 0 ? "RepoZest: everything is clean" : needed == 1 ? "RepoZest: 1 repository needs cleaning" : $"RepoZest: {needed} repositories need cleaning");
+        if (needed > _needed && _notify && Vm.IsIdle)
+            _tray?.Notify("RepoZest", needed == 1 ? "1 repository needs cleaning." : $"{needed} repositories need cleaning.");
+        _needed = needed;
+    }
+
+    /// With the icon on, closing the window keeps RepoZest running; Exit and Quit end it.
+    void OnClosingWindow(Microsoft.UI.Windowing.AppWindow sender, Microsoft.UI.Windowing.AppWindowClosingEventArgs args)
+    {
+        if (_tray is not null && !_quitting)
+        {
+            args.Cancel = true;
+            sender.Hide();
+        }
+    }
+
+    static void OpenTerminal(string folder)
+    {
+        try
+        {
+            var terminal = new System.Diagnostics.ProcessStartInfo("wt.exe") { UseShellExecute = true };
+            terminal.ArgumentList.Add("-d");
+            terminal.ArgumentList.Add(folder);
+            System.Diagnostics.Process.Start(terminal);
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            // No Windows Terminal: PowerShell, started in the folder.
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell.exe") { UseShellExecute = true, WorkingDirectory = folder });
+        }
+    }
+
     void OnIncluded(object sender, RoutedEventArgs e) => Vm.SetIncluded(((CheckBox)sender).IsChecked == true);
 
     async void OnRunResults(object sender, RoutedEventArgs e)
@@ -216,9 +342,12 @@ public sealed partial class MainWindow : Window
         var dialog = new ContentDialog
         {
             XamlRoot = Content.XamlRoot, Title = "Last Run Results", Content = list,
-            PrimaryButtonText = "Export Run Report...", CloseButtonText = "Done", DefaultButton = ContentDialogButton.Close,
+            PrimaryButtonText = "Export Run Report...", SecondaryButtonText = "Copy Note for Collaborators",
+            CloseButtonText = "Done", DefaultButton = ContentDialogButton.Close,
         };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        var answer = await dialog.ShowAsync();
+        if (answer == ContentDialogResult.Secondary) Copy(Vm.CollaboratorNote);
+        if (answer != ContentDialogResult.Primary) return;
         var folder = Win32FolderPicker.Pick(WindowNative.GetWindowHandle(this), "Save the Report In");
         if (folder is null) return;
         try
@@ -347,7 +476,7 @@ public sealed partial class MainWindow : Window
             await Vm.AddAsync(list.SelectedItems.Cast<string>().ToList());
     }
 
-    void OnExit(object sender, RoutedEventArgs e) => Close();
+    void OnExit(object sender, RoutedEventArgs e) => Quit();
 
     async void OnRemove(object sender, RoutedEventArgs e) => await Vm.RemoveSelectedAsync();
 
@@ -460,11 +589,16 @@ public sealed partial class MainWindow : Window
                 hidden,
             },
         };
+        var recheck = new ComboBox { Header = "Check the list again", ItemsSource = RecheckChoices.Select(c => c.Text).ToList(), MinWidth = 200 };
+        recheck.SelectedIndex = Math.Max(0, Array.FindIndex(RecheckChoices, c => c.Hours == _recheckHours));
+        var inTray = new ToggleSwitch { Header = "Show RepoZest in the notification area", IsOn = _tray is not null };
+        var notify = new ToggleSwitch { Header = "Notify me when a run finishes or a repository needs cleaning again", IsOn = _notify };
+        var general = new StackPanel { Spacing = 10, Padding = new Thickness(0, 8, 0, 0), Children = { inTray, recheck, notify, new TextBlock { Text = "Notifications come from the notification area icon.", Opacity = 0.7, FontSize = 12 } } };
         var stored = await Vm.GetProfilesAsync();
         if (stored is null) return;
         var profiles = new ProfilesEditor(stored, () => Win32FolderPicker.Pick(WindowNative.GetWindowHandle(this), "Choose a Folder"),
             Vm.IdentityDetail.Contains('@') ? (Vm.IdentityName, Vm.IdentityDetail) : ("", ""));
-        var tabs = new Pivot { Width = 460, Items = { new PivotItem { Header = "Profiles", Content = profiles.View }, new PivotItem { Header = "Backups", Content = backups }, new PivotItem { Header = "Cleaning", Content = cleaning } } };
+        var tabs = new Pivot { Width = 460, Items = { new PivotItem { Header = "Profiles", Content = profiles.View }, new PivotItem { Header = "Backups", Content = backups }, new PivotItem { Header = "Cleaning", Content = cleaning }, new PivotItem { Header = "General", Content = general } } };
         var dialog = new ContentDialog
         {
             XamlRoot = Content.XamlRoot, Title = "Settings", Content = tabs,
@@ -472,6 +606,11 @@ public sealed partial class MainWindow : Window
         };
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
         var edited = profiles.Result();
+        SaveRecheck(RecheckChoices[Math.Max(0, recheck.SelectedIndex)].Hours);
+        _notify = notify.IsOn;
+        WriteChoice("notify", _notify ? "1" : "0");
+        WriteChoice("tray", inTray.IsOn ? "1" : "0");
+        SetTray(inTray.IsOn);
         var saved = await Vm.SaveSettingsAsync(new BackupSettings(folder.Text.Length == 0 ? null : folder.Text, (string)mode.SelectedItem, enabled.IsOn, (int)(double.IsNaN(keep.Value) ? 0 : keep.Value)));
         var patterns = extraAI.Text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (saved && (!patterns.SequenceEqual(current.ExtraAI ?? []) || (hidden.IsChecked == true) != current.ScanHidden))

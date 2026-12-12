@@ -382,5 +382,6 @@ public class RealEngineTests
         Assert.True(await vm.RunAsync(push: true), vm.ErrorMessage);
         Assert.Null(vm.ErrorMessage);
         Assert.Contains("project: Pushed", vm.RunReport());
+        Assert.Contains("I rewrote the history of project to fix commit authors.", vm.CollaboratorNote);
     }
 }

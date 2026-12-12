@@ -56,7 +56,7 @@ In a repository's **How to Clean** card, **Add a .mailmap (no force-push)** leav
 
 ## The list
 
-The sidebar shows each repository's state. Removing a repository from the list never deletes it.
+The sidebar shows each repository's state. Right-click a repository for **Clean Now**, **Push Only**, **Show in File Explorer**, **Open in Terminal**, **Copy Path**, **Copy Status**, and **Remove from List**. Removing a repository from the list never deletes it.
 
 **Check All Again** (Ctrl+Shift+R or F5) re-reads every repository, for example after you commit from another app.
 
@@ -154,6 +154,8 @@ GitHub refuses files over 100 MB.
 
 A clean rewrites history, so after the force-push, everyone else's clone and every fork still holds the old history. Pushing from an old clone can bring the old commits back.
 
+Before cleaning a repository other people use, tell them. **Copy Note for Collaborators** copies a short note that explains what changed and what anyone with a clone runs after the force-push. The safest thing for them is to clone again.
+
 If you'd rather not rewrite a shared repository at all, use the .mailmap method instead: see **What a Clean Changes**.
 
 # AI Tools Recognized
@@ -163,6 +165,14 @@ If you'd rather not rewrite a shared repository at all, use the .mailmap method 
 RepoZest recognizes AI tools by their bot addresses and GitHub bot names, never by a person's name, so a person named Claude keeps their credit.
 
 **Also Treat as AI** adds your own entries: any author or co-author containing the text, case ignored, is treated as an AI tool.
+
+# Notification Area, File Explorer, and Terminal
+
+`id: extras` `icon: WindowApps`
+
+**Notification area.** Turn on **Show RepoZest in the notification area** in Settings > General, and RepoZest keeps running after you close its window, re-reading your repositories on schedule. Nothing is pushed on its own.
+
+**Notifications.** **Notify me when a run finishes or a repository needs cleaning again** sends a notification for each.
 
 # Keyboard Shortcuts
 

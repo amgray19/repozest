@@ -24,6 +24,7 @@ public sealed partial class MainViewModel
     void Record(RepoItemViewModel repo, string outcome)
     {
         _runResults.Add(new RunResultRow(repo.Name, outcome, DateTimeOffset.Now));
+        _ranSomething = true;
         OnPropertyChanged(nameof(HasRunResults));
     }
 
@@ -54,6 +55,30 @@ public sealed partial class MainViewModel
             await Client.CleaningSetAsync(extraAI, scanHidden, ct);
             ApplyList((await Client.ListAsync(ct)).Repos);
         });
+
+    /// What collaborators run after a force-push, ready to paste into a message.
+    public string CollaboratorNote
+    {
+        get
+        {
+            var pushed = _runResults.Where(r => r.Outcome == "Pushed").Select(r => r.Name).ToList();
+            var what = pushed.Count == 0 ? "the repository" : string.Join(", ", pushed);
+            return $"I rewrote the history of {what} to fix commit authors. If you have a clone, save any work you haven't pushed, then run:\r\n\r\n"
+                + "    git fetch origin\r\n    git reset --hard origin/<your branch>\r\n\r\nOr delete your copy and clone it again.";
+        }
+    }
+
+    public int NeedingCleaning => Repos.Count(r => r.Status == RepoStatus.NeedsCleaning);
+
+    bool _ranSomething;
+
+    /// True once after a run, so it is announced once.
+    public bool TookRun()
+    {
+        var ran = _ranSomething;
+        _ranSomething = false;
+        return ran;
+    }
 
     bool _stopAfterThis;
 

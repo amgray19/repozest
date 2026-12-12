@@ -30,6 +30,16 @@ Copy this to the top of "Blocks" and fill it in. Get the HEAD line from `git log
 
 ## Blocks
 
+## RESUME HERE (Windows 2026-12-12, run flow and notification area)
+- **Agent:** claude · claude-sonnet-5-5
+- **HEAD:** the commit holding this block · windows-handoff (pushed)
+- **In flight:** none
+- **Done this block:** Include in the next run, Stop After This Repository, Run asks to clean and push or clean only, Check the list again, Open in Terminal, Copy Note for Collaborators, notification area icon with menu and notifications, remaining Help icons.
+- **Verified:** `checked:` 45 .NET tests pass with the real engine; Windows accepted the tray icon. `reported only:` none. Not clicked by hand: the tray menu, notifications, and Open in Terminal. The Mac suite has not run on any of this.
+- **Next move:** _needs you_ on a Mac, run `swift test` on `windows-handoff` before it goes near `main`.
+- **Do not stage:** none
+- **Watch out:** not built: GitHub (sign-in, repo cards, Add from GitHub, text cleanup, branch protection) which needs the owner's GitHub sign-in to check; the published AI list fetch; run confirm time estimate; File Explorer right-click menu; MSIX and the Store listing (publisher identity is the owner's). No keyboard-only, Narrator, or 150% scaling pass.
+
 ## RESUME HERE (Windows 2026-12-12, settings, results, addresses)
 - **Agent:** claude · claude-sonnet-5-5
 - **HEAD:** the commit holding this block · windows-handoff (pushed)
