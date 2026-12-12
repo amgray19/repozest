@@ -63,7 +63,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public string BackupButtonText => BackupFolder.Length == 0 ? "Select..." : "Change...";
 
     /// Repositories a Run would clean.
-    public int Runnable => Repos.Count(r => r.Status == RepoStatus.NeedsCleaning);
+    public int Runnable => Repos.Count(r => r.CanClean);
     public string RunText => Runnable > 0 ? $"Run {Runnable}" : "Run";
     public bool CanRun => IsIdle && Runnable > 0;
 
@@ -72,7 +72,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     public string FilterLabel => FilterIndex switch
     {
-        1 => $"Needs Cleaning ({Runnable})",
+        1 => $"Needs Cleaning ({Repos.Count(r => r.Status == RepoStatus.NeedsCleaning)})",
         2 => $"Needs You ({Repos.Count(r => r.Status == RepoStatus.Problem)})",
         3 => $"Done ({Repos.Count(r => r.Status == RepoStatus.Clean)})",
         _ => $"All ({Repos.Count})",
@@ -177,6 +177,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         OnPropertyChanged(nameof(ShowNoSelection));
         OnPropertyChanged(nameof(CanActOnSelection));
         OnPropertyChanged(nameof(CanUndo));
+        RaiseDirtyState();
         OnPropertyChanged(nameof(CanCleanSelected));
         OnPropertyChanged(nameof(CanPushSelected));
         OnPropertyChanged(nameof(ShowCombine));
@@ -345,6 +346,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         foreach (var entry in entries)
         {
             if (!existing.TryGetValue(PathText.Key(entry.Path), out var item)) item = new RepoItemViewModel(entry.Path);
+            item.DirtyAction = entry.Choices?.DirtyAction ?? "skip";
             item.Update(entry.Inspection, entry.Inspection is null ? entry.Error ?? "not available" : entry.Error);
             next.Add(item);
         }
@@ -424,6 +426,10 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         var what = inspection is null
             ? "rewrite its history"
             : $"credit {inspection.Analysis.ToClaim} commits to you and remove {inspection.AiLines} AI lines";
+        if (inspection is { Dirty: true } && repo.DirtyAction == "asIs")
+            return $"Nothing is cleaned. RepoZest force-pushes {repo.Name} to {repo.Remote} as it is, and your uncommitted changes stay where they are.";
+        if (inspection is { Dirty: true })
+            what += repo.DirtyAction == "commit" ? ", after committing your uncommitted changes" : ", with your uncommitted changes set aside and put back";
         var text = $"RepoZest will back up {repo.Name} when backups are on, save an undo point, {what}, and check the result.";
         return push
             ? text + $" Then it will force-push every branch and tag to {repo.Remote}. Anyone with a copy will need to fetch the rewritten history."
@@ -441,7 +447,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         return $"RepoZest will clean {(n == 1 ? "1 repository that needs" : $"{n} repositories that need")} it. Each gets a backup when backups are on and an undo point first. Nothing is pushed.";
     }
 
-    List<RepoItemViewModel> RunTargets() => Repos.Where(r => r.Status == RepoStatus.NeedsCleaning).ToList();
+    List<RepoItemViewModel> RunTargets() => Repos.Where(r => r.CanClean).ToList();
 
     public async Task<bool> CleanSelectedAsync(bool push)
     {

@@ -24,6 +24,17 @@ public sealed class RepoItemViewModel(string path) : ObservableObject
     bool _needsCombine;
 
     public string Path { get; } = path;
+
+    /// The saved choice for uncommitted changes: skip, stash, asIs, or commit.
+    public string DirtyAction
+    {
+        get => _dirtyAction;
+        set
+        {
+            if (SetProperty(ref _dirtyAction, value)) OnPropertyChanged(string.Empty);
+        }
+    }
+    string _dirtyAction = "skip";
     public string Name => PathText.NameOf(Path);
     public string DisplayPath => Path.Replace('/', '\\');
     public Inspection? Inspection { get; private set; }
@@ -74,7 +85,7 @@ public sealed class RepoItemViewModel(string path) : ObservableObject
         RepoStatus.NeedsCleaning => Summary,
         _ => Inspection is null
             ? Error ?? "This repository is not available."
-            : "Commit or stash them, then check again.\n" + Summary,
+            : "Choose what happens to them below.\n" + Summary,
     };
 
     string Summary
@@ -111,8 +122,9 @@ public sealed class RepoItemViewModel(string path) : ObservableObject
     public string CaptionKept => Inspection is null ? "" : Inspection.KeptContributors == 1 ? "1 other person keeps their credit" : $"{Inspection.KeptContributors} other people keep their credit";
     public string CaptionBackup => Inspection?.LatestBackup is null ? "made before each rewrite" : "";
 
-    public bool CanClean => Inspection is { IsClean: false, Dirty: false };
-    public bool CanPush => Inspection is not null && HasRemote;
+    /// "Force-push as is" cleans nothing, so only Clean and Push applies to it.
+    public bool CanClean => Inspection is { } i && (i.Dirty ? DirtyAction is "stash" or "commit" : !i.IsClean);
+    public bool CanPush => Inspection is { } i && HasRemote && (!i.Dirty || DirtyAction != "skip");
 
     static string Plural(int n, string noun) => n == 1 ? $"1 {noun}" : $"{n} {noun}s";
 }

@@ -214,4 +214,27 @@ public class RealEngineTests
         var worktrees = await vm.ListWorktreesAsync();
         Assert.Empty(worktrees!.Worktrees);
     }
+
+    [RealEngineFact]
+    public async Task ARepositoryWithChangesCanBeCleanedOnceAChoiceIsSaved()
+    {
+        using var sandbox = new Sandbox();
+        sandbox.MakeRepository();
+        File.WriteAllText(Path.Combine(sandbox.Repo, "a.txt"), "edited");
+        await using var vm = new ViewModels.MainViewModel(sandbox.Start, a => a());
+        await vm.InitializeAsync();
+        await vm.AddAsync([sandbox.Repo]);
+        vm.SelectedRepo = Assert.Single(vm.Repos);
+        Assert.True(vm.IsDirtySelected);
+        Assert.False(vm.CanCleanSelected);
+
+        await vm.SetDirtyActionAsync("stash");
+        Assert.True(vm.CanCleanSelected);
+        await vm.SetBackupFolderAsync(Path.Combine(sandbox.Root, "backups"));
+        await vm.CleanSelectedAsync(push: false);
+
+        Assert.Null(vm.ErrorMessage);
+        Assert.Equal("edited", File.ReadAllText(Path.Combine(sandbox.Repo, "a.txt")));
+        Assert.Equal(0, vm.SelectedRepo!.Inspection!.AiLines);
+    }
 }

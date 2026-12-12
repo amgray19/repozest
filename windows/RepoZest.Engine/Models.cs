@@ -23,7 +23,7 @@ public sealed record Inspection(
     public int KeptContributors => Analysis.Authors.Count(a => a.Role == "kept");
 }
 
-public sealed record RepoEntry(string Path, Inspection? Inspection, string? Error);
+public sealed record RepoEntry(string Path, Inspection? Inspection, string? Error, RepoChoices? Choices = null);
 
 public sealed record ListResult(IReadOnlyList<RepoEntry> Repos);
 
@@ -32,7 +32,7 @@ public sealed record PathsResult(IReadOnlyList<string> Paths);
 public sealed record RepoScope(IReadOnlyList<string>? Branches, bool Tags);
 
 /// What the user saved for a repository; `Method` is rewrite or mailmap.
-public sealed record RepoChoices(string Method, string? Profile, RepoScope Scope);
+public sealed record RepoChoices(string Method, string? Profile, RepoScope Scope, string DirtyAction = "skip");
 
 public sealed record InspectResult(Inspection Inspection, string Path, RepoChoices? Choices = null, DateTimeOffset? UndoPoint = null);
 
@@ -64,7 +64,8 @@ public sealed record Change(
 
 public sealed record PreviewResult(IReadOnlyList<Change> Changes, string Path);
 
-public sealed record CleanResult(Inspection Inspection, string Path, bool Pushed);
+/// `Cleaned` is false only for "force-push as is".
+public sealed record CleanResult(Inspection Inspection, string Path, bool Pushed, bool Cleaned = true);
 
 public sealed record UndoResult(Inspection Inspection, string Path);
 

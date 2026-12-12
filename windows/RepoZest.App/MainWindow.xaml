@@ -329,6 +329,17 @@
                             </Border>
                         </Grid>
 
+                        <!-- Uncommitted changes -->
+                        <Border Style="{StaticResource Card}" Visibility="{x:Bind Vm.IsDirtySelected, Mode=OneWay}">
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="Uncommitted changes" Style="{StaticResource Text}" FontWeight="SemiBold" />
+                                <RadioButton GroupName="Dirty" Content="Skip this repository" Tag="skip" IsChecked="{x:Bind Vm.IsDirtySkip, Mode=OneWay}" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" Click="OnDirtyAction" />
+                                <RadioButton GroupName="Dirty" Content="Set changes aside, clean, then put them back" Tag="stash" IsChecked="{x:Bind Vm.IsDirtyStash, Mode=OneWay}" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" Click="OnDirtyAction" />
+                                <RadioButton GroupName="Dirty" Content="Force-push as is, without cleaning" Tag="asIs" IsChecked="{x:Bind Vm.IsDirtyAsIs, Mode=OneWay}" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" Click="OnDirtyAction" />
+                                <RadioButton GroupName="Dirty" Content="Commit everything, then clean" Tag="commit" IsChecked="{x:Bind Vm.IsDirtyCommit, Mode=OneWay}" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" Click="OnDirtyAction" />
+                            </StackPanel>
+                        </Border>
+
                         <!-- How to Clean -->
                         <Border Style="{StaticResource Card}">
                             <StackPanel Spacing="10">

@@ -75,6 +75,9 @@ public sealed class ServeClient : IAsyncDisposable
         return CallAsync<JsonElement>("repo.set", new { path, method, scope = s }, ct);
     }
 
+    public Task SetDirtyActionAsync(string path, string dirtyAction, CancellationToken ct = default) =>
+        CallAsync<JsonElement>("repo.set", new { path, dirtyAction }, ct);
+
     public Task<WorktreesResult> WorktreesAsync(string path, bool remove, CancellationToken ct = default) =>
         CallAsync<WorktreesResult>(remove ? "worktrees.remove" : "worktrees.list", new { path }, ct);
 

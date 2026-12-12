@@ -117,6 +117,8 @@ public sealed partial class MainWindow : Window
 
     async void OnTags(object sender, RoutedEventArgs e) => await Vm.SetMethodAsync(Vm.CleanMethod, ((CheckBox)sender).IsChecked == true);
 
+    async void OnDirtyAction(object sender, RoutedEventArgs e) => await Vm.SetDirtyActionAsync((string)((FrameworkElement)sender).Tag);
+
     async void OnAllBranches(object sender, RoutedEventArgs e) => await Vm.SetMethodAsync(Vm.CleanMethod, Vm.IncludeTags, allBranches: true);
 
     async void OnWorktrees(object sender, RoutedEventArgs e)

@@ -30,6 +30,30 @@ public sealed partial class MainViewModel
 
     public bool CanUndo => IsIdle && UndoPoint is not null;
 
+    public bool IsDirtySelected => SelectedRepo?.IsDirty == true;
+    public bool IsDirtySkip => SelectedRepo?.DirtyAction == "skip";
+    public bool IsDirtyStash => SelectedRepo?.DirtyAction == "stash";
+    public bool IsDirtyAsIs => SelectedRepo?.DirtyAction == "asIs";
+    public bool IsDirtyCommit => SelectedRepo?.DirtyAction == "commit";
+
+    void RaiseDirtyState()
+    {
+        OnPropertyChanged(nameof(IsDirtySelected));
+        OnPropertyChanged(nameof(IsDirtySkip));
+        OnPropertyChanged(nameof(IsDirtyStash));
+        OnPropertyChanged(nameof(IsDirtyAsIs));
+        OnPropertyChanged(nameof(IsDirtyCommit));
+    }
+
+    public async Task SetDirtyActionAsync(string action)
+    {
+        var repo = SelectedRepo;
+        if (repo is null || IsBusy || repo.DirtyAction == action) return;
+        if (await Run("Saving your choice", async ct => await Client.SetDirtyActionAsync(repo.Path, action, ct)))
+            repo.DirtyAction = action;
+        RaiseDirtyState();
+    }
+
     public string UndoExplanation => UndoPoint is { } point
         ? $"Undo puts every branch and tag back as they were before the clean on {point.ToLocalTime():g}. It's kept for 7 days."
         : "After a clean, Undo is available here for 7 days.";
