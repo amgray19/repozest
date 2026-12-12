@@ -378,11 +378,13 @@
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="100" />
                                                     <ColumnDefinition Width="140" />
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Text="{x:Bind Line}" Style="{StaticResource Text}" FontSize="13" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" VerticalAlignment="Center" />
                                                 <TextBlock Grid.Column="1" Text="{x:Bind Commits}" Style="{StaticResource Caption}" FontSize="13" VerticalAlignment="Center" />
-                                                <Grid Grid.Column="2">
+                                                <Button Grid.Column="2" Content="This Is Me" FontSize="12" HorizontalAlignment="Right" Visibility="{x:Bind CanClaim}" Tag="{x:Bind Email}" Click="OnClaim" ToolTipService.ToolTip="Treat this as one of your addresses" />
+                                                <Grid Grid.Column="3">
                                                     <Border Visibility="{x:Bind IsYou}" Background="{ThemeResource BrandTintBrush}" CornerRadius="9" Padding="8,3" HorizontalAlignment="Right"><TextBlock Text="You" Style="{StaticResource Caption}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" FontWeight="SemiBold" /></Border>
                                                     <Border Visibility="{x:Bind IsAlias}" Background="{ThemeResource BlueTintBrush}" CornerRadius="9" Padding="8,3" HorizontalAlignment="Right"><TextBlock Text="Your other address" Style="{StaticResource Caption}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" FontWeight="SemiBold" /></Border>
                                                     <Border Visibility="{x:Bind IsAi}" Background="{ThemeResource PurpleTintBrush}" CornerRadius="9" Padding="8,3" HorizontalAlignment="Right"><TextBlock Text="AI, becomes you" Style="{StaticResource Caption}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" FontWeight="SemiBold" /></Border>

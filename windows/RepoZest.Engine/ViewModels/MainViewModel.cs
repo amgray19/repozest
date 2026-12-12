@@ -92,7 +92,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         get
         {
-            var words = IdentityName == "No profile found" ? [] : IdentityName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var words = IdentityName is "No profile found" or "No Git identity" ? [] : IdentityName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             return words.Length == 0 ? "?" : string.Concat(words.Take(2).Select(w => char.ToUpperInvariant(w[0])));
         }
     }
@@ -320,20 +320,47 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             ShowSetup(_setup.Select(s => s.Kind == "backups" ? s with { Ok = true, Detail = saved.BackupFolder ?? folder } : s).ToList());
         });
 
-    async Task LoadProfileAsync(CancellationToken ct)
+    async Task LoadProfileAsync(CancellationToken ct) => ShowProfile(await Client.ProfilesGetAsync(ct));
+
+    /// The default profile in the footer; with none saved, the global Git identity the engine reported.
+    void ShowProfile(ProfilesResult profiles)
     {
-        var profiles = await Client.ProfilesGetAsync(ct);
         var current = profiles.Profiles.FirstOrDefault(p => string.Equals(p.Id, profiles.DefaultID, StringComparison.OrdinalIgnoreCase)) ?? profiles.Profiles.FirstOrDefault();
-        if (current is null)
-        {
-            IdentityName = "No profile found";
-            IdentityDetail = "Cleaning uses your global Git identity.";
-        }
-        else
+        if (current is not null)
         {
             IdentityName = current.Identity.Name;
             IdentityDetail = $"{current.Identity.Email} ({current.Label})";
+            return;
         }
+        var git = _setup.FirstOrDefault(s => s.Id == "identity" && s.Ok)?.Detail;
+        var open = git?.LastIndexOf('<') ?? -1;
+        IdentityName = open > 0 ? git![..open].Trim() : "No Git identity";
+        IdentityDetail = open > 0 ? git![(open + 1)..].TrimEnd('>') : "Cleaned commits need a name and email";
+    }
+
+    public async Task<ProfilesResult?> GetProfilesAsync()
+    {
+        ProfilesResult? found = null;
+        return await Run("Reading profiles", async ct => found = await Client.ProfilesGetAsync(ct)) ? found : null;
+    }
+
+    /// Saves the profiles, then checks every repository again: whose commits are yours may have changed.
+    public Task<bool> SaveProfilesAsync(IReadOnlyList<Profile> profiles, string defaultId) =>
+        Run("Saving profiles", async ct =>
+        {
+            ShowProfile(await Client.ProfilesSetAsync(profiles, defaultId, ct));
+            ApplyList((await Client.ListAsync(ct)).Repos);
+        });
+
+    /// "This Is Me" on the Authors card.
+    public Task<bool> ClaimAsync(string email)
+    {
+        var repo = SelectedRepo;
+        return repo is null ? Task.FromResult(false) : Run("Adding your address", async ct =>
+        {
+            ShowProfile(await Client.ProfilesClaimAsync(repo.Path, email, ct));
+            ApplyList((await Client.ListAsync(ct)).Repos);
+        });
     }
 
     // MARK: the list

@@ -237,4 +237,24 @@ public class RealEngineTests
         Assert.Equal("edited", File.ReadAllText(Path.Combine(sandbox.Repo, "a.txt")));
         Assert.Equal(0, vm.SelectedRepo!.Inspection!.AiLines);
     }
+
+    [RealEngineFact]
+    public async Task ProfilesSaveFromTheAppAndThisIsMeClaimsAnAddress()
+    {
+        using var sandbox = new Sandbox();
+        sandbox.MakeRepository();
+        await using var vm = new ViewModels.MainViewModel(sandbox.Start, a => a());
+        await vm.InitializeAsync();
+        await vm.AddAsync([sandbox.Repo]);
+        vm.SelectedRepo = Assert.Single(vm.Repos);
+
+        var id = Guid.NewGuid().ToString().ToUpperInvariant();
+        Assert.True(await vm.SaveProfilesAsync([new Profile([], [], id, new ProfileIdentity("Sam Owner", "sam@example.com"), "Work", false, true)], id));
+        Assert.Equal("Sam Owner", vm.IdentityName);
+        Assert.True(await vm.ClaimAsync("other@example.com"));
+
+        var saved = Assert.Single((await vm.GetProfilesAsync())!.Profiles);
+        Assert.Equal("other@example.com", Assert.Single(saved.Aliases));
+        Assert.True(saved.Sign);
+    }
 }

@@ -603,3 +603,26 @@ private func dirty(_ s: Session, _ action: String) async throws -> String {
     let r = await s.ask(s.server, #"{"id":1,"method":"repo.set","params":{"path":"\#(s.f.repo)","dirtyAction":"discard"}}"#)
     #expect(s.error(r) == "dirtyAction must be skip, stash, asIs, or commit.")
 }
+
+// MARK: profiles
+
+@Test func profilesSetSavesAndRefusesAnIdentityWithoutAnAddress() async throws {
+    let s = try Session(try await Fixture.make()); defer { s.finish() }
+    let id = UUID().uuidString
+    func set(_ email: String) async -> [String: Any] {
+        await s.ask(s.server, #"{"id":1,"method":"profiles.set","params":{"defaultID":"\#(id)","profiles":[{"id":"\#(id)","label":"Work","identity":{"name":"Sam Owner","email":"\#(email)"},"aliases":[],"folders":[],"setRepoEmail":false}]}}"#)
+    }
+    let bad = await set("nobody")
+    #expect(s.error(bad) == "The Work profile needs a name and an email address.", "\(bad)")
+    let good = await set("sam@work.example.com")
+    #expect((s.result(good)["profiles"] as? [[String: Any]])?.first?["label"] as? String == "Work", "\(good)")
+}
+
+@Test func claimAddsTheAddressToTheRepositorysProfile() async throws {
+    let s = try Session(try await Fixture.make()); defer { s.finish() }
+    await s.add()
+    let r = await s.ask(s.server, #"{"id":1,"method":"profiles.claim","params":{"path":"\#(s.f.repo)","email":"other@example.com"}}"#)
+    let first = (s.result(r)["profiles"] as? [[String: Any]])?.first
+    #expect((first?["aliases"] as? [String])?.contains("other@example.com") == true, "\(r)")
+}
+

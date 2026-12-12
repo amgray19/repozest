@@ -27,6 +27,7 @@ struct Params: Decodable {
     var target: RequestID?
     var backupFolder: String?, backupsEnabled: Bool?, backupMode: String?, keepBackups: Int?
     var profile: String?, scope: ScopeParams?, method: String?, dirtyAction: String?
+    var profiles: [Profile]?, defaultID: UUID?, email: String?
 }
 
 struct ScopeParams: Decodable { var branches: [String]?, tags: Bool? }
@@ -291,6 +292,16 @@ public actor Server {
                     "worktrees": AnyResult(value: try await e.extraWorktrees(r).map { WorktreeJSON(path: $0.path, keep: Null($0.keep)) })]
         case "profiles.get":
             return ProfilesJSON(profiles: ws.profiles?.profiles ?? [], defaultID: Null(ws.profiles?.defaultID))
+        case "profiles.set":
+            guard let list = p.profiles, let id = p.defaultID else { throw Failure("profiles.set needs profiles and a defaultID.") }
+            try workspace.setProfiles(list, defaultID: id)
+            return ProfilesJSON(profiles: workspace.profiles?.profiles ?? [], defaultID: Null(workspace.profiles?.defaultID))
+        case "profiles.claim":
+            let r = try await chosen(try need(p.path, "a path", method), ws, log)
+            var changed = workspace
+            try await changed.claim(try need(p.email, "an email address", method), in: r)
+            workspace = changed
+            return ProfilesJSON(profiles: workspace.profiles?.profiles ?? [], defaultID: Null(workspace.profiles?.defaultID))
         case "repo.set":
             let r = try await chosen(try need(p.path, "a path", method), ws, log)
             try workspace.setRepo(r, profile: p.profile, scope: p.scope.map { Scope(branches: $0.branches, tags: $0.tags ?? true) }, method: p.method, dirtyAction: p.dirtyAction)

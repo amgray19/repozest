@@ -178,6 +178,41 @@ public struct Workspace: @unchecked Sendable {
         try save(entries)
     }
 
+    // MARK: profiles.json
+
+    /// Saves the whole profile list as the app writes it. An unreadable file is left alone: saving over it would lose profiles.
+    public mutating func setProfiles(_ new: [Profile], defaultID: UUID) throws {
+        if let data = try? Data(contentsOf: profilesURL), (try? JSONDecoder().decode(StoredProfiles.self, from: data)) == nil {
+            throw Failure("\(profilesURL.path) is unreadable, so profiles were not changed.")
+        }
+        guard !new.isEmpty, new.contains(where: { $0.id == defaultID }) else { throw Failure("Keep at least one profile, with one of them as the default.") }
+        guard Set(new.map(\.id)).count == new.count else { throw Failure("Two profiles have the same id.") }
+        for p in new {
+            guard !p.identity.name.trimmingCharacters(in: .whitespaces).isEmpty, Rules.isAddress(p.identity.email) else {
+                throw Failure("The \(p.label) profile needs a name and an email address.")
+            }
+            if let bad = p.aliases.first(where: { !Rules.isAddress($0) }) { throw Failure("\(bad) is not an email address.") }
+        }
+        let data = try JSONEncoder().encode(StoredProfiles(profiles: new, defaultID: defaultID))
+        try FileManager.default.createDirectory(at: dataFolder, withIntermediateDirectories: true)
+        try Tool.exclusive { try data.write(to: profilesURL, options: .atomic) }
+        #if !os(Windows)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: profilesURL.path)
+        #endif
+        reload()
+    }
+
+    /// "This Is Me": the address joins the profile this repository uses.
+    public mutating func claim(_ email: String, in root: String) async throws {
+        guard Rules.isAddress(email) else { throw Failure("\(email) is not an email address.") }
+        var p = await profile(for: root)
+        guard !p.rules(extraAI: []).isMine(email) else { return }
+        p.aliases.append(email)
+        var all = profiles?.profiles ?? []
+        if let i = all.firstIndex(where: { $0.id == p.id }) { all[i] = p } else { all.append(p) }
+        try setProfiles(all, defaultID: profiles?.defaultID ?? p.id)
+    }
+
     // MARK: Flows
 
     /// Backups wanted and on with nowhere to put them: refuse, never go on with the undo point alone.

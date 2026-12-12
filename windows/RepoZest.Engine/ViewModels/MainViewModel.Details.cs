@@ -3,7 +3,11 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace RepoZest.Engine.ViewModels;
 
 /// One line of the Authors card, with the Mac's role pills.
-public sealed record AuthorRow(string Line, string Commits, bool IsYou, bool IsAlias, bool IsAi, bool IsKept, bool IsLikely);
+public sealed record AuthorRow(string Line, string Commits, bool IsYou, bool IsAlias, bool IsAi, bool IsKept, bool IsLikely, string Email = "")
+{
+    /// Only another person can be claimed.
+    public bool CanClaim => IsKept || IsLikely;
+}
 
 /// How to Clean, Authors, Undo, and extra worktrees for the selected repository.
 public sealed partial class MainViewModel
@@ -73,7 +77,7 @@ public sealed partial class MainViewModel
     {
         var likely = a.LikelyYou;
         return new AuthorRow(a.Line, a.Commits == 1 ? "1 commit" : $"{a.Commits} commits",
-            !likely && a.Role == "you", !likely && a.Role == "alias", !likely && a.Role == "ai", !likely && a.Role == "kept", likely);
+            !likely && a.Role == "you", !likely && a.Role == "alias", !likely && a.Role == "ai", !likely && a.Role == "kept", likely, a.Email);
     }
 
     /// Reads what only `inspect` returns. Quiet: it never marks the app busy, and a failure shows in the usual place.

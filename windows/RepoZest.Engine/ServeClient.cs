@@ -75,6 +75,12 @@ public sealed class ServeClient : IAsyncDisposable
         return CallAsync<JsonElement>("repo.set", new { path, method, scope = s }, ct);
     }
 
+    public Task<ProfilesResult> ProfilesSetAsync(IReadOnlyList<Profile> profiles, string defaultID, CancellationToken ct = default) =>
+        CallAsync<ProfilesResult>("profiles.set", new { profiles = JsonSerializer.SerializeToElement(profiles, Json), defaultID }, ct);
+
+    public Task<ProfilesResult> ProfilesClaimAsync(string path, string email, CancellationToken ct = default) =>
+        CallAsync<ProfilesResult>("profiles.claim", new { path, email }, ct);
+
     public Task SetDirtyActionAsync(string path, string dirtyAction, CancellationToken ct = default) =>
         CallAsync<JsonElement>("repo.set", new { path, dirtyAction }, ct);
 

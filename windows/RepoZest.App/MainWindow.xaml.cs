@@ -256,25 +256,40 @@ public sealed partial class MainWindow : Window
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { folder, browse } };
         var mode = new ComboBox { Header = "Backup format", ItemsSource = new[] { "archive", "files" }, SelectedItem = current.BackupMode, MinWidth = 160 };
         var keep = new NumberBox { Header = "Backups to keep per repository (0 keeps all)", Minimum = 0, Value = current.KeepBackups, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact, MinWidth = 160 };
-        var panel = new StackPanel
+        var backups = new StackPanel
         {
             Spacing = 14,
+            Padding = new Thickness(0, 8, 0, 0),
             Children =
             {
                 enabled,
                 new StackPanel { Spacing = 4, Children = { new TextBlock { Text = "Backup folder" }, row } },
                 mode,
                 keep,
-                new TextBlock { Text = "An archive is one .tar file per backup. Files copies the whole repository folder.", TextWrapping = TextWrapping.WrapWholeWords, Opacity = 0.7 },
+                new TextBlock { Text = "Before rewriting a repository, RepoZest saves a dated copy here. An archive is a single .tar file, much faster over a network drive. File by file makes a folder you can browse, but copies slowly to a network drive.", TextWrapping = TextWrapping.WrapWholeWords, Opacity = 0.7, MaxWidth = 440 },
             },
         };
+        var stored = await Vm.GetProfilesAsync();
+        if (stored is null) return;
+        var profiles = new ProfilesEditor(stored, () => Win32FolderPicker.Pick(WindowNative.GetWindowHandle(this), "Choose a Folder"),
+            Vm.IdentityDetail.Contains('@') ? (Vm.IdentityName, Vm.IdentityDetail) : ("", ""));
+        var tabs = new Pivot { Width = 460, Items = { new PivotItem { Header = "Profiles", Content = profiles.View }, new PivotItem { Header = "Backups", Content = backups } } };
         var dialog = new ContentDialog
         {
-            XamlRoot = Content.XamlRoot, Title = "Settings", Content = panel,
+            XamlRoot = Content.XamlRoot, Title = "Settings", Content = tabs,
             PrimaryButtonText = "Save", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary,
         };
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
-        await Vm.SaveSettingsAsync(new BackupSettings(folder.Text.Length == 0 ? null : folder.Text, (string)mode.SelectedItem, enabled.IsOn, (int)(double.IsNaN(keep.Value) ? 0 : keep.Value)));
+        var edited = profiles.Result();
+        var saved = await Vm.SaveSettingsAsync(new BackupSettings(folder.Text.Length == 0 ? null : folder.Text, (string)mode.SelectedItem, enabled.IsOn, (int)(double.IsNaN(keep.Value) ? 0 : keep.Value)));
+        if (saved && edited is { } list) await Vm.SaveProfilesAsync(list.Profiles, list.DefaultId);
+    }
+
+    async void OnClaim(object sender, RoutedEventArgs e)
+    {
+        var email = (string)((FrameworkElement)sender).Tag;
+        if (await ConfirmAsync($"Is {email} you?", "Commits from this address become yours, in every repository this profile covers.", "This Is Me"))
+            await Vm.ClaimAsync(email);
     }
 
     async void OnHelp(object sender, RoutedEventArgs e)

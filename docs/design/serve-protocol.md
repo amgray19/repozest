@@ -284,6 +284,14 @@ No params. The profiles in `profiles.json`.
 
 A profile may also carry `"sign": true|false` (sign credited commits); it is absent when never set. With no `profiles.json`, `profiles` is `[]` and `defaultID` is `null`; cleaning then uses the global Git identity as a profile named Personal.
 
+### `profiles.set`
+
+Params `{"profiles": [...], "defaultID": "<id>"}`, the whole list in the shape `profiles.get` returns. Each profile needs a name and an email address, and `defaultID` must be one of them. Returns what `profiles.get` returns. An unreadable `profiles.json` is never overwritten.
+
+### `profiles.claim`
+
+Params `{"path": "...", "email": "..."}`. "This Is Me": adds the address to the profile the repository uses, and returns the profiles. Needs a repository added through `add`.
+
 ### `settings.get`
 
 No params. The backup settings the app saved. All four keys are always present.
@@ -328,7 +336,7 @@ No params. Answers `{"ok": true}` once every request queued before it has finish
 
 ## Left out of version 1
 
-- Setters: `profiles.set` (profiles stay read-only through `profiles.get`). `settings.set` and `repo.set` (profile, scope, How to Clean, uncommitted changes) exist.
+- `settings.set`, `profiles.set`, and `repo.set` (profile, scope, How to Clean, uncommitted changes) exist.
 - Secrets scan, large files, the AI share chart, hooks, GitHub sign-in, Not Yours status, and automatic cleaning.
 
 ## For the Windows app
