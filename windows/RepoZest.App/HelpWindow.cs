@@ -27,7 +27,6 @@ public sealed class HelpWindow : Window
     public HelpWindow(ElementTheme theme)
     {
         Title = "RepoZest Help";
-        SystemBackdrop = new MicaBackdrop();
         _scroll = new ScrollViewer { Content = _page };
         _search.TextChanged += (_, _) => Filter();
         _list.SelectionChanged += (_, _) => { if (_list.SelectedIndex >= 0) Show(_shown[_list.SelectedIndex]); };
@@ -53,8 +52,11 @@ public sealed class HelpWindow : Window
 
         root.Loaded += (_, _) =>
         {
-            // The system title bar follows the window's theme.
+            // The same backdrop as every other window.
             var dark = root.ActualTheme == ElementTheme.Dark ? 1 : 0;
+            var image = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri($"ms-appx:///Assets/backdrop-{(dark == 1 ? "dark" : "light")}.png"));
+            root.Background = new ImageBrush { ImageSource = image, Stretch = Stretch.UniformToFill };
+            // The system title bar follows the window's theme.
             _ = DwmSetWindowAttribute(WinRT.Interop.WindowNative.GetWindowHandle(this), 20, ref dark, sizeof(int));
             var scale = root.XamlRoot.RasterizationScale;
             KeepAtLeast(AppWindow, (int)(760 * scale), (int)(480 * scale));

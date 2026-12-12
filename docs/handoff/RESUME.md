@@ -30,6 +30,16 @@ Copy this to the top of "Blocks" and fill it in. Get the HEAD line from `git log
 
 ## Blocks
 
+## RESUME HERE (Windows 2026-12-12, dialogs and Help on the backdrop)
+- **Agent:** claude · claude-sonnet-5-5
+- **HEAD:** the commit holding this block · windows-handoff (pushed)
+- **In flight:** none
+- **Done this block:** every dialog and the Help window sit on the blue backdrop, buttons included; the Run dialog fits "Clean Without Pushing"; About has a centered Close button that takes the focus.
+- **Verified:** `checked:` 51 .NET tests pass on Windows; Settings, About, the three-button Run dialog, and Help seen in window captures (dark theme). `reported only:` none. Light theme not seen. Swift suite not rerun (no Swift changes). Mac suite not run.
+- **Next move:** _needs you_ on a Mac, run `swift test` on `windows-handoff`, then compare the two apps side by side.
+- **Do not stage:** `dist/`
+- **Watch out:** painting a dialog's inner `DialogSpace` grid loads the image but never shows it; paint `dialog.Background` instead. The Help window text looks like a different font from the main window; not yet checked against the Mac.
+
 ## RESUME HERE (Windows 2026-12-12, Swift suite green on Windows)
 - **Agent:** claude · claude-sonnet-5-5
 - **HEAD:** the commit holding this block · windows-handoff (pushed)

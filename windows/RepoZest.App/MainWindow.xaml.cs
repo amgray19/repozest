@@ -524,7 +524,32 @@ public sealed partial class MainWindow : Window
     Windows.Foundation.IAsyncOperation<ContentDialogResult> ShowAsync(ContentDialog dialog)
     {
         dialog.RequestedTheme = Root.ActualTheme;
+        // The backdrop is behind every window, dialog, and page (windows-ui.md).
+        var dark = Root.ActualTheme == ElementTheme.Dark;
+        var file = Path.Combine(AppContext.BaseDirectory, "Assets", $"backdrop-{(dark ? "dark" : "light")}.png");
+        // A solid color if the image is missing, so a dialog is never see-through.
+        dialog.Background = File.Exists(file)
+            ? new ImageBrush { ImageSource = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(file)), Stretch = Stretch.UniformToFill }
+            : new SolidColorBrush(dark ? Windows.UI.Color.FromArgb(255, 0x0B, 0x16, 0x33) : Windows.UI.Color.FromArgb(255, 0xE9, 0xF0, 0xFF));
+        // One image behind the whole dialog: the template's content and button layers stay clear.
+        var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        dialog.Resources["ContentDialogTopOverlay"] = clear;
+        dialog.Opened += (_, _) =>
+        {
+            if (Part(dialog, "CommandSpace") is Grid buttons) buttons.Background = clear;
+        };
         return dialog.ShowAsync();
+    }
+
+    static FrameworkElement? Part(DependencyObject root, string name)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is FrameworkElement element && element.Name == name) return element;
+            if (Part(child, name) is { } found) return found;
+        }
+        return null;
     }
 
     async void OnScan(object sender, RoutedEventArgs e)
@@ -627,12 +652,14 @@ public sealed partial class MainWindow : Window
         {
             XamlRoot = Content.XamlRoot,
             Title = Vm.RunTitle,
-            Content = new TextBlock { Text = text, TextWrapping = TextWrapping.WrapWholeWords },
+            Content = new TextBlock { Text = text, TextWrapping = TextWrapping.WrapWholeWords, MinWidth = push ? 540 : 0 },
             PrimaryButtonText = push ? "Clean and Push" : "Run",
             SecondaryButtonText = push ? "Clean Without Pushing" : "",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close,
         };
+        // Three equal buttons share the width; a usual dialog cuts off "Clean Without Pushing".
+        dialog.Resources["ContentDialogMaxWidth"] = 640.0;
         var answer = await ShowAsync(dialog);
         if (answer == ContentDialogResult.Primary) await Vm.RunAsync(push);
         else if (answer == ContentDialogResult.Secondary) await Vm.RunAsync();
@@ -863,10 +890,17 @@ public sealed partial class MainWindow : Window
                 Brand("ll-mark", 64),
                 wordmark,
                 Line("Free and open source (MIT). \u00a9 2026 Leftward Labs LLC", 12),
-                new HyperlinkButton { Content = "leftwardlabs.com", NavigateUri = new Uri("https://leftwardlabs.com"), HorizontalAlignment = HorizontalAlignment.Center, FontSize = 12 },
+                new HyperlinkButton { Content = "leftwardlabs.com", NavigateUri = new Uri("https://leftwardlabs.com"), TabIndex = 1, HorizontalAlignment = HorizontalAlignment.Center, FontSize = 12 },
             },
         };
-        await ShowAsync(new ContentDialog { XamlRoot = Content.XamlRoot, Content = panel, CloseButtonText = "Close", DefaultButton = ContentDialogButton.Close });
+        // A dialog puts a lone button in its right half, so About centers its own. Escape still closes it.
+        var dialog = new ContentDialog { XamlRoot = Content.XamlRoot, Content = panel };
+        var close = new Button { Content = "Close", TabIndex = 0, MinWidth = 140, HorizontalAlignment = HorizontalAlignment.Center, Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+        close.Click += (_, _) => dialog.Hide();
+        // Close takes the focus, so Enter does not open the link above it.
+        dialog.Opened += (_, _) => close.Focus(FocusState.Programmatic);
+        panel.Children.Add(close);
+        await ShowAsync(dialog);
     }
 
     void OnErrorClosed(InfoBar sender, InfoBarClosedEventArgs args) => Vm.DismissError();
