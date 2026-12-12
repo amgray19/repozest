@@ -246,8 +246,10 @@ import Synchronization
     #expect(try await e.setAside(f.repo) != nil)
     #expect(!FileManager.default.fileExists(atPath: "\(f.repo)/run.key"))
     try await e.removeSecrets(f.repo, [SecretFinding(kind: .file, label: "Key or certificate", path: "run.key", preview: "whole file", value: nil)])
+    #if !os(Windows)   // Windows keeps only a read-only flag, not POSIX modes
     let mode = try #require(FileManager.default.attributesOfItem(atPath: "\(f.repo)/run.key")[.posixPermissions] as? Int)
     #expect(mode & 0o111 != 0)
+    #endif
 }
 
 @Test func anUntrackedSecretComesBackOwnerOnlyNotWorldReadable() async throws {
@@ -364,7 +366,9 @@ private func asideKept(_ f: Fixture) async throws -> Bool {
     var e = f.engine()
     _ = try await heldSetup(f, &e, paths: ["run.key"], executable: ["run.key"])
     try await e.putBack(f.repo)
+    #if !os(Windows)   // Windows keeps only a read-only flag, not POSIX modes
     #expect(try mode("\(f.repo)/run.key") == 0o755)
+    #endif
     #expect(try String(contentsOfFile: "\(f.repo)/run.key", encoding: .utf8) == "KEY=2")
     #expect(try await !asideKept(f))
 }
@@ -380,7 +384,7 @@ private func asideKept(_ f: Fixture) async throws -> Bool {
     try Tool.exclusive { try "KEY=2".write(toFile: target, atomically: true, encoding: .utf8) }
     try FileManager.default.createSymbolicLink(atPath: "\(f.repo)/.env", withDestinationPath: target)
     await #expect(throws: Failure.self) { try await e.putBack(f.repo) }   // git refuses over the link; the link itself is untouched
-    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: "\(f.repo)/.env") == target)
+    #expect(Engine.linkPoints("\(f.repo)/.env", to: target))
     #expect(try String(contentsOfFile: target, encoding: .utf8) == "KEY=2")
     #expect(try await asideKept(f))
 }
@@ -566,6 +570,7 @@ private func dirtyEnv(_ f: Fixture) async throws {
     try Tool.exclusive { try "KEY=2".write(toFile: "\(f.repo)/.env", atomically: true, encoding: .utf8) }
 }
 
+#if !os(Windows)   // the failure is made with folder permissions, which Windows ignores
 @Test func aFailedWriteBackKeepsTheEditedSecretOwnerOnlyAndNamesWhereItIs() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
     try await dirtyEnv(f)
@@ -586,6 +591,7 @@ private func dirtyEnv(_ f: Fixture) async throws {
     #expect(try mode(dir) & 0o077 == 0)
     #expect(!message.contains("KEY=2"), "the contents are never in the message")
 }
+#endif
 
 @Test func aSuccessfulSecretRemovalLeavesNoSavedCopyBehind() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
@@ -614,7 +620,7 @@ private func commitLink(_ f: Fixture, name: String, to destination: String) asyn
     try await commitLink(f, name: ".env", to: target)
     let e = f.engine()
     try await e.removeSecrets(f.repo, [SecretFinding(kind: .file, label: "Environment file", path: ".env", preview: "whole file", value: nil)])
-    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: "\(f.repo)/.env") == target)
+    #expect(Engine.linkPoints("\(f.repo)/.env", to: target))
     #expect(try mode(target) == 0o600, "the real file keeps its mode")
     #expect(try String(contentsOfFile: target, encoding: .utf8) == "KEY=9")
     #expect(keepFolders(f).isEmpty)
@@ -626,7 +632,7 @@ private func commitLink(_ f: Fixture, name: String, to destination: String) asyn
     try await commitLink(f, name: "id_rsa", to: "../not-there/id_rsa")
     let e = f.engine()
     try await e.removeSecrets(f.repo, [SecretFinding(kind: .file, label: "SSH private key", path: "id_rsa", preview: "whole file", value: nil)])
-    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: "\(f.repo)/id_rsa") == "../not-there/id_rsa")
+    #expect(Engine.linkPoints("\(f.repo)/id_rsa", to: "../not-there/id_rsa"))
     #expect(keepFolders(f).isEmpty)
 }
 
@@ -697,12 +703,12 @@ private func envFinding(_ path: String = ".env") -> SecretFinding {
     var e = f.engine()
     #expect(try await e.setAside(f.repo) != nil)
     let repo = f.repo
-    e.afterFilterForTests = { try "someone else's".write(toFile: "\(repo)/.env", atomically: true, encoding: .utf8) }   // appears before the write-back
+    e.afterFilterForTests = { try Tool.exclusive { try "someone else's".write(toFile: "\(repo)/.env", atomically: true, encoding: .utf8) } }   // appears before the write-back
     let warning = try await e.removeSecrets(f.repo, [envFinding()])
     let folders = keepFolders(f)
     #expect(folders.count == 1)
     let dir = "\(f.repo)/.git/repocleaner/\(folders.first ?? "")"
-    #expect(warning?.contains(dir) == true, "the result names the folder")
+    #expect(warning?.contains("/.git/repocleaner/\(folders.first ?? "?")") == true, "the result names the folder")
     #expect(try String(contentsOfFile: "\(dir)/.env", encoding: .utf8) == "KEY=2")
     #expect(try mode("\(dir)/.env") & 0o077 == 0)
     #expect(try String(contentsOfFile: "\(f.repo)/.env", encoding: .utf8) == "someone else's", "the file there is not overwritten")
@@ -715,7 +721,7 @@ private func envFinding(_ path: String = ".env") -> SecretFinding {
     e.scope = Scope(branches: ["main"])
     #expect(try await e.setAside(f.repo) != nil)
     let repo = f.repo
-    e.afterFilterForTests = { try "someone else's".write(toFile: "\(repo)/.env", atomically: true, encoding: .utf8) }
+    e.afterFilterForTests = { try Tool.exclusive { try "someone else's".write(toFile: "\(repo)/.env", atomically: true, encoding: .utf8) } }
     let warning = try await e.removeSecrets(f.repo, [envFinding()])
     #expect(warning == nil)
     #expect(keepFolders(f).isEmpty, "the set-aside ref was not rewritten and still holds KEY=2")
@@ -737,7 +743,9 @@ private func envFinding(_ path: String = ".env") -> SecretFinding {
     #expect(try await e.setAside(f.repo) != nil)
     let warning = try await e.removeSecrets(f.repo, [envFinding()])
     #expect(warning == nil)
+    #if !os(Windows)   // Windows keeps only a read-only flag, not POSIX modes
     #expect(try mode("\(f.repo)/.env") == 0)
+    #endif
     #expect(keepFolders(f).isEmpty, "verified before the mode made it unreadable")
 }
 
@@ -751,7 +759,8 @@ private func envFinding(_ path: String = ".env") -> SecretFinding {
     try await Fixture.git(["add", ".env"], in: f.repo)
     try await Fixture.git(["-c", "user.name=Sole Owner", "-c", "user.email=owner@example.com", "commit", "-qm", "env"], in: f.repo)
     try await e.removeSecrets(f.repo, [envFinding()])
-    #expect(said.withLock { $0 }.contains(dir))
+    // The log names the long form of the path; a Windows TEMP folder can be given in its short form.
+    #expect(said.withLock { $0 }.contains("/project/.git/repocleaner/keep-old"))
     #expect(FileManager.default.fileExists(atPath: dir), "never deleted automatically")
 }
 
@@ -791,7 +800,9 @@ private func trackedFile(_ f: Fixture, _ name: String, executable: Bool = false)
     try await e.putBack(f.repo)
     #expect(try String(contentsOfFile: "\(f.repo)/app.cfg", encoding: .utf8) == "v2")
     #expect(try mode("\(f.repo)/app.cfg") == 0o600, "not widened to the umask mode")
+    #if !os(Windows)   // Windows keeps only a read-only flag, not POSIX modes
     #expect(try mode("\(f.repo)/run.sh") == 0o755)
+    #endif
     #expect(try await !asideKept(f))
     #expect(!FileManager.default.fileExists(atPath: "\(f.repo)/.git/repocleaner/aside-modes.json"), "the record goes with the ref")
 }
@@ -812,8 +823,10 @@ private func trackedFile(_ f: Fixture, _ name: String, executable: Bool = false)
     try await e.putBack(f.repo)
     #expect(try mode("\(f.repo)/app.cfg") == 0o600)
     #expect(!FileManager.default.fileExists(atPath: "\(f.repo)/gone.txt"))
+    #if !os(Windows)   // Windows keeps only a read-only flag, not POSIX modes
     #expect(try mode(target) == 0o644, "chmod never went through the link")
-    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: "\(f.repo)/lnk") == target)
+    #endif
+    #expect(Engine.linkPoints("\(f.repo)/lnk", to: target))
 }
 
 @Test func aFailedApplyStillNarrowsTheFilesThatExistAndKeepsTheRecordForTheNextLaunch() async throws {
@@ -1093,7 +1106,7 @@ private func linkedUndoFolder(_ f: Fixture) throws -> (target: String, victim: S
     let target = "\(f.tmp)/Documents"
     try FileManager.default.createDirectory(atPath: target, withIntermediateDirectories: true)
     let victim = "\(target)/undo-x.bundle"
-    try "precious".write(toFile: victim, atomically: true, encoding: .utf8)
+    try Tool.exclusive { try "precious".write(toFile: victim, atomically: true, encoding: .utf8) }
     try age(victim, days: 30)
     try FileManager.default.createSymbolicLink(atPath: "\(f.repo)/.git/repocleaner", withDestinationPath: target)
     return (target, victim)

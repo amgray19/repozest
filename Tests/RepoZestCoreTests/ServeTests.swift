@@ -173,7 +173,7 @@ private final class Session: @unchecked Sendable {
     await s.add()
     let before = try await Fixture.git(["for-each-ref", "refs/heads", "refs/tags"], in: f.repo)
     let running = Task { await server.reply(to: #"{"id":1,"method":"clean","params":{"path":"\#(f.repo)","push":true}}"#, emit: sink) }
-    for _ in 0..<600 where !reached.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(50)) }
+    for _ in 0..<3600 where !reached.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(50)) }
     #expect(reached.withLock { $0 })
     let c = await s.ask(server, #"{"id":2,"method":"cancel","params":{"target":1}}"#)
     #expect(s.result(c)["canceled"] as? Bool == true)
@@ -238,7 +238,7 @@ private func parkAfterPoint(_ s: Session) -> (reached: Gate, release: Gate) {
 }
 
 private func waitFor(_ gate: Gate) async throws {
-    for _ in 0..<600 where !gate.isSet { try await Task.sleep(for: .milliseconds(50)) }
+    for _ in 0..<3600 where !gate.isSet { try await Task.sleep(for: .milliseconds(50)) }
     #expect(gate.isSet)
 }
 

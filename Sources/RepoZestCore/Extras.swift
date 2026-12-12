@@ -252,7 +252,7 @@ extension Engine {
                     switch kinds[path] {
                     case .link(let destination)?:
                         try fm.createSymbolicLink(atPath: disk, withDestinationPath: destination)
-                        if (try? fm.destinationOfSymbolicLink(atPath: disk)) == destination { verified.insert(path) }
+                        if Self.linkPoints(disk, to: destination) { verified.insert(path) }
                     case .file(let mode)?:
                         try fm.copyItem(atPath: "\(keepRoot)/\(path)", toPath: disk)
                         // Compared now: a mode like 0000 or 0200 makes the file unreadable for the check once it is applied.
@@ -269,7 +269,7 @@ extension Engine {
                     let disk = "\(repo)/\(path)", type = (try? fm.attributesOfItem(atPath: disk))?[.type] as? FileAttributeType
                     guard let mine = fm.contents(atPath: "\(keepRoot)/\(path)") else { return false }
                     switch kinds[path] {
-                    case .link(let destination)?: if type == .typeSymbolicLink, (try? fm.destinationOfSymbolicLink(atPath: disk)) == destination { continue }
+                    case .link(let destination)?: if type == .typeSymbolicLink, Self.linkPoints(disk, to: destination) { continue }
                     case .file?: if type == .typeRegular, let now = fm.contents(atPath: disk), now == mine { continue }
                     case nil: return false
                     }
@@ -310,6 +310,17 @@ extension Engine {
         }
         log("Removed from history. Removing a key from history doesn't make it safe: revoke or rotate every key that was committed.\n")
         return warning
+    }
+
+    /// True when the link at `path` points at `destination`. Windows hands a target back with backslashes, however it was
+    /// written, while Git stores it with forward slashes.
+    static func linkPoints(_ path: String, to destination: String) -> Bool {
+        guard let now = try? FileManager.default.destinationOfSymbolicLink(atPath: path) else { return false }
+        #if os(Windows)
+        return now.replacingOccurrences(of: "\\", with: "/") == destination.replacingOccurrences(of: "\\", with: "/")
+        #else
+        return now == destination
+        #endif
     }
 
     /// Names, never deletes, any saved copy an earlier run left in the git folder: path only, no contents.

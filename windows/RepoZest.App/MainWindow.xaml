@@ -226,6 +226,7 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <Grid Width="34" Height="34">
                                     <Ellipse Fill="{ThemeResource BrandFillBrush}" />
@@ -235,6 +236,7 @@
                                     <TextBlock Text="{x:Bind Vm.IdentityName, Mode=OneWay}" Style="{StaticResource Text}" FontSize="13" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                                     <TextBlock Text="{x:Bind Vm.IdentityDetail, Mode=OneWay}" Style="{StaticResource Caption}" />
                                 </StackPanel>
+                                <Button Grid.Column="2" Click="OnSettings" Padding="10,3" VerticalAlignment="Center" AutomationProperties.Name="Edit Profiles" ToolTipService.ToolTip="Edit Profiles"><StackPanel Orientation="Horizontal" Spacing="4"><FontIcon Glyph="&#xE70F;" FontSize="12" /><TextBlock Text="Edit" FontSize="12" /></StackPanel></Button>
                             </Grid>
                             <StackPanel Spacing="2">
                                 <Grid>
@@ -500,11 +502,11 @@
                                                 <TextBlock Grid.Column="1" Text="{x:Bind Commits}" Style="{StaticResource Caption}" FontSize="13" VerticalAlignment="Center" />
                                                 <Button Grid.Column="2" Content="This Is Me" FontSize="12" HorizontalAlignment="Right" Visibility="{x:Bind CanClaim}" Tag="{x:Bind Email}" Click="OnClaim" ToolTipService.ToolTip="Treat this as one of your addresses" />
                                                 <Grid Grid.Column="3">
-                                                    <Border Visibility="{x:Bind IsYou}" Background="{ThemeResource BrandTintBrush}" CornerRadius="9" Padding="8,3" HorizontalAlignment="Right"><TextBlock Text="You" Style="{StaticResource Caption}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" FontWeight="SemiBold" /></Border>
-                                                    <Border Visibility="{x:Bind IsAlias}" Background="{ThemeResource BlueTintBrush}" CornerRadius="9" Padding="8,3" HorizontalAlignment="Right"><TextBlock Text="Your other address" Style="{StaticResource Caption}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" FontWeight="SemiBold" /></Border>
-                                                    <Border Visibility="{x:Bind IsAi}" Background="{ThemeResource PurpleTintBrush}" CornerRadius="9" Padding="8,3" HorizontalAlignment="Right"><TextBlock Text="AI, becomes you" Style="{StaticResource Caption}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" FontWeight="SemiBold" /></Border>
-                                                    <Border Visibility="{x:Bind IsKept}" Background="{ThemeResource SecondaryTintBrush}" CornerRadius="9" Padding="8,3" HorizontalAlignment="Right"><TextBlock Text="Keeps credit" Style="{StaticResource Caption}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" FontWeight="SemiBold" /></Border>
-                                                    <Border Visibility="{x:Bind IsLikely}" Background="{ThemeResource OrangeTintBrush}" CornerRadius="9" Padding="8,3" HorizontalAlignment="Right"><TextBlock Text="Probably you" Style="{StaticResource Caption}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" FontWeight="SemiBold" /></Border>
+                                                    <Border Visibility="{x:Bind IsYou}" Background="{ThemeResource BrandTintBrush}" CornerRadius="9" Padding="8,3" HorizontalAlignment="Right" VerticalAlignment="Center"><TextBlock Text="You" Style="{StaticResource Caption}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" FontWeight="SemiBold" /></Border>
+                                                    <Border Visibility="{x:Bind IsAlias}" Background="{ThemeResource BlueTintBrush}" CornerRadius="9" Padding="8,3" HorizontalAlignment="Right" VerticalAlignment="Center"><TextBlock Text="Your other address" Style="{StaticResource Caption}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" FontWeight="SemiBold" /></Border>
+                                                    <Border Visibility="{x:Bind IsAi}" Background="{ThemeResource PurpleTintBrush}" CornerRadius="9" Padding="8,3" HorizontalAlignment="Right" VerticalAlignment="Center"><TextBlock Text="AI, becomes you" Style="{StaticResource Caption}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" FontWeight="SemiBold" /></Border>
+                                                    <Border Visibility="{x:Bind IsKept}" Background="{ThemeResource SecondaryTintBrush}" CornerRadius="9" Padding="8,3" HorizontalAlignment="Right" VerticalAlignment="Center"><TextBlock Text="Keeps credit" Style="{StaticResource Caption}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" FontWeight="SemiBold" /></Border>
+                                                    <Border Visibility="{x:Bind IsLikely}" Background="{ThemeResource OrangeTintBrush}" CornerRadius="9" Padding="8,3" HorizontalAlignment="Right" VerticalAlignment="Center"><TextBlock Text="Probably you" Style="{StaticResource Caption}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" FontWeight="SemiBold" /></Border>
                                                 </Grid>
                                             </Grid>
                                         </DataTemplate>

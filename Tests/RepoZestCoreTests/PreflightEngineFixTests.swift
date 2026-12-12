@@ -131,7 +131,7 @@ private func theirCommit(_ f: Fixture) async throws -> String {
     let e = f.engine(mode)
     let dest = try await e.backup(f.repo)
     let listing = mode == .archive ? try await Tool.run("tar", ["-tf", dest]).out
-        : (FileManager.default.enumerator(atPath: dest)?.compactMap { $0 as? String } ?? []).joined(separator: "\n")
+        : (FileManager.default.enumerator(atPath: dest)?.compactMap { $0 as? String } ?? []).joined(separator: "\n").replacingOccurrences(of: "\\", with: "/")
     for kept in ["venv/mod.py", "refs/heads/fix/venv", "refs/heads/node_modules", "refs/tags/venv", "node_modules2/keep"] {
         #expect(listing.contains(kept), "\(kept)")
     }
