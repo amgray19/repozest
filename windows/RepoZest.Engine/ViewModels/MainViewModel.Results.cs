@@ -49,10 +49,11 @@ public sealed partial class MainViewModel
     }
 
     /// The AI list decides what counts as cleaned, so every repository is read again.
-    public Task<bool> SaveCleaningAsync(IReadOnlyList<string> extraAI, bool scanHidden) =>
+    public Task<bool> SaveCleaningAsync(IReadOnlyList<string> extraAI, bool scanHidden, bool useRemoteAI = true) =>
         Run("Saving settings", async ct =>
         {
-            await Client.CleaningSetAsync(extraAI, scanHidden, ct);
+            await Client.CleaningSetAsync(extraAI, scanHidden, useRemoteAI, ct);
+            if (useRemoteAI) await Client.RefreshAIListAsync(ct);
             ApplyList((await Client.ListAsync(ct)).Repos);
         });
 
@@ -95,6 +96,39 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(RunText));
         OnPropertyChanged(nameof(CanRun));
     }
+
+    /// The confirm dialog's line about the backups, in the Mac's words; empty when there is nothing to copy.
+    public async Task<string> DescribeBackupsAsync(string? link)
+    {
+        var paths = RunTargets().Select(r => r.Path).ToList();
+        if (paths.Count == 0 || _client is null || BackupFolder.Length == 0) return "";
+        try { return EstimateText(await _client.EstimateAsync(paths), PathText.NameOf(BackupFolder), link); }
+        catch (EngineException) { return ""; } // the run itself reports what is wrong
+    }
+
+    public static string EstimateText(BackupEstimate e, string folder, string? link)
+    {
+        if (e.Bytes <= 0) return "";
+        var over = !e.Remote ? "" : link is null ? " over the network" : $" over {link}";
+        var text = $"Backups copy {Size(e.Bytes)} to {folder}{over}.";
+        if (e.BytesPerSecond is not { } speed || speed <= 0)
+        {
+            text += " The first backup measures the speed, so later runs can say how long they'll take.";
+            if (e.Remote && link == "Wi-Fi" && e.Bytes > 2_000_000_000) text += "\nThat much over Wi-Fi can take a long time.";
+            return text;
+        }
+        var seconds = e.Bytes / speed;
+        text += $"\nEstimated time at the last measured {Size((long)speed)} per second: {Rough(seconds)}";
+        if (seconds > 300)
+            text += "\n" + (e.Remote && link == "Wi-Fi" ? "Plug in Ethernet to make it faster, or back up to a folder on this PC in Settings > Backups."
+                                                      : "Choose a faster backup folder in Settings > Backups to shorten it.");
+        return text;
+    }
+
+    static string Size(long bytes) => bytes >= 1_000_000_000 ? $"{bytes / 1e9:0.#} GB" : bytes >= 1_000_000 ? $"{bytes / 1e6:0.#} MB" : $"{Math.Max(1, bytes / 1000)} KB";
+
+    static string Rough(double seconds) =>
+        seconds < 60 ? "under a minute" : seconds < 3600 ? $"about {Math.Round(seconds / 60):0} min" : $"about {seconds / 3600:0.#} hours";
 
     public Task<bool> ClaimAllAsync(IReadOnlyList<AddressRow> picks) =>
         Run("Adding your addresses", async ct =>

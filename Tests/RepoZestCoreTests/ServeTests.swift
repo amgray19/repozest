@@ -711,3 +711,28 @@ private func dirty(_ s: Session, _ action: String) async throws -> String {
     #expect((s.result(r)["needing"] as? [String])?.count == 1, "\(r)")
 }
 
+// MARK: the published list and the estimate
+
+@Test func theAIListIsReadWhenOnAndNeverRequestedWhenOff() async throws {
+    let s = try Session(try await Fixture.make()); defer { s.finish() }
+    let asked = Mutex(0)
+    let fetch: @Sendable (URL) async -> Data? = { _ in
+        asked.withLock { $0 += 1 }
+        return Data(#"[{"identity":"helper@robot.example.com"},{"identity":"Claude"}]"#.utf8)
+    }
+    await s.ws.refreshAIList(fetch: fetch)
+    #expect(s.ws.settings.remoteAI == ["<helper@robot.example.com>"], "a person's name is never taken from the list")
+    await s.ws.refreshAIList(fetch: fetch)
+    #expect(asked.withLock { $0 } == 1, "once a day")
+    try s.ws.setSettings(backupFolder: nil, backupsEnabled: nil, backupMode: nil, keepBackups: nil, useRemoteAI: false)
+    await s.ws.refreshAIList(force: true, fetch: fetch)
+    #expect(asked.withLock { $0 } == 1, "off means no request")
+}
+
+@Test func theBackupEstimateAddsUpTheChosenRepositories() async throws {
+    let s = try Session(try await Fixture.make()); defer { s.finish() }
+    await s.add()
+    let r = await s.ask(s.server, #"{"id":1,"method":"backup.estimate","params":{"paths":["\#(s.f.repo)"]}}"#)
+    #expect((s.result(r)["bytes"] as? Int ?? 0) > 0, "\(r)")
+}
+

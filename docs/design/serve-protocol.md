@@ -306,6 +306,12 @@ A push that fails, here or in `clean`, answers with `code` `tooLarge`, `protecte
 
 `settings.get` and `settings.set` also carry `extraAI` (the "Also Treat as AI" texts, at least three characters each) and `scanHidden`. `scan` returns `paths`, every repository found, and `needing`, the ones with something to clean.
 
+### `ai.refresh` and `backup.estimate`
+
+`ai.refresh` reads the published AI list at most once a day (`"force": true` reads it now), only when `useRemoteAI` is on, and returns the settings, which carry `useRemoteAI` and `remoteAI`. It is the one method that uses the network outside Git.
+
+`backup.estimate` takes `paths` and returns `bytes` the backups would copy, `bytesPerSecond` last measured for this backup folder (or null), and whether the folder is `remote`.
+
 ### `safety.get` and `hook.set`
 
 Params `{"path": "..."}`, plus `"on": true|false` for `hook.set`. Return `path`, `hook` (`none`, `installed`, or `blocked`), `hookReason`, `branches` (the local branch names), and `backups`: `name`, `path`, and `date`, newest first.

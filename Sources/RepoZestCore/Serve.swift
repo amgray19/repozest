@@ -29,7 +29,7 @@ struct Params: Decodable {
     var profile: String?, scope: ScopeParams?, method: String?, dirtyAction: String?
     var profiles: [Profile]?, defaultID: UUID?, email: String?
     var on: Bool?, removeSecrets: [String]?
-    var extraAI: [String]?, scanHidden: Bool?
+    var extraAI: [String]?, scanHidden: Bool?, useRemoteAI: Bool?, force: Bool?
 }
 
 struct ScopeParams: Decodable { var branches: [String]?, tags: Bool? }
@@ -87,10 +87,10 @@ struct SecretJSON: Encodable { let id: String, kind: String, label: String, path
 struct RepoJSON: Encodable { let path: String, inspection: Null<InspectionJSON>, error: Null<String>, choices: ChoicesJSON }
 /// Every documented key is always present: `backupFolder` is null when unset.
 struct SettingsJSON: Encodable {
-    let backupFolder: Null<String>, backupsEnabled: Bool, backupMode: String, keepBackups: Int, extraAI: [String], scanHidden: Bool
+    let backupFolder: Null<String>, backupsEnabled: Bool, backupMode: String, keepBackups: Int, extraAI: [String], scanHidden: Bool, useRemoteAI: Bool, remoteAI: [String]
     init(_ s: StoredSettings) {
         backupFolder = Null(s.backupFolder); backupsEnabled = s.backupsEnabled; backupMode = s.backupMode; keepBackups = s.keepBackups
-        extraAI = s.extraAI; scanHidden = s.scanHidden
+        extraAI = s.extraAI; scanHidden = s.scanHidden; useRemoteAI = s.useRemoteAI; remoteAI = s.remoteAI
     }
 }
 struct CancelJSON: Encodable { let canceled: Bool, reason: Null<String> }
@@ -384,8 +384,22 @@ public actor Server {
             return SettingsJSON(ws.settings)
         case "settings.set":
             try ws.setSettings(backupFolder: p.backupFolder, backupsEnabled: p.backupsEnabled, backupMode: p.backupMode, keepBackups: p.keepBackups,
-                               extraAI: p.extraAI, scanHidden: p.scanHidden)
+                               extraAI: p.extraAI, scanHidden: p.scanHidden, useRemoteAI: p.useRemoteAI)
             return SettingsJSON(ws.settings)
+        case "ai.refresh":
+            await ws.refreshAIList(force: p.force ?? false)
+            return SettingsJSON(ws.settings)
+        case "backup.estimate":
+            guard let paths = p.paths else { throw Failure("backup.estimate needs paths.") }
+            var bytes: Int64 = 0, remote = false
+            if ws.settings.backupsEnabled, ws.settings.backupFolder != nil {
+                for path in paths {
+                    let r = try await chosen(path, ws, log)
+                    bytes += await Engine.backupSize(r)
+                    remote = await ws.engine(for: r, log: log).0.backupIsRemoteOffMain()
+                }
+            }
+            return ["bytes": AnyResult(value: bytes), "bytesPerSecond": AnyResult(value: Null(ws.backupSpeed)), "remote": AnyResult(value: remote)]
         case "shutdown":
             return ["ok": true]
         default:

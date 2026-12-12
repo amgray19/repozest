@@ -282,6 +282,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
         Loaded = true;
         RefreshVisible();
+        // After the list, so an unreachable network never delays it.
+        if (_client is not null) _ = _client.RefreshAIListAsync().ContinueWith(t => _ = t.Exception, TaskScheduler.Default);
     }
 
     IReadOnlyList<SetupItem> _setup = [];

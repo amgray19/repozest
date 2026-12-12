@@ -14,7 +14,7 @@ public sealed partial class MainWindow : Window
 {
     public MainViewModel Vm { get; }
 
-    public MainWindow()
+    public MainWindow(IReadOnlyList<string>? folders = null)
     {
         Vm = new MainViewModel(() => ServeClient.Start(), action => DispatcherQueue.TryEnqueue(() => action()));
         InitializeComponent();
@@ -35,7 +35,7 @@ public sealed partial class MainWindow : Window
             if (e.PropertyName == nameof(MainViewModel.SelectedRepo) || (e.PropertyName == nameof(MainViewModel.IsBusy) && Vm.IsIdle))
                 _ = Vm.LoadDetailsAsync();
         };
-        _ = Vm.InitializeAsync();
+        _started = Start(folders ?? []);
         AppWindow.SetIcon(IconPath);
         // Comma and period have no VirtualKey names, so these three are wired here.
         AddShortcut((Windows.System.VirtualKey)188, Windows.System.VirtualKeyModifiers.Control, () => OnSettings(this, new RoutedEventArgs()));
@@ -228,6 +228,24 @@ public sealed partial class MainWindow : Window
     readonly DispatcherTimer _recheck = new();
     int _recheckHours;
 
+    readonly Task _started = Task.CompletedTask;
+
+    async Task Start(IReadOnlyList<string> folders)
+    {
+        await Vm.InitializeAsync();
+        if (folders.Count > 0) await Vm.AddAsync(folders);
+    }
+
+    /// A later launch, such as a second "Clean with RepoZest": show this window and add its folders.
+    public async void Open(IReadOnlyList<string> folders)
+    {
+        ShowFromTray();
+        if (folders.Count == 0) return;
+        await _started;
+        for (var i = 0; i < 120 && !Vm.IsIdle; i++) await Task.Delay(500);
+        await Vm.AddAsync(folders);
+    }
+
     static string? AppFile(string name) =>
         Environment.GetEnvironmentVariable("APPDATA") is { Length: > 0 } appData ? Path.Combine(appData, "RepoZest", name) : null;
 
@@ -315,6 +333,16 @@ public sealed partial class MainWindow : Window
             args.Cancel = true;
             sender.Hide();
         }
+    }
+
+    /// Ethernet or Wi-Fi, whichever is up, for the backup estimate.
+    static string? NetworkLink()
+    {
+        var up = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up && n.GetIPProperties().GatewayAddresses.Count > 0)
+            .Select(n => n.NetworkInterfaceType).ToList();
+        return up.Contains(System.Net.NetworkInformation.NetworkInterfaceType.Ethernet) ? "Ethernet"
+            : up.Contains(System.Net.NetworkInformation.NetworkInterfaceType.Wireless80211) ? "Wi-Fi" : null;
     }
 
     static void OpenTerminal(string folder)
@@ -499,6 +527,8 @@ public sealed partial class MainWindow : Window
             return;
         }
         var push = Vm.RunCanPush;
+        var backups = await Vm.DescribeBackupsAsync(NetworkLink());
+        if (backups.Length > 0) text += "\n\n" + backups;
         var dialog = new ContentDialog
         {
             XamlRoot = Content.XamlRoot,
@@ -578,12 +608,16 @@ public sealed partial class MainWindow : Window
             },
         };
         var extraAI = new TextBox { Header = "Also Treat as AI (one per line)", AcceptsReturn = true, Height = 90, Text = string.Join("\r", current.ExtraAI ?? []) };
+        var published = new ToggleSwitch { Header = "Use RepoZest's list of new AI tools", IsOn = current.UseRemoteAI };
+        var listed = string.Join("\n", (current.RemoteAI ?? []).Select(a => a.Trim('<', '>')));
         var hidden = new CheckBox { Content = "Include hidden folders when scanning", IsChecked = current.ScanHidden };
         var cleaning = new StackPanel
         {
             Spacing = 10, Padding = new Thickness(0, 8, 0, 0),
             Children =
             {
+                published,
+                new TextBlock { Text = listed.Length == 0 ? "RepoZest checks its GitHub repository once a day for AI tools added since this version. Only exact bot addresses and GitHub [bot] names are used." : "Published List\n" + listed, TextWrapping = TextWrapping.WrapWholeWords, Opacity = 0.7, MaxWidth = 440, IsTextSelectionEnabled = true },
                 extraAI,
                 new TextBlock { Text = "Any author or co-author containing this text, case ignored, is treated as an AI tool.", TextWrapping = TextWrapping.WrapWholeWords, Opacity = 0.7, MaxWidth = 440 },
                 hidden,
@@ -591,9 +625,10 @@ public sealed partial class MainWindow : Window
         };
         var recheck = new ComboBox { Header = "Check the list again", ItemsSource = RecheckChoices.Select(c => c.Text).ToList(), MinWidth = 200 };
         recheck.SelectedIndex = Math.Max(0, Array.FindIndex(RecheckChoices, c => c.Hours == _recheckHours));
+        var explorer = new ToggleSwitch { Header = "Show Clean with RepoZest in File Explorer", IsOn = ExplorerMenu.IsOn() };
         var inTray = new ToggleSwitch { Header = "Show RepoZest in the notification area", IsOn = _tray is not null };
         var notify = new ToggleSwitch { Header = "Notify me when a run finishes or a repository needs cleaning again", IsOn = _notify };
-        var general = new StackPanel { Spacing = 10, Padding = new Thickness(0, 8, 0, 0), Children = { inTray, recheck, notify, new TextBlock { Text = "Notifications come from the notification area icon.", Opacity = 0.7, FontSize = 12 } } };
+        var general = new StackPanel { Spacing = 10, Padding = new Thickness(0, 8, 0, 0), Children = { inTray, explorer, recheck, notify, new TextBlock { Text = "Notifications come from the notification area icon.", Opacity = 0.7, FontSize = 12 } } };
         var stored = await Vm.GetProfilesAsync();
         if (stored is null) return;
         var profiles = new ProfilesEditor(stored, () => Win32FolderPicker.Pick(WindowNative.GetWindowHandle(this), "Choose a Folder"),
@@ -611,10 +646,15 @@ public sealed partial class MainWindow : Window
         WriteChoice("notify", _notify ? "1" : "0");
         WriteChoice("tray", inTray.IsOn ? "1" : "0");
         SetTray(inTray.IsOn);
+        if (explorer.IsOn != ExplorerMenu.IsOn() && Environment.ProcessPath is { } exe)
+        {
+            try { ExplorerMenu.Set(explorer.IsOn, exe); }
+            catch (Exception x) when (x is UnauthorizedAccessException or System.Security.SecurityException) { await ShowMessageAsync("Couldn't change File Explorer's menu", x.Message); }
+        }
         var saved = await Vm.SaveSettingsAsync(new BackupSettings(folder.Text.Length == 0 ? null : folder.Text, (string)mode.SelectedItem, enabled.IsOn, (int)(double.IsNaN(keep.Value) ? 0 : keep.Value)));
         var patterns = extraAI.Text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (saved && (!patterns.SequenceEqual(current.ExtraAI ?? []) || (hidden.IsChecked == true) != current.ScanHidden))
-            saved = await Vm.SaveCleaningAsync(patterns, hidden.IsChecked == true);
+        if (saved && (!patterns.SequenceEqual(current.ExtraAI ?? []) || (hidden.IsChecked == true) != current.ScanHidden || published.IsOn != current.UseRemoteAI))
+            saved = await Vm.SaveCleaningAsync(patterns, hidden.IsChecked == true, published.IsOn);
         if (saved && edited is { } list) await Vm.SaveProfilesAsync(list.Profiles, list.DefaultId);
     }
 

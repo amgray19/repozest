@@ -134,6 +134,10 @@ The backup location shows at the bottom left of the main window; choose **Change
 
 **Keep** decides how many backups each repository keeps. Older backups are deleted only after a new one checks out.
 
+## How long backups take
+
+Each backup measures how fast it wrote to your backup folder. Before a run, the confirm screen shows how much the backups copy and how long that should take at the last measured speed, and whether a network folder is reached over Wi-Fi or Ethernet.
+
 # Keeping It Clean
 
 `id: keep` `icon: CheckmarkStarburst`
@@ -166,6 +170,8 @@ RepoZest recognizes AI tools by their bot addresses and GitHub bot names, never 
 
 **Also Treat as AI** adds your own entries: any author or co-author containing the text, case ignored, is treated as an AI tool.
 
+**Use RepoZest's list of new AI tools** checks RepoZest's GitHub repository once a day for AI tools added since this version. Only exact bot addresses and GitHub [bot] names are used, and the preview shows every change before a clean.
+
 # Notification Area, File Explorer, and Terminal
 
 `id: extras` `icon: WindowApps`
@@ -173,6 +179,8 @@ RepoZest recognizes AI tools by their bot addresses and GitHub bot names, never 
 **Notification area.** Turn on **Show RepoZest in the notification area** in Settings > General, and RepoZest keeps running after you close its window, re-reading your repositories on schedule. Nothing is pushed on its own.
 
 **Notifications.** **Notify me when a run finishes or a repository needs cleaning again** sends a notification for each.
+
+**File Explorer.** Right-click repository folders and choose **Clean with RepoZest**.
 
 # Keyboard Shortcuts
 

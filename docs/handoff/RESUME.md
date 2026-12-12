@@ -30,6 +30,16 @@ Copy this to the top of "Blocks" and fill it in. Get the HEAD line from `git log
 
 ## Blocks
 
+## RESUME HERE (Windows 2026-12-12, AI list, estimate, File Explorer)
+- **Agent:** claude · claude-sonnet-5-5
+- **HEAD:** the commit holding this block · windows-handoff (pushed)
+- **In flight:** none
+- **Done this block:** `ai.refresh` (published AI list), `backup.estimate` and backup speed in the Run dialog, "Clean with RepoZest" in File Explorer (off until turned on), one instance per data folder.
+- **Verified:** `checked:` 47 .NET tests pass with the real engine; a second launch hands its folder to the first; every focusable control on the main window has a name. `reported only:` none. The real File Explorer entry was not turned on; its test uses a throwaway registry key. The Mac suite has not run.
+- **Next move:** GitHub features.
+- **Do not stage:** none
+- **Watch out:** `Sources/RepoZestCore/Workspace.swift` now imports FoundationNetworking off Apple platforms.
+
 ## RESUME HERE (Windows 2026-12-12, run flow and notification area)
 - **Agent:** claude · claude-sonnet-5-5
 - **HEAD:** the commit holding this block · windows-handoff (pushed)

@@ -10,7 +10,17 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        _window = new MainWindow();
-        _window.Activate();
+        // Folders from the command line: File Explorer's "Clean with RepoZest" passes one.
+        var folders = Environment.GetCommandLineArgs().Skip(1).Where(Directory.Exists).Select(Path.GetFullPath).ToList();
+        if (!SingleInstance.IsFirst())
+        {
+            SingleInstance.HandOver(folders);
+            Exit();
+            return;
+        }
+        var window = new MainWindow(folders);
+        _window = window;
+        window.Activate();
+        SingleInstance.Listen(more => window.DispatcherQueue.TryEnqueue(() => window.Open(more)));
     }
 }

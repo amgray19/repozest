@@ -81,7 +81,7 @@ public sealed record Profile(
 
 public sealed record ProfilesResult(string? DefaultID, IReadOnlyList<Profile> Profiles);
 
-public sealed record BackupSettings(string? BackupFolder, string BackupMode, bool BackupsEnabled, int KeepBackups, IReadOnlyList<string>? ExtraAI = null, bool ScanHidden = false);
+public sealed record BackupSettings(string? BackupFolder, string BackupMode, bool BackupsEnabled, int KeepBackups, IReadOnlyList<string>? ExtraAI = null, bool ScanHidden = false, bool UseRemoteAI = true, IReadOnlyList<string>? RemoteAI = null);
 
 /// Events the engine sends before a reply, tagged with the request they belong to.
 public abstract record EngineEvent(int Id);
@@ -113,3 +113,5 @@ public sealed record RestoreResult(string Path, string? Replaced, Inspection Ins
 public sealed record SecretItem(string Id, string Kind, string Label, string Path, string Preview);
 public sealed record SecretsResult(string Path, IReadOnlyList<SecretItem> Findings);
 public sealed record TrialOutcome(int Planned, bool Ok, IReadOnlyList<string> Mismatches, int AiLinesLeft, int ToClaimLeft);
+
+public sealed record BackupEstimate(long Bytes, double? BytesPerSecond, bool Remote);

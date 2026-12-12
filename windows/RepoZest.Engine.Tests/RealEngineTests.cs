@@ -384,4 +384,32 @@ public class RealEngineTests
         Assert.Contains("project: Pushed", vm.RunReport());
         Assert.Contains("I rewrote the history of project to fix commit authors.", vm.CollaboratorNote);
     }
+
+    [Fact]
+    public void TheBackupEstimateReadsAsOnTheMac()
+    {
+        var first = ViewModels.MainViewModel.EstimateText(new BackupEstimate(3_000_000_000, null, true), "backups", "Wi-Fi");
+        Assert.StartsWith("Backups copy 3 GB to backups over Wi-Fi. The first backup measures the speed", first);
+        Assert.EndsWith("That much over Wi-Fi can take a long time.", first);
+        var later = ViewModels.MainViewModel.EstimateText(new BackupEstimate(600_000_000, 1_000_000, false), "backups", null);
+        Assert.Contains("Estimated time at the last measured 1 MB per second: about 10 min", later);
+        Assert.EndsWith("Choose a faster backup folder in Settings > Backups to shorten it.", later);
+        Assert.Equal("", ViewModels.MainViewModel.EstimateText(new BackupEstimate(0, null, false), "backups", null));
+    }
+
+    [Fact]
+    public void TheExplorerMenuEntryIsAddedAndRemoved()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        // A throwaway key: the real File Explorer menu is never touched by a test.
+        var key = $@"Software\RepoZestTests\{Guid.NewGuid():N}";
+        try
+        {
+            ExplorerMenu.Set(true, @"C:\Program Files\RepoZest\RepoZest.App.exe", key);
+            Assert.True(ExplorerMenu.IsOn(key));
+            ExplorerMenu.Set(false, "", key);
+            Assert.False(ExplorerMenu.IsOn(key));
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(@"Software\RepoZestTests", throwOnMissingSubKey: false); }
+    }
 }

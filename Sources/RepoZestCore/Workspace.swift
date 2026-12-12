@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking   // URLSession off Apple platforms
+#endif
 
 /// profiles.json as the Mac app writes it.
 public struct StoredProfiles: Codable, Sendable { public var profiles: [Profile]; public var defaultID: UUID? }
@@ -15,6 +18,9 @@ public struct StoredSettings: Codable, Sendable {
     /// "Also Treat as AI": text that marks an author or co-author as an AI tool.
     public var extraAI: [String] = []
     public var scanHidden = false
+    /// "Use RepoZest's list of new AI tools", and the identities last read from it.
+    public var useRemoteAI = true
+    public var remoteAI: [String] = []
 }
 
 /// What the status line and log of a clean or combine show, as it runs. Empty by default.
@@ -106,12 +112,13 @@ public struct Workspace: @unchecked Sendable {
                        backupsEnabled: defaults.object(forKey: "backupsEnabled") as? Bool ?? true,
                        backupMode: (BackupMode(rawValue: defaults.string(forKey: "backupMode") ?? "") ?? .archive).rawValue,
                        keepBackups: defaults.integer(forKey: "keepBackups"),
-                       extraAI: defaults.stringArray(forKey: "extraAIPatterns") ?? [], scanHidden: defaults.bool(forKey: "scanHidden"))
+                       extraAI: defaults.stringArray(forKey: "extraAIPatterns") ?? [], scanHidden: defaults.bool(forKey: "scanHidden"),
+                       useRemoteAI: defaults.object(forKey: "useRemoteAI") as? Bool ?? true, remoteAI: defaults.stringArray(forKey: "remoteAI") ?? [])
     }
 
     /// Writes the backup settings the app and CLI read. Nil leaves a value alone; an empty `backupFolder` clears it.
     public func setSettings(backupFolder: String?, backupsEnabled: Bool?, backupMode: String?, keepBackups: Int?,
-                            extraAI: [String]? = nil, scanHidden: Bool? = nil) throws {
+                            extraAI: [String]? = nil, scanHidden: Bool? = nil, useRemoteAI: Bool? = nil) throws {
         if let m = backupMode, BackupMode(rawValue: m) == nil { throw Failure("backupMode must be archive or files.") }
         if let k = keepBackups, k < 0 { throw Failure("keepBackups must be 0 or more.") }
         if let f = backupFolder, !f.isEmpty, !Tool.isAbsolute(f) { throw Failure("backupFolder must be a full path.") }
@@ -126,6 +133,8 @@ public struct Workspace: @unchecked Sendable {
             defaults.set(patterns, forKey: "extraAIPatterns")
         }
         if let h = scanHidden { defaults.set(h, forKey: "scanHidden") }
+        // Turning the list on again must not wait a day for the next check.
+        if let use = useRemoteAI { if use, !settings.useRemoteAI { defaults.removeObject(forKey: "remoteAIChecked") }; defaults.set(use, forKey: "useRemoteAI") }
         defaults.synchronize()
     }
 
@@ -207,6 +216,40 @@ public struct Workspace: @unchecked Sendable {
         try save(entries)
     }
 
+    // MARK: the published AI list
+
+    public static let aiListURL = URL(string: "https://raw.githubusercontent.com/amgray19/repozest/main/ai-identities.json")!
+
+    /// Reads RepoZest's published list at most once a day, keeping the last good one when offline. Off means no request at all.
+    public func refreshAIList(force: Bool = false, fetch: (@Sendable (URL) async -> Data?)? = nil) async {
+        guard settings.useRemoteAI, force || checkIsDue(last: defaults.object(forKey: "remoteAIChecked") as? Date) else { return }
+        let get = fetch ?? { url in
+            guard let (data, response) = try? await GitHub.session.data(for: URLRequest(url: url, timeoutInterval: 10)),
+                  (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+            return data
+        }
+        guard let data = await get(Self.aiListURL), let list = Rules.remoteAI(data) else { return }
+        defaults.set(list, forKey: "remoteAI")
+        defaults.set(Date(), forKey: "remoteAIChecked")
+        defaults.synchronize()
+    }
+
+    // MARK: backup speed
+
+    private var speeds: [String: Double] { defaults.dictionary(forKey: "backupSpeeds") as? [String: Double] ?? [:] }
+
+    /// Bytes per second the last backups to this folder took, including the check that reads them back.
+    public var backupSpeed: Double? { settings.backupFolder.flatMap { speeds[$0] } }
+
+    func recordBackupSpeed(folder: String, bytes: Int64, seconds: Double) {
+        // Small backups are mostly fixed overhead and would make big ones look fast.
+        guard bytes > 50_000_000, seconds > 1 else { return }
+        var all = speeds
+        let measured = Double(bytes) / seconds
+        all[folder] = all[folder].map { ($0 + measured) / 2 } ?? measured
+        defaults.set(all, forKey: "backupSpeeds")
+    }
+
     // MARK: profiles.json
 
     /// Saves the whole profile list as the app writes it. An unreadable file is left alone: saving over it would lose profiles.
@@ -265,7 +308,9 @@ public struct Workspace: @unchecked Sendable {
                 }
             }
             // Awaited, so no progress line can follow the reply to its request.
+            let started = Date()
             do { try await e.backup(r) } catch { poll?.cancel(); await poll?.value; throw error }
+            if let folder = e.backupBase { recordBackupSpeed(folder: folder, bytes: await Engine.backupSize(r), seconds: Date().timeIntervalSince(started)) }
             poll?.cancel(); await poll?.value
         } else {
             events.say("No backup folder: relying on the 7-day undo point.")
