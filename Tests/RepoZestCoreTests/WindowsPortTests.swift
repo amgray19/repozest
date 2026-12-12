@@ -390,3 +390,15 @@ func junction(_ link: String, to target: String) async throws {
 }
 
 #endif
+
+@Test func aNewFileKeepsItsNonASCIINameAndBytes() throws {
+    let dir = NSTemporaryDirectory() + "rc-\(UUID().uuidString)/папка é"
+    try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(atPath: (dir as NSString).deletingLastPathComponent) }
+    let handle = try createExclusive("\(dir)/ключ.env", mode: 0o600)
+    try handle.write(contentsOf: Data("a\nb".utf8))
+    try handle.close()
+    #expect(try FileManager.default.contentsOfDirectory(atPath: dir) == ["ключ.env"])
+    #expect(FileManager.default.contents(atPath: "\(dir)/ключ.env") == Data("a\nb".utf8))
+    #expect(throws: (any Error).self) { try createExclusive("\(dir)/ключ.env", mode: 0o600) }
+}

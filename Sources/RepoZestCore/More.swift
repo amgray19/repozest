@@ -299,7 +299,11 @@ public func checkIsDue(last: Date?, now: Date = Date(), interval: TimeInterval =
 /// it is never wider, even for an instant (the umask can only clear more bits). Windows has no POSIX modes and ignores it.
 func createExclusive(_ path: String, mode: UInt16) throws -> FileHandle {
     #if os(Windows)
-    let fd = open(path, O_WRONLY | O_CREAT | O_EXCL, Int32(mode))   // the CRT's open takes an int, and has no mode_t
+    // The CRT's narrow open reads the path in the ANSI code page, not UTF-8, so a non-ASCII name lands under garbled text: use the
+    // wide call. It accepts only the read and write permission bits, and O_BINARY keeps the bytes as they are.
+    var fd: Int32 = -1
+    let permissions = Int32(mode) & 0o200 != 0 ? _S_IREAD | _S_IWRITE : _S_IREAD
+    _ = path.withCString(encodedAs: UTF16.self) { _wsopen_s(&fd, $0, _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY, _SH_DENYNO, permissions) }
     guard fd >= 0 else { throw Failure("\(path): \(NSError(domain: NSPOSIXErrorDomain, code: Int(errno)).localizedDescription)") }
     #else
     let fd = open(path, O_WRONLY | O_CREAT | O_EXCL, mode_t(mode))

@@ -341,7 +341,9 @@ private func asideKept(_ f: Fixture) async throws -> Bool {
     e.afterHoldForTests = { try? FileManager.default.removeItem(atPath: "\(repo)/dir one"); throw Boom() }   // the folder is gone too
     await #expect(throws: Boom.self) { try await e.putBack(f.repo) }
     #expect(try String(contentsOfFile: "\(f.repo)/\(path)", encoding: .utf8) == "KEY=2")
+    #if !os(Windows)   // Windows has no execute bit
     #expect(try mode("\(f.repo)/\(path)") == 0o755)
+    #endif
     #expect(try await asideKept(f), "the set-aside ref is kept")
 }
 
