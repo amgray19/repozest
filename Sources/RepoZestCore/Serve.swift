@@ -74,6 +74,7 @@ struct InspectionJSON: Encodable {
 }
 struct ScopeJSON: Encodable { let branches: Null<[String]>, tags: Bool }
 /// The app's saved choices for one repository; the defaults when it has none.
+struct UsageJSON: Encodable { let name: String, count: Int, bytes: Int64 }
 struct AutoJSON: Encodable { let path: String, commits: Int }
 struct ChoicesJSON: Encodable {
     let profile: Null<String>, scope: ScopeJSON, method: String, dirtyAction: String, autoClean: Null<Bool>
@@ -430,6 +431,11 @@ public actor Server {
         case "github.info":
             guard let paths = p.paths else { throw Failure("github.info needs paths.") }
             return ["repos": try await repoInfo(paths, ws)]
+        case "github.graph":
+            return try await graph(try await chosen(try need(p.path, "a path", method), ws, log), ws, log)
+        case "backup.usage":
+            guard let base = ws.settings.backupFolder else { throw Failure("Choose a backup folder in Settings.") }
+            return ["repos": await Engine.backupUsage(in: base).map { UsageJSON(name: $0.repo, count: $0.count, bytes: $0.bytes) }]
         case "github.repos":
             return ["repos": try await listRepos(ws)]
         case "github.clone":

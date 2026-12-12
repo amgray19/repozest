@@ -88,9 +88,9 @@ Each repository goes through the same steps: back up, save an undo point, rewrit
 
 ## Pushing
 
-**Push Only** skips the backup and rewrite and only force-pushes, for a repository you already cleaned.
+With **Auto-Push** off, RepoZest asks before each force-push. With it on, each cleaned repository is force-pushed without asking. **Push Only** skips the backup and rewrite and only force-pushes, for a repository you already cleaned. **Clean Without Pushing** cleans and stops before the push.
 
-RepoZest never force-pushes over commits on the remote that your copy doesn't have.
+RepoZest never force-pushes over commits on the remote that your copy doesn't have. See **Troubleshooting** for what to do when it finds some.
 
 ## Uncommitted changes
 
@@ -106,7 +106,7 @@ Each repository's **Uncommitted changes** setting decides what happens when file
 
 ## After a run
 
-**Last Run Results…** (Ctrl+Shift+L) shows what happened to each repository. **Export Run Report…** saves it as a file.
+**Last Run Results…** (Ctrl+Shift+L) shows what happened to each repository. **Export Run Report…** saves it as a file. **Retry Failed Pushes** pushes again every repository whose push didn't go through.
 
 # Previewing and Testing
 
@@ -132,7 +132,7 @@ RepoZest keeps two kinds of safety copies.
 
 The backup location shows at the bottom left of the main window; choose **Change…** to pick another folder. In Settings > Backups you can pick the format: **One archive file (fastest)** makes a single .tar file, much faster over a network drive, that you open in File Explorer to unpack. **File by file (browsable in File Explorer)** makes a folder you can browse, but copies slowly to a network drive when a repository has thousands of files.
 
-**Keep** decides how many backups each repository keeps. Older backups are deleted only after a new one checks out.
+**Keep** decides how many backups each repository keeps. Older backups are deleted only after a new one checks out. **Measure Space Used** shows how much room they take.
 
 ## How long backups take
 
@@ -142,7 +142,35 @@ Each backup measures how fast it wrote to your backup folder. Before a run, the 
 
 `id: keep` `icon: CheckmarkStarburst`
 
+Two settings keep new commits clean so you don't have to rewrite history again.
+
 **Keep it clean as you commit** installs a commit hook that removes AI co-author lines and "Generated with" footers from each new commit message, whichever AI tool wrote it. Nothing is rewritten and nothing needs a force-push. RepoZest never replaces a hook it didn't write: a repository with its own commit hook, such as one from Husky or lefthook, keeps it.
+
+**Clean unpushed commits on a schedule** cleans the commits you haven't pushed yet each time RepoZest rechecks your list, here on this PC. Your next push is a normal push. Nothing already on GitHub changes, and nothing is pushed for you. It needs **Check the list again** turned on in Settings > General, and RepoZest running, in the notification area if its window is closed.
+
+# GitHub
+
+`id: github` `icon: Link`
+
+Signing in to GitHub lets RepoZest show forks and visibility, add your GitHub repositories, clean your pull request and issue text, and turn branch protection off and back on around a push. Cleaning and pushing work without it, using the Git sign-in already on your PC.
+
+## Signing in
+
+In Settings > GitHub, choose **Sign In with GitHub…**. RepoZest shows a code. Choose **Copy Code and Open GitHub**, paste the code on the page that opens, and approve RepoZest. The Settings window signs you in on its own after that. You can paste a personal access token with the repo scope instead. Either way the token is kept in Windows Credential Manager. If the GitHub CLI is signed in, RepoZest uses its sign-in.
+
+## Cleaning text on GitHub
+
+Pull request descriptions, issue descriptions, and comments can carry the same AI footers as commits. **Clean on GitHub…**, in a repository's **GitHub** card, finds the ones you wrote that have AI co-author lines or footers, lists them, and removes those lines when you confirm. Only your own text is changed, and GitHub keeps the old text in each one's edit history.
+
+## Branch protection
+
+When a push is refused because the branch is protected, and you are an admin of the repository, **Allow Force Push and Push…** turns on force pushes for that branch, pushes, and turns protection back on. For a ruleset, only the rule that blocks force pushes is lifted; every other rule stays in force. RepoZest saves what it changed before changing it, so if the app quits mid-push, it puts protection back the next time it opens.
+
+GitHub only enforces protection on private repositories for paid plans, so on a free plan, private repositories never block a push.
+
+## The contribution graph
+
+The **GitHub** card says how many commits on the default branch will be yours and whether they count toward your contribution graph. Commits count only when your profile's email is a verified address on your GitHub account; if it isn't, the card says so. In a fork, commits count only after they're merged into the original repository.
 
 # Secrets and Large Files
 
@@ -150,7 +178,7 @@ Each backup measures how fast it wrote to your backup folder. Before a run, the 
 
 **Scan History**, in the **Safety** card, looks through every commit for keys, tokens, and credential files. Anything it finds is listed, with the secret itself masked. Tick the ones to remove, and they are taken out of history in the next clean. Removing a secret from history doesn't make it safe again: revoke or rotate it as well, because copies may already exist.
 
-GitHub refuses files over 100 MB.
+GitHub refuses files over 100 MB. When a push fails for that reason, the repository shows the largest files, and **Strip Files Over 95 MB…** removes every file over 95 MB from history and pushes again.
 
 # Collaborators and Clones
 
@@ -160,13 +188,15 @@ A clean rewrites history, so after the force-push, everyone else's clone and eve
 
 Before cleaning a repository other people use, tell them. **Copy Note for Collaborators** copies a short note that explains what changed and what anyone with a clone runs after the force-push. The safest thing for them is to clone again.
 
-If you'd rather not rewrite a shared repository at all, use the .mailmap method instead: see **What a Clean Changes**.
+When a repository has forks or other people's commits, RepoZest warns you before the clean. If you'd rather not rewrite a shared repository at all, use the .mailmap method instead: see **What a Clean Changes**.
+
+**Not Yours** marks a repository whose remote refuses a test push from you. RepoZest never cleans or pushes those.
 
 # AI Tools Recognized
 
 `id: ai` `icon: DeveloperBoard`
 
-RepoZest recognizes AI tools by their bot addresses and GitHub bot names, never by a person's name, so a person named Claude keeps their credit.
+RepoZest recognizes AI tools by their bot addresses and GitHub bot names, never by a person's name, so a person named Claude keeps their credit. Settings > Cleaning lists the tools it recognizes.
 
 **Also Treat as AI** adds your own entries: any author or co-author containing the text, case ignored, is treated as an AI tool.
 
@@ -188,6 +218,7 @@ RepoZest recognizes AI tools by their bot addresses and GitHub bot names, never 
 
 | Ctrl+O | Add Repositories
 | Ctrl+Shift+F | Scan Folder
+| Ctrl+Shift+O | Add from GitHub
 | Ctrl+R | Run
 | Ctrl+. | Stop After This Repository
 | Ctrl+Shift+R, F5 | Check All Again

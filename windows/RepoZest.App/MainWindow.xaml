@@ -437,6 +437,7 @@
                             <StackPanel Spacing="10">
                                 <TextBlock Text="GitHub" Style="{StaticResource Text}" FontWeight="SemiBold" />
                                 <TextBlock Text="{x:Bind Vm.GitHubNote, Mode=OneWay}" Style="{StaticResource Text}" FontSize="13" IsTextSelectionEnabled="True" />
+                                <TextBlock Text="{x:Bind Vm.GraphText, Mode=OneWay}" Style="{StaticResource Text}" FontSize="13" />
                                 <Button Content="Open Remote in Browser" Click="OnOpenRemote" AutomationProperties.Name="Open Remote in Browser" />
                                 <Button Content="Open Branch Settings" Click="OnBranchSettings" AutomationProperties.Name="Open Branch Settings" />
                                 <Button Content="Clean on GitHub..." Click="OnCleanGitHub" Visibility="{x:Bind Vm.ShowGitHubText, Mode=OneWay}" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" AutomationProperties.Name="Clean on GitHub" />

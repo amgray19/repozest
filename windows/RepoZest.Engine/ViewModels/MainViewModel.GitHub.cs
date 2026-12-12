@@ -36,8 +36,49 @@ public sealed partial class MainViewModel
         return lines.Count == 0 ? "" : "Others may hold copies:\n" + string.Join("\n", lines);
     }
 
+    [ObservableProperty] string _graphText = "";
+    string _graphPath = "";
+
+    public static string DescribeGraph(GraphNote n)
+    {
+        if (n.Fork) return "Commits in a fork count toward your contribution graph only after they're merged into the original repository.";
+        if (n.Yours <= 0) return "";
+        if (n.Verified == true) return $"{n.Yours} commits on {n.Branch} will count toward your contribution graph.";
+        return n.Known
+            ? $"{n.Email} isn't a verified address on your GitHub account, so {n.Yours} commits on {n.Branch} won't show on your contribution graph. Add it in GitHub's email settings."
+            : $"{n.Yours} commits on {n.Branch} will be yours. They count toward your contribution graph if {n.Email} is a verified address on your GitHub account.";
+    }
+
+    async void LoadGraph()
+    {
+        var path = ShowGitHubText ? SelectedRepo!.Path : "";
+        if (path == _graphPath) return;
+        _graphPath = path;
+        GraphText = "";
+        if (path.Length == 0 || _client is null) return;
+        try
+        {
+            var note = await _client.GitHubGraphAsync(path);
+            if (_graphPath == path) GraphText = DescribeGraph(note);
+        }
+        catch (EngineException) { }
+    }
+
+    public async Task<string?> MeasureBackupsAsync()
+    {
+        if (_client is null) return null;
+        try
+        {
+            var use = (await _client.BackupUsageAsync()).Repos;
+            return use.Count == 0 ? "No backups yet." : string.Join("\n", use.OrderByDescending(u => u.Bytes)
+                .Select(u => $"{u.Name}: {u.Count} {(u.Count == 1 ? "backup" : "backups")}, {Size(u.Bytes)}")) + $"\nTotal: {Size(use.Sum(u => u.Bytes))}";
+        }
+        catch (EngineException e) { return e.Message; }
+    }
+
     public void ShowGitHub()
     {
+        LoadGraph();
         foreach (var name in new[] { nameof(OnGitHub), nameof(ShowGitHubText), nameof(ShowLiftProtection), nameof(GitHubNote), nameof(ShowUpdateFromRemote), nameof(ShowUseRemote), nameof(SelectedAutoClean) }) OnPropertyChanged(name);
     }
 

@@ -608,6 +608,16 @@ public sealed partial class MainWindow : Window
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { folder, browse } };
         var mode = new ComboBox { Header = "Backup format", ItemsSource = new[] { "archive", "files" }, SelectedItem = current.BackupMode, MinWidth = 160 };
         var keep = new NumberBox { Header = "Backups to keep per repository (0 keeps all)", Minimum = 0, Value = current.KeepBackups, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact, MinWidth = 160 };
+        var measure = new Button { Content = "Measure Space Used" };
+        var used = new TextBlock { TextWrapping = TextWrapping.WrapWholeWords, IsTextSelectionEnabled = true };
+        measure.Click += async (_, _) =>
+        {
+            measure.IsEnabled = false;
+            used.Text = "Measuring…";
+            used.Text = await Vm.MeasureBackupsAsync() ?? "";
+            measure.Content = "Measure Again";
+            measure.IsEnabled = true;
+        };
         var backups = new StackPanel
         {
             Spacing = 14,
@@ -619,6 +629,8 @@ public sealed partial class MainWindow : Window
                 mode,
                 keep,
                 new TextBlock { Text = "Before rewriting a repository, RepoZest saves a dated copy here. An archive is a single .tar file, much faster over a network drive. File by file makes a folder you can browse, but copies slowly to a network drive.", TextWrapping = TextWrapping.WrapWholeWords, Opacity = 0.7, MaxWidth = 440 },
+                measure,
+                used,
             },
         };
         var extraAI = new TextBox { Header = "Also Treat as AI (one per line)", AcceptsReturn = true, Height = 90, Text = string.Join("\r", current.ExtraAI ?? []) };

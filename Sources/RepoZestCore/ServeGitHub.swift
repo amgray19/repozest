@@ -8,6 +8,7 @@ extension Server {
     struct ListedJSON: Encodable { let fullName: String, `private`: Bool, fork: Bool }
     struct TextJSON: Encodable { let id: String, label: String, number: Int?, title: String }
     struct TextsJSON: Encodable { let total: Int, changes: [TextJSON] }
+    struct GraphJSON: Encodable { let fork: Bool, yours: Int, branch: String, email: String, verified: Bool?, known: Bool }
     struct ClonedJSON: Encodable { let paths: [String], failed: [String] }
 
     func gitHub() async throws -> GitHub {
@@ -64,6 +65,21 @@ extension Server {
     }
 
     /// Your repositories that aren't in the list.
+    /// Whether your commits on the default branch will show on your contribution graph. `verified` is meaningful only
+    /// when `known`; the account's addresses can't always be read.
+    func graph(_ r: String, _ ws: Workspace, _ log: @escaping Log) async throws -> GraphJSON {
+        let gh = try await gitHub()
+        let (e, profile) = await ws.engine(for: r, log: log)
+        guard let slug = GitHub.slug(await e.origin(r)) else { throw Failure("This repository isn't on GitHub.") }
+        let info = try await gh.repo(slug.owner, slug.name)
+        let email = profile.identity.email.lowercased()
+        if info.parent != nil { return GraphJSON(fork: true, yours: 0, branch: info.defaultBranch, email: email, verified: nil, known: false) }
+        let yours = (try? await e.graphCount(r, branch: info.defaultBranch))?.yours ?? 0
+        let account = try await gh.accountEmails()
+        let verified = account.emails.contains(email)
+        return GraphJSON(fork: false, yours: yours, branch: info.defaultBranch, email: email, verified: verified, known: verified || account.complete)
+    }
+
     func listRepos(_ ws: Workspace) async throws -> [ListedJSON] {
         var have: Set<String> = []
         for saved in ws.repos { have.insert(Engine.normalizeRemote(await ws.engine(for: saved.path, log: { _ in }).0.origin(saved.path))) }

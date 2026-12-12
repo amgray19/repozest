@@ -130,3 +130,7 @@ public sealed record ProtectionWarnings(IReadOnlyList<string> Warnings);
 
 public sealed record AutoCleaned(string Path, int Commits);
 public sealed record AutoCleanResult(IReadOnlyList<AutoCleaned> Cleaned, IReadOnlyList<string> Failed);
+
+public sealed record GraphNote(bool Fork, int Yours, string Branch, string Email, bool? Verified, bool Known);
+public sealed record BackupUse(string Name, int Count, long Bytes);
+public sealed record BackupUsageResult(IReadOnlyList<BackupUse> Repos);
