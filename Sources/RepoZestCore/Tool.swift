@@ -174,7 +174,7 @@ public enum Tool {
     /// Runs a tool and waits for it. With `log`, stdout and stderr are merged and streamed as they arrive.
     /// Without it, stderr is dropped, or handed to `errors` (redacted) once the tool exits.
     public static func run(_ name: String, _ args: [String], in dir: String? = nil,
-                           env: [String: String] = [:], input: Data? = nil, log: Log? = nil, errors: Log? = nil, collect: Bool = true) async throws -> (code: Int32, out: String) {
+                           env: [String: String] = [:], input: Data? = nil, inputFile: String? = nil, log: Log? = nil, errors: Log? = nil, collect: Bool = true) async throws -> (code: Int32, out: String) {
         let exe = try path(name)
         // A stalled HTTPS transfer (git has no default low-speed limit) must not hang forever; callers' own -c settings come later and win.
         let args = name == "git" ? gitHardening + ["-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=60"] + args : name == "tar" ? tarOptions + args : args
@@ -185,7 +185,7 @@ public enum Tool {
             try await withCheckedThrowingContinuation { done in
                 // A GCD thread, so a long rewrite or push never ties up Swift's cooperative pool.
                 DispatchQueue.global(qos: .userInitiated).async {
-                    done.resume(with: Result { try runBlocking(exe, args, dir, env, log, input: input, handle: handle, errors: errors, collect: collect) })
+                    done.resume(with: Result { try runBlocking(exe, args, dir, env, log, input: input, inputFile: inputFile, handle: handle, errors: errors, collect: collect) })
                 }
             }
         } onCancel: { handle.cancel() }
@@ -209,7 +209,7 @@ public enum Tool {
     }
 
     static func runBlocking(_ exe: String, _ args: [String], _ dir: String?,
-                            _ env: [String: String], _ log: Log?, input: Data? = nil, handle: Handle = Handle(),
+                            _ env: [String: String], _ log: Log?, input: Data? = nil, inputFile: String? = nil, handle: Handle = Handle(),
                             errors: Log? = nil, collect: Bool = true,
                             tempDir: URL = FileManager.default.temporaryDirectory) throws -> (code: Int32, out: String) {
         let p = Process(), pipe = Pipe()
@@ -236,7 +236,9 @@ public enum Tool {
         #else
         let null = FileHandle.nullDevice
         #endif
-        p.standardInput = stdin ?? null
+        let source = try inputFile.map { try FileHandle(forReadingFrom: URL(fileURLWithPath: $0)) }
+        defer { try? source?.close() }
+        p.standardInput = source ?? stdin ?? null
         p.standardOutput = pipe
         // A file, not a pipe: nothing reads stderr while stdout drains, so a full pipe would stall the tool.
         let errURL = log == nil && errors != nil ? tempDir.appendingPathComponent("rz-stderr-\(UUID().uuidString)") : nil

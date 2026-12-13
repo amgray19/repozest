@@ -44,7 +44,7 @@ extension Engine {
 
     /// Runs `tar -cf - args` and writes its output to `file`, counting the bytes for `backupProgress`.
     /// Any write error, a failed close, or a nonzero exit from tar throws.
-    func archive(_ repo: String, _ args: [String], to file: String) async throws {
+    func archive(_ repo: String, _ args: [String], in dir: String? = nil, to file: String) async throws {
         log("$ tar -cf - \(redact(args.joined(separator: " "))) > \(redact(file))\n")
         let exe = try Tool.path("tar"), handle = Tool.Handle(), log = log
         try await withTaskCancellationHandler {
@@ -62,6 +62,7 @@ extension Engine {
                         let p = Process(), data = Pipe(), errors = Pipe()
                         p.executableURL = URL(fileURLWithPath: exe)
                         p.arguments = Tool.tarOptions + ["-cf", "-"] + args
+                        if let dir { p.currentDirectoryURL = URL(fileURLWithPath: dir) }
                         p.standardInput = FileHandle.nullDevice; p.standardOutput = data; p.standardError = errors
                         Self.written.withLock { $0[repo] = 0 }
                         defer { Self.written.withLock { $0[repo] = nil } }

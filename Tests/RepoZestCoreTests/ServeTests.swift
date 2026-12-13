@@ -597,6 +597,37 @@ private func dirty(_ s: Session, _ action: String) async throws -> String {
     #expect(try String(contentsOfFile: "\(s.f.repo)/\(file)", encoding: .utf8) == "changed")
 }
 
+@Test func asIsOnAMailmapRepositoryPushesNormally() async throws {
+    let s = try Session(try await Fixture.make()); defer { s.finish() }
+    _ = try await dirty(s, "asIs")
+    _ = await s.ask(s.server, #"{"id":2,"method":"repo.set","params":{"path":"\#(s.f.repo)","method":"mailmap"}}"#)
+    // A forced push sends every branch; a normal one only the branch checked out.
+    _ = try await Fixture.git(["branch", "side"], in: s.f.repo)
+    let r = await s.ask(s.server, #"{"id":3,"method":"clean","params":{"path":"\#(s.f.repo)","push":true}}"#)
+    #expect(s.result(r)["pushed"] as? Bool == true, "\(r)")
+    #expect(try await Fixture.git(["branch", "--list", "side"], in: s.f.bare).isEmpty)
+}
+
+@Test func asIsNeverPushesTickedSecretsAndKeepsTheScan() async throws {
+    let s = try Session(try await Fixture.make()); defer { s.finish() }
+    try Tool.exclusive { try "key".write(toFile: "\(s.f.repo)/id_rsa", atomically: true, encoding: .utf8) }
+    _ = try await Fixture.git(["add", "id_rsa"], in: s.f.repo)
+    _ = try await Fixture.git(["commit", "-m", "Add a key by mistake"], in: s.f.repo)
+    _ = try await dirty(s, "asIs")
+    let remote = try await Fixture.git(["rev-parse", "main"], in: s.f.bare)
+    let server = s.server   // one server holds the scan
+    let scan = await s.ask(server, #"{"id":2,"method":"secrets.scan","params":{"path":"\#(s.f.repo)"}}"#)
+    #expect(s.error(scan) == nil && "\(scan)".contains("file:id_rsa"), "\(scan)")
+    let refused = await s.ask(server, #"{"id":3,"method":"clean","params":{"path":"\#(s.f.repo)","push":true,"removeSecrets":["file:id_rsa"]}}"#)
+    #expect(s.error(refused) == "Ticked secrets aren't removed by a push as is. Untick them or choose another option for uncommitted changes.", "\(refused)")
+    #expect(try await Fixture.git(["rev-parse", "main"], in: s.f.bare) == remote)
+    // Nothing was cleaned, so the scan still stands for the next request.
+    for id in [4, 5] {
+        let r = await s.ask(server, #"{"id":\#(id),"method":"clean","params":{"path":"\#(s.f.repo)","removeSecrets":["file:id_rsa"]}}"#)
+        #expect(s.result(r)["cleaned"] as? Bool == false, "\(r)")
+    }
+}
+
 @Test func anUnknownDirtyActionIsRefused() async throws {
     let s = try Session(try await Fixture.make()); defer { s.finish() }
     await s.add()

@@ -24,7 +24,7 @@ public sealed partial class MainWindow
     {
         if (Vm.SelectedRepo is not { } repo) return;
         if (await ConfirmAsync($"Allow force pushes for {repo.Name} just for this push?", "RepoZest turns on \"Allow force pushes\" for its protected branches and lifts only the force-push rule from repository rulesets, pushes, then puts every setting back the way it was.", "Push"))
-            await Vm.PushThroughProtectionAsync();
+            await Vm.PushThroughProtectionAsync(repo);
     }
 
     async void OnCleanGitHub(object sender, RoutedEventArgs e)
@@ -39,7 +39,7 @@ public sealed partial class MainWindow
         if (texts.Changes.Count > 8) list += $"\nand {texts.Changes.Count - 8} more";
         var title = texts.Changes.Count == 1 ? "Clean 1 description or comment on GitHub?" : $"Clean {texts.Changes.Count} descriptions and comments on GitHub?";
         if (await ConfirmAsync(title, $"AI co-author lines and \"Generated with\" footers are removed from:\n\n{list}\n\nGitHub keeps the old text in each one's edit history.", "Clean on GitHub"))
-            await Vm.CleanGitHubTextAsync();
+            await Vm.CleanGitHubTextAsync(repo);
     }
 
     async void OnAddFromGitHub(object sender, RoutedEventArgs e)
@@ -123,16 +123,8 @@ public sealed partial class MainWindow
         var toClone = picked.Where(n => !onPC.ContainsKey(n)).ToList();
         string? folder = null;
         if (toClone.Count > 0 && (folder = await PickFolderAsync("Clone Here")) is null) return;
-        var cloned = await Vm.CloneAsync(toClone, folder, existing);
-        // Only copies RepoZest just made are ever recycled, never ones that were already here.
-        if (keep.SelectedIndex == 1)
-        {
-            Vm.MarkRecycle(cloned);
-            SaveRecycleMarks();
-        }
+        await Vm.CloneAsync(toClone, folder, existing, recycle: keep.SelectedIndex == 1);
     }
-
-    void SaveRecycleMarks() => WriteChoice("recycle-after-push", string.Join("\n", Vm.RecycleAfterPush));
 
     bool _recycling;
 
@@ -146,7 +138,6 @@ public sealed partial class MainWindow
             {
                 if (!RecycleBin.Send(WindowNative.GetWindowHandle(this), path)) continue;
                 await Vm.RecycledAsync(path);
-                SaveRecycleMarks();
             }
         }
         finally { _recycling = false; }

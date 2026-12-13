@@ -149,9 +149,9 @@ public struct Engine: Sendable {
     }
 
     /// Streamed command that must succeed.
-    func must(_ tool: String, _ args: [String], in repo: String? = nil, env: [String: String] = [:], shown: String? = nil) async throws {
+    func must(_ tool: String, _ args: [String], in repo: String? = nil, env: [String: String] = [:], inputFile: String? = nil, shown: String? = nil) async throws {
         log("$ \(shown ?? "\(tool) \(redact(args.joined(separator: " ")))")\n")
-        let r = try await Tool.run(tool, args, in: repo, env: env, log: log)
+        let r = try await Tool.run(tool, args, in: repo, env: env, inputFile: inputFile, log: log)
         guard r.code == 0 else { throw Failure(String(localized: "\(shown ?? tool) failed (exit \(String(r.code))). The console has the details.")) }
     }
 
@@ -509,24 +509,38 @@ public struct Engine: Sendable {
             switch backupMode {
             case .archive:
                 #if os(Windows)
-                // System32 tar follows junctions, so one inside the repository would archive files from outside it.
-                // Best effort: a junction made after this look and before tar reads the folder is still followed.
+                // Git's tar stores a junction as a symbolic link, so the archive would hold a link out of the repository in place of the folder.
+                // Best effort: a junction made after this look and before tar reads the folder is still stored that way.
                 var linked: String? = Self.reparseTag(repo).flatMap { $0 != 0xA000_000C ? repo : nil }
-                Self.walk(URL(fileURLWithPath: repo)) { url, _, isFolder in
-                    if linked != nil || skip.contains(where: { url.path.replacingOccurrences(of: "\\", with: "/").hasSuffix("/" + $0) }) { return false }
+                Self.walk(URL(fileURLWithPath: repo)) { url, level, isFolder in
+                    if linked != nil || skip.contains(url.pathComponents.suffix(level).joined(separator: "/")) { return false }
                     if let tag = Self.reparseTag(url.path), tag != 0xA000_000C { linked = url.path; return false }   // 0xA000000C: symbolic link
                     return isFolder
                 }
                 if let linked {
-                    throw Failure("\(linked) is a junction or another kind of link that the archive could follow out of this repository. Remove it, or choose File by file in Settings > Backups.")
+                    throw Failure(linked == repo
+                        ? "\(linked) is a junction or another kind of link, not a real folder. Add the real folder instead."
+                        : "\(linked) is a junction or another kind of link that a backup can't keep as it is. Remove it, or replace it with a symbolic link, then try again.")
                 }
+                #endif
+                #if os(Windows)
+                try Self.checkArchivable(repo)
                 #endif
                 try FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true)
                 // Uncompressed: Git objects are already compressed, and one sequential file is what makes it fast.
                 // The undo bundles are a second copy of the history: leave them out.
                 let member = Self.tarLiteral(name)
-                try await archive(repo, skip.flatMap { ["--exclude", "./\(member)/\(Self.tarLiteral($0))"] } + undoSkips.flatMap { ["--exclude", "./\(member)/\(Self.tarLiteral($0))"] }
+                let excluded = (skip + undoSkips).map { "./\(member)/\(Self.tarLiteral($0))" }
+                #if os(Windows)
+                try await nameList(excluded) { excludes in
+                    try await nameList(["./" + name]) { members in
+                        try await archive(repo, ["-X", excludes, "--verbatim-files-from", "-T", members], in: (repo as NSString).deletingLastPathComponent, to: partial)
+                    }
+                }
+                #else
+                try await archive(repo, excluded.flatMap { ["--exclude", $0] }
                                   + ["-C", (repo as NSString).deletingLastPathComponent, "./" + name], to: partial)   // "./": a folder named -x or @x is never an option
+                #endif
             case .files:
                 try FileManager.default.createDirectory(atPath: partial, withIntermediateDirectories: true)
                 #if os(Windows)
@@ -559,6 +573,37 @@ public struct Engine: Sendable {
         return FileManager.default.fileExists(atPath: path) && reparseTag(path) != nil
         #else
         return (try? FileManager.default.attributesOfItem(atPath: path))?[.type] as? FileAttributeType == .typeSymbolicLink
+        #endif
+    }
+
+    #if os(Windows)
+    /// Tar runs inside the repository's parent folder, and Windows won't start a program in a longer one.
+    static func checkArchivable(_ repo: String) throws {
+        if (repo as NSString).deletingLastPathComponent.utf16.count > 258 {
+            throw Failure("The path to \(repo) is too long for an archive backup. Choose File by file in Settings > Backups.")
+        }
+    }
+
+    /// Git's tar re-reads its own command line and mangles an unquoted argument holding ' or {a,b}, so names go to it in
+    /// a UTF-8 list file (in the user's temp folder). The space in the file's name gets its own path quoted.
+    func nameList<T>(_ names: [String], _ body: (String) async throws -> T) async throws -> T {
+        try await scratch { dir in
+            let file = "\(dir)/tar names"
+            try Tool.exclusive { try names.map { $0 + "\n" }.joined().write(toFile: file, atomically: false, encoding: .utf8) }
+            return try await body(file)
+        }
+    }
+    #endif
+
+    /// Unpacks `member` of the tar file into the folder `dir`.
+    func extract(_ archive: String, _ member: String, into dir: String, shown: String) async throws {
+        #if os(Windows)
+        // The archive on stdin and the folder as the working directory keep both paths off the command line.
+        try await nameList([member]) { list in
+            try await must("tar", ["-xf", "-", "--verbatim-files-from", "-T", list], in: dir, inputFile: archive, shown: shown)
+        }
+        #else
+        try await must("tar", ["-xf", archive, "-C", dir, member], shown: shown)
         #endif
     }
 

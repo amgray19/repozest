@@ -14,6 +14,8 @@ public sealed partial class MainViewModel
     readonly List<RunResultRow> _runResults = [];
     public IReadOnlyList<RunResultRow> RunResults => _runResults;
     public bool HasRunResults => _runResults.Count > 0;
+    /// A rewrite reached a remote, so collaborators have something to do.
+    public bool RunPushedRewrite => _runResults.Any(r => r.Outcome == "Pushed");
 
     void ClearRunResults()
     {
@@ -85,9 +87,6 @@ public sealed partial class MainViewModel
 
     bool _stopAfterThis;
 
-    /// Ctrl+.: a run stops once the current repository is finished; nothing is cut off mid-rewrite.
-    public void StopAfterThisRepository() => _stopAfterThis = true;
-
     public bool IsSelectedIncluded => SelectedRepo?.Included == true;
 
     public void SetIncluded(bool on)
@@ -102,7 +101,7 @@ public sealed partial class MainViewModel
     /// The confirm dialog's line about the backups, in the Mac's words; empty when there is nothing to copy.
     public async Task<string> DescribeBackupsAsync(string? link)
     {
-        var paths = RunTargets().Select(r => r.Path).ToList();
+        var paths = RunTargets().Where(r => !r.UsesMailmap && !r.PushesAsIs).Select(r => r.Path).ToList(); // only rewrites are backed up
         if (paths.Count == 0 || _client is null || BackupFolder.Length == 0) return "";
         try { return EstimateText(await _client.EstimateAsync(paths), PathText.NameOf(BackupFolder), link); }
         catch (EngineException) { return ""; } // the run itself reports what is wrong

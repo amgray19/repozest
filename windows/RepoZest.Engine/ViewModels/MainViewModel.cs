@@ -140,6 +140,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public bool ShowPreviewPage => SelectedRepo is not null && ShowPreview;
     public bool CanActOnSelection => IsIdle && SelectedRepo is not null;
     public bool CanCleanSelected => IsIdle && SelectedRepo?.CanClean == true;
+    public bool CanIncludeSelected => IsIdle && SelectedRepo?.CanInclude == true;
     public bool CanPushSelected => IsIdle && SelectedRepo?.CanPush == true;
     public bool ShowCombine => SelectedRepo?.NeedsCombine == true;
 
@@ -151,6 +152,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         RaiseSelectionState();
         RaiseCounts();
+        OnPropertyChanged(nameof(CanStop));
     }
 
     partial void OnFilterTextChanged(string value) => RefreshVisible();
@@ -182,15 +184,20 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         OnPropertyChanged(nameof(CanCleanSelected));
         OnPropertyChanged(nameof(CanPushSelected));
         OnPropertyChanged(nameof(ShowCombine));
+        OnPropertyChanged(nameof(CanIncludeSelected));
+        OnPropertyChanged(nameof(ShowWorktrees));
+        OnPropertyChanged(nameof(ShowRecycle));
     }
 
     // MARK: running a request
 
     /// Runs one engine job with the busy state, the stop token, and error reporting around it.
-    /// Returns true when it finished without an error or a stop.
-    async Task<bool> Run(string activity, Func<CancellationToken, Task> work)
+    /// Returns true when it finished without an error or a stop. `target` is the repository the job works on, so what
+    /// it refuses is recorded there, whatever is selected by then.
+    async Task<bool> Run(string activity, Func<CancellationToken, Task> work, RepoItemViewModel? target = null, StopMode stop = StopMode.Cancel)
     {
         if (IsBusy) return false;
+        (_stopMode, _stopAfterThis, IsStopping) = (stop, false, false);
         IsBusy = true;
         ErrorMessage = null;
         Activity = activity;
@@ -208,8 +215,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
         catch (Exception e)
         {
-            if (e is EngineException { Code: "worktrees" }) ShowWorktrees = true;
-            if (e is EngineException { Code: "behind" or "rewritten" } ahead && SelectedRepo is { } stale) stale.RemoteGap = ahead.Code;
+            if (e is EngineException { Code: "worktrees" } && target is not null) target.HasExtraWorktrees = true;
+            if (e is EngineException { Code: "behind" or "rewritten" } ahead && target is not null) target.RemoteGap = ahead.Code;
             ErrorMessage = e.Message; // EngineException text is the engine's own, user-facing wording
             return false;
         }
@@ -218,14 +225,30 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             _running = null;
             source.Dispose();
             IsBusy = false;
+            IsStopping = false;
             Activity = "";
             ProgressVisible = false;
         }
     }
 
-    /// Stops the running request. Safe to call when nothing is running.
+    /// What Stop does to the running job: cancel it (reading and adding), let the repository being changed finish
+    /// first (cleans and retries), or nothing (one rewrite or push that must not be cut off).
+    enum StopMode { Cancel, AfterRepository, None }
+    StopMode _stopMode;
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanStop), nameof(StopText))] bool _isStopping;
+    public bool CanStop => IsBusy && !IsStopping && _stopMode != StopMode.None;
+    public string StopText => IsStopping ? "Stopping" : "Stop";
+
+    /// The Stop button and Ctrl+. Safe to call when nothing is running.
     public void Stop()
     {
+        if (!CanStop) return;
+        if (_stopMode == StopMode.AfterRepository)
+        {
+            (_stopAfterThis, IsStopping) = (true, true);
+            return;
+        }
         try { _running?.Cancel(); }
         catch (ObjectDisposedException) { }
     }
@@ -361,9 +384,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         });
 
     /// "This Is Me" on the Authors card.
-    public Task<bool> ClaimAsync(string email)
+    public Task<bool> ClaimAsync(string email, RepoItemViewModel? target = null)
     {
-        var repo = SelectedRepo;
+        var repo = target ?? SelectedRepo;
         return repo is null ? Task.FromResult(false) : Run("Adding your address", async ct =>
         {
             ShowProfile(await Client.ProfilesClaimAsync(repo.Path, email, ct));
@@ -383,6 +406,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             if (!existing.TryGetValue(PathText.Key(entry.Path), out var item)) item = new RepoItemViewModel(entry.Path);
             item.DirtyAction = entry.Choices?.DirtyAction ?? "skip";
             item.AutoClean = entry.Choices?.AutoClean;
+            item.Method = entry.Choices?.Method ?? "rewrite";
             item.Update(entry.Inspection, entry.Inspection is null ? entry.Error ?? "not available" : entry.Error);
             next.Add(item);
         }
@@ -421,14 +445,30 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     };
 
     public Task<bool> CheckAllAsync() =>
-        Run("Checking every repository", async ct => ApplyList((await Client.ListAsync(ct)).Repos));
+        Run("Checking every repository", async ct =>
+        {
+            var entries = (await Client.ListAsync(ct)).Repos;
+            foreach (var repo in Repos) repo.ForgetLastResult();
+            ApplyList(entries);
+        });
 
-    public Task<bool> AddAsync(IEnumerable<string> paths) =>
-        Run("Adding", async ct =>
+    public async Task<bool> AddAsync(IEnumerable<string> paths)
+    {
+        var added = await Run("Adding", async ct =>
         {
             await Client.AddAsync(paths, ct);
             ApplyList((await Client.ListAsync(ct)).Repos);
         });
+        if (added) await CheckNewAsync();
+        return added;
+    }
+
+    /// Forks and push permission of new arrivals: until they are read, Auto-Push asks first.
+    async Task CheckNewAsync()
+    {
+        await LoadGitHubAsync();
+        await CheckRemotesAsync();
+    }
 
     /// Repositories under `folder` that are not in the list yet, or null when the scan failed (the error is shown).
     /// What the last scan learned about the repositories it offered.
@@ -454,6 +494,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         return Run("Removing from the list", async ct =>
         {
             await Client.RemoveAsync([repo.Path], ct);
+            DropRecycle(repo.Path);
             ApplyList((await Client.ListAsync(ct)).Repos);
         });
     }
@@ -463,11 +504,19 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public string DescribeClean(RepoItemViewModel repo, bool push)
     {
         var inspection = repo.Inspection;
+        if (repo.UsesMailmap && !(inspection is { Dirty: true } && repo.DirtyAction == "asIs"))
+        {
+            var first = inspection is not { Dirty: true } ? ""
+                : repo.DirtyAction == "commit" ? "commits your uncommitted changes, " : "sets your uncommitted changes aside and puts them back, ";
+            return $"RepoZest {first}adds a .mailmap file that credits your addresses, and commits it."
+                + (push ? $" Then it pushes normally to {repo.Remote}." : " Nothing is pushed.")
+                + " History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed.";
+        }
         var what = inspection is null
             ? "rewrite its history"
             : $"credit {inspection.Analysis.ToClaim} commits to you and remove {inspection.AiLines} AI lines";
         if (inspection is { Dirty: true } && repo.DirtyAction == "asIs")
-            return $"Nothing is cleaned. RepoZest force-pushes {repo.Name} to {repo.Remote} as it is, and your uncommitted changes stay where they are.";
+            return $"Nothing is cleaned. RepoZest {(repo.UsesMailmap ? "pushes" : "force-pushes")} {repo.Name} to {repo.Remote} as it is, and your uncommitted changes stay where they are.";
         if (inspection is { Dirty: true })
             what += repo.DirtyAction == "commit" ? ", after committing your uncommitted changes" : ", with your uncommitted changes set aside and put back";
         var text = $"RepoZest will back up {repo.Name} when backups are on, save an undo point, {what}, and check the result.";
@@ -475,6 +524,13 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             ? text + $" Then it will force-push every branch and tag to {repo.Remote}. Anyone with a copy will need to fetch the rewritten history."
             : text + " Nothing is pushed.";
     }
+
+    public string DescribePush(RepoItemViewModel repo) => repo.UsesMailmap
+        ? $"RepoZest pushes {repo.Name} to {repo.Remote} without cleaning first. Nothing is force-pushed."
+        : $"RepoZest force-pushes every branch and tag to {repo.Remote} without cleaning first. Anyone with a copy may need to fetch again.";
+
+    public string DescribeUndo(DateTimeOffset point) =>
+        $"Every branch and tag goes back to where it was on {point.ToLocalTime():g}. This changes only this PC: if the clean was pushed, the remote keeps the cleaned history until you push again.";
 
     public string DescribeCombine(RepoItemViewModel repo) =>
         $"RepoZest will back up {repo.Name}, save an undo point, and combine the branches that changed both here and on the remote.";
@@ -484,33 +540,48 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         var targets = RunTargets();
         if (targets.Count == 0) return null;
-        return targets.Any(r => r.HasRemote)
-            ? "Each one gets a safety copy before it changes (a backup when backups are on, and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends."
-            : "Nothing asks again until the run ends.";
+        const string end = "Nothing asks again until the run ends.";
+        if (!targets.Any(r => r.HasRemote)) return end;
+        var asIs = targets.Count(r => r.PushesAsIs);
+        var mailmap = targets.Count(r => r.UsesMailmap && !r.PushesAsIs);
+        var rewrites = targets.Count - asIs - mailmap;
+        if (rewrites == targets.Count)
+            return "Each one gets a safety copy before it changes (a backup when backups are on, and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends.";
+        if (mailmap == targets.Count)
+            return "Each one gets a .mailmap file that credits your addresses, committed and pushed normally. History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed. " + end;
+        var parts = new List<string>();
+        if (rewrites > 0) parts.Add("Repositories whose history changes get a safety copy first (a backup when backups are on, and a 7-day undo point).");
+        if (targets.Any(r => r.HasRemote && !r.UsesMailmap)) parts.Add("Force-pushing replaces branches and tags on the remote.");
+        if (asIs > 0) parts.Add("A push on its own takes no safety copy.");
+        if (mailmap > 0) parts.Add("Repositories set to add a .mailmap are pushed normally, with no backup, undo point, or force-push.");
+        parts.Add(end);
+        return string.Join(" ", parts);
     }
 
     public string RunTitle => RunTargets() is [var only] ? $"Run {only.Name}?" : $"Run {RunTargets().Count} Repositories?";
 
     public bool RunCanPush => RunTargets().Any(r => r.HasRemote);
 
-    List<RepoItemViewModel> RunTargets() => Repos.Where(r => r.Included).ToList();
+    public IReadOnlyList<RepoItemViewModel> RunTargets() => Repos.Where(r => r.Included).ToList();
 
-    public async Task<bool> CleanSelectedAsync(bool push)
+    static string Outcome(RepoItemViewModel repo, CleanResult result) =>
+        !result.Cleaned ? result.Pushed ? "Pushed as is" : "Left as is, not pushed"
+        : repo.UsesMailmap ? result.Pushed ? "Pushed .mailmap" : "Added .mailmap, not pushed"
+        : result.Pushed ? "Pushed" : "Cleaned, not pushed";
+
+    public async Task<bool> CleanSelectedAsync(bool push, RepoItemViewModel? target = null)
     {
-        var repo = SelectedRepo;
+        var repo = target ?? SelectedRepo;
         if (repo is null) return false;
         return await Run(push ? "Cleaning and pushing" : "Cleaning", async ct =>
         {
+            repo.ForgetLastResult();
             try
             {
                 var result = await Client.CleanAsync(repo.Path, push, true, ct, TickedSecrets(repo));
-                if (result.Pushed) _pushed.Add(repo.Path);
-                if (result.Cleaned) repo.Verified = result.Inspection.Analysis;
-                _secretsOwner = null;
-                Secrets = null;
-                repo.Update(result.Inspection, null);
+                Cleaned(repo, result);
                 ClearRunResults();
-                Record(repo, result.Pushed ? "Pushed" : result.Cleaned ? "Cleaned, not pushed" : "Left as is, not pushed");
+                Record(repo, Outcome(repo, result));
             }
             catch (EngineException e) when (IsPushCode(e.Code))
             {
@@ -524,19 +595,28 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 repo.NeedsCombine = true;
                 throw;
             }
-        });
+        }, repo, StopMode.AfterRepository);
+    }
+
+    void Cleaned(RepoItemViewModel repo, CleanResult result)
+    {
+        if (result.Pushed) _pushed.Add(repo.Path);
+        repo.Update(result.Inspection, null);
+        if (!result.Cleaned) return; // "as is" removes nothing, so the scan still stands
+        repo.Verified = result.Inspection.Analysis;
+        ForgetScan(repo);
     }
 
     static bool IsPushCode(string? code) => code is "tooLarge" or "protected" or "auth" or "pushFailed";
 
     /// "Push Only" and "Push Again": no backup and no rewrite.
-    public Task<bool> PushSelectedAsync() => Publish("Pushing", (repo, ct) => Client.PushAsync(repo.Path, ct));
+    public Task<bool> PushSelectedAsync(RepoItemViewModel? target = null) => Publish("Pushing", (repo, ct) => Client.PushAsync(repo.Path, ct), target);
 
-    public Task<bool> StripLargeFilesAsync() => Publish("Stripping files over 95 MB", (repo, ct) => Client.StripLargeFilesAsync(repo.Path, ct));
+    public Task<bool> StripLargeFilesAsync(RepoItemViewModel? target = null) => Publish("Stripping files over 95 MB", (repo, ct) => Client.StripLargeFilesAsync(repo.Path, ct), target);
 
-    Task<bool> Publish(string activity, Func<RepoItemViewModel, CancellationToken, Task<CleanResult>> send)
+    Task<bool> Publish(string activity, Func<RepoItemViewModel, CancellationToken, Task<CleanResult>> send, RepoItemViewModel? target)
     {
-        var repo = SelectedRepo;
+        var repo = target ?? SelectedRepo;
         if (repo is null) return Task.FromResult(false);
         return Run($"{activity} {repo.Name}", async ct =>
         {
@@ -544,6 +624,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             {
                 var sent = await send(repo, ct);
                 if (sent.Pushed) _pushed.Add(repo.Path);
+                repo.RemoteGap = null;
                 repo.Update(sent.Inspection, null);
             }
             catch (EngineException e) when (IsPushCode(e.Code))
@@ -551,33 +632,33 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 repo.SetPushProblem(e.Code!, e.Message);
                 throw;
             }
-        });
+        }, repo, StopMode.None);
     }
 
     /// Cleans every repository that needs it, one after another, never pushing. One refusal does not stop the others.
-    public Task<bool> RunAsync(bool push = false) =>
+    /// `targets` is the list the confirmation described; without one, whatever is included now.
+    public Task<bool> RunAsync(bool push = false, IReadOnlyList<RepoItemViewModel>? targets = null) =>
         Run("Cleaning every repository that needs it", async ct =>
         {
             ClearRunResults();
-            _stopAfterThis = false;
             var failures = new List<string>();
-            foreach (var repo in RunTargets())
+            foreach (var repo in targets ?? RunTargets())
             {
                 ct.ThrowIfCancellationRequested();
                 if (_stopAfterThis) break;
+                repo.ForgetLastResult();
                 try
                 {
-                    var result = await Client.CleanAsync(repo.Path, push && repo.HasRemote, true, ct);
-                    if (result.Pushed) _pushed.Add(repo.Path);
-                    if (result.Cleaned) repo.Verified = result.Inspection.Analysis;
-                    repo.Update(result.Inspection, null);
-                    Record(repo, result.Pushed ? "Pushed" : "Cleaned, not pushed");
+                    var result = await Client.CleanAsync(repo.Path, push && repo.HasRemote, true, ct, TickedSecrets(repo));
+                    Cleaned(repo, result);
+                    Record(repo, Outcome(repo, result));
                 }
                 catch (EngineException e) when (e is not EngineExitedException)
                 {
                     if (e.Message.Contains(CombineHint, StringComparison.Ordinal)) repo.NeedsCombine = true;
                     failures.Add($"{repo.Name}: {e.Message}");
                     if (e.Code is "behind" or "rewritten") repo.RemoteGap = e.Code;
+                    if (e.Code == "worktrees") repo.HasExtraWorktrees = true;
                     if (IsPushCode(e.Code))
                     {
                         repo.Update((await Client.InspectAsync(repo.Path, ct)).Inspection, null);
@@ -587,29 +668,31 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 }
             }
             if (failures.Count > 0) ErrorMessage = string.Join("\n", failures);
-        });
+        }, stop: StopMode.AfterRepository);
 
-    public Task<bool> UndoSelectedAsync()
+    public Task<bool> UndoSelectedAsync(RepoItemViewModel? target = null)
     {
-        var repo = SelectedRepo;
+        var repo = target ?? SelectedRepo;
         if (repo is null) return Task.FromResult(false);
         return Run("Undoing the last clean", async ct =>
         {
             var result = await Client.UndoAsync(repo.Path, ct);
+            repo.ForgetLastResult();
             repo.Update(result.Inspection, null);
-        });
+        }, repo, StopMode.None);
     }
 
-    public Task<bool> CombineSelectedAsync()
+    public Task<bool> CombineSelectedAsync(RepoItemViewModel? target = null)
     {
-        var repo = SelectedRepo;
+        var repo = target ?? SelectedRepo;
         if (repo is null) return Task.FromResult(false);
         return Run("Combining with the remote", async ct =>
         {
             var result = await Client.CombineAsync(repo.Path, true, ct);
             repo.NeedsCombine = false;
+            repo.ForgetLastResult();
             repo.Update(result.Inspection, null);
-        });
+        }, repo, StopMode.None);
     }
 
     public async Task<bool> ShowPreviewAsync()

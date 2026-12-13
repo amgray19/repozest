@@ -31,7 +31,7 @@ public sealed partial class MainViewModel
     /// Who else might hold a copy: shown before a push that rewrites.
     public string CloneWarnings()
     {
-        var lines = RunTargets().Where(r => _gitHubInfo.TryGetValue(r.Path, out var i) && (!i.Private || i.Forks > 0 || i.Parent is not null))
+        var lines = RunTargets().Where(r => !(r.UsesMailmap && !r.PushesAsIs) && _gitHubInfo.TryGetValue(r.Path, out var i) && (!i.Private || i.Forks > 0 || i.Parent is not null))
             .Select(r => $"{r.Name}: {Facts(_gitHubInfo[r.Path]).Split(" · ", 2)[1]}").ToList();
         return lines.Count == 0 ? "" : "Others may hold copies:\n" + string.Join("\n", lines);
     }
@@ -151,10 +151,10 @@ public sealed partial class MainViewModel
     }
 
     /// Adds the copies already on this PC and clones the rest; returns the folders that were cloned.
-    public async Task<IReadOnlyList<string>> CloneAsync(IReadOnlyList<string> names, string? folder, IReadOnlyList<string>? existing = null)
+    public async Task<IReadOnlyList<string>> CloneAsync(IReadOnlyList<string> names, string? folder, IReadOnlyList<string>? existing = null, bool recycle = false)
     {
         IReadOnlyList<string> cloned = [];
-        var done = await Run("Adding from GitHub", async ct =>
+        await Run("Adding from GitHub", async ct =>
         {
             if (existing is { Count: > 0 }) await Client.AddAsync(existing, ct);
             var failed = new List<string>();
@@ -162,6 +162,8 @@ public sealed partial class MainViewModel
             {
                 var result = await Client.GitHubCloneAsync(names, folder, ct);
                 cloned = result.Paths;
+                // Only copies RepoZest just made are ever recycled. Marked at once: the checks after adding take a while.
+                if (recycle) MarkRecycle(cloned);
                 failed.AddRange(result.Failed);
             }
             ApplyList((await Client.ListAsync(ct)).Repos);
@@ -169,7 +171,8 @@ public sealed partial class MainViewModel
                 throw new EngineException($"Couldn't clone {string.Join(", ", failed)}. The console has the details. For a private repository, check that you're signed in to GitHub.");
         });
         RefreshVisible();
-        if (done) await LoadGitHubAsync();
+        // Even after a failed clone, the ones that worked are in the list.
+        await CheckNewAsync();
         return cloned;
     }
 
@@ -179,13 +182,39 @@ public sealed partial class MainViewModel
 
     public IReadOnlyCollection<string> RecycleAfterPush => _recycle;
 
+    /// The Safety card's switch, shown for a clone that is marked.
+    public bool ShowRecycle => SelectedRepo is { } r && _recycle.Contains(r.Path);
+
+    public void SetRecycleSelected(bool on)
+    {
+        if (!on && SelectedRepo is { } r) DropRecycle(r.Path);
+    }
+
+    void DropRecycle(string path)
+    {
+        _pushed.Remove(path);
+        if (_recycle.Remove(path)) RaiseRecycle();
+    }
+
+    /// The window saves the marks whenever RecycleAfterPush is raised.
+    void RaiseRecycle()
+    {
+        OnPropertyChanged(nameof(RecycleAfterPush));
+        OnPropertyChanged(nameof(ShowRecycle));
+    }
+
     public void SetRecycle(IEnumerable<string> paths)
     {
         _recycle.Clear();
         _recycle.UnionWith(paths);
+        OnPropertyChanged(nameof(ShowRecycle));
     }
 
-    public void MarkRecycle(IEnumerable<string> paths) => _recycle.UnionWith(paths);
+    public void MarkRecycle(IEnumerable<string> paths)
+    {
+        _recycle.UnionWith(paths);
+        RaiseRecycle();
+    }
 
     /// Clones marked for recycling whose clean history reached the remote and that hold nothing uncommitted.
     public IReadOnlyList<string> ReadyToRecycle() =>
@@ -196,8 +225,7 @@ public sealed partial class MainViewModel
 
     public async Task RecycledAsync(string path)
     {
-        _recycle.Remove(path);
-        _pushed.Remove(path);
+        DropRecycle(path);
         await Run("Updating the list", async ct =>
         {
             await Client.RemoveAsync([path], ct);
@@ -214,11 +242,11 @@ public sealed partial class MainViewModel
         return await Run("Reading your text on GitHub", async ct => texts = await Client.GitHubTextsAsync(repo.Path, ct)) ? texts : null;
     }
 
-    public Task<bool> CleanGitHubTextAsync()
+    public Task<bool> CleanGitHubTextAsync(RepoItemViewModel? target = null)
     {
-        var repo = SelectedRepo;
+        var repo = target ?? SelectedRepo;
         return repo is null ? Task.FromResult(false)
-            : Run("Cleaning text on GitHub", async ct => await Client.GitHubCleanTextsAsync(repo.Path, ct));
+            : Run("Cleaning text on GitHub", async ct => await Client.GitHubCleanTextsAsync(repo.Path, ct), repo, StopMode.None);
     }
 
     // MARK: not yours, older copies, and verification
@@ -268,15 +296,15 @@ public sealed partial class MainViewModel
     public bool ShowCopyStatus => SelectedRepo is { } r && (r.PushFailed || r.IsStopped);
     public bool ShowUseRemote => SelectedRepo?.RemoteGap == "rewritten";
 
-    public Task<bool> TakeRemoteAsync()
+    public Task<bool> TakeRemoteAsync(RepoItemViewModel? target = null)
     {
-        var repo = SelectedRepo;
+        var repo = target ?? SelectedRepo;
         return repo is null ? Task.FromResult(false) : Run("Updating from the remote", async ct =>
         {
             var result = await Client.TakeRemoteAsync(repo.Path, ct);
-            repo.RemoteGap = null;
+            repo.ForgetLastResult();
             repo.Update(result.Inspection, null);
-        });
+        }, repo, StopMode.None);
     }
 
     /// The web page of the selected repository's GitHub remote, or null.
@@ -316,7 +344,7 @@ public sealed partial class MainViewModel
         {
             result = await Client.AutoCleanAsync(ct);
             if (result.Cleaned.Count > 0) ApplyList((await Client.ListAsync(ct)).Repos);
-        });
+        }, stop: StopMode.None);
         RefreshVisible();
         if (result is null) return null;
         var parts = new List<string>();
@@ -334,6 +362,7 @@ public sealed partial class MainViewModel
         var failures = new List<string>();
         foreach (var repo in Repos.Where(r => r.CanPushAgain).ToList())
         {
+            if (_stopAfterThis) break;
             try { repo.Update((await Client.PushAsync(repo.Path, ct)).Inspection, null); }
             catch (EngineException e) when (e is not EngineExitedException)
             {
@@ -342,7 +371,7 @@ public sealed partial class MainViewModel
             }
         }
         if (failures.Count > 0) ErrorMessage = string.Join("\n", failures);
-    });
+    }, stop: StopMode.AfterRepository);
 
     public Task<bool> InstallAllHooksAsync() => Run("Installing commit hooks", async ct =>
     {
@@ -355,9 +384,17 @@ public sealed partial class MainViewModel
         if (failures.Count > 0) ErrorMessage = string.Join("\n", failures);
     });
 
-    /// Run without asking: Auto-Push is on and no repository is one others may hold copies of.
-    public bool RunNeedsNoQuestion => RunTargets().Count > 0 && RunTargets().All(r =>
-        r.HasRemote && r.Inspection is { } i && i.Analysis.Authors.All(a => a.Role != "kept") && !(_gitHubInfo.TryGetValue(r.Path, out var g) && (g.Forks > 0 || g.Parent is not null)));
+    /// Run without asking: Auto-Push is on and no repository is one others may hold copies of. A .mailmap push
+    /// changes nothing anyone has cloned.
+    public bool RunNeedsNoQuestion => RunTargets() is { Count: > 0 } targets
+        && targets.All(r => r.HasRemote && r.Inspection is not null && (r.UsesMailmap && !r.PushesAsIs || !OthersMayHaveCopies(r)));
 
-    public Task<bool> PushThroughProtectionAsync() => Publish("Pushing through branch protection:", (repo, ct) => Client.GitHubPushProtectedAsync(repo.Path, ct));
+    /// A GitHub repository whose forks haven't been read (signed out, offline, or just added) may have some.
+    bool OthersMayHaveCopies(RepoItemViewModel r) =>
+        r.Inspection!.KeptContributors > 0
+        || (_gitHubInfo.TryGetValue(r.Path, out var g) ? g.Forks > 0 || g.Parent is not null
+            : r.Inspection.Origin.Contains("github.com", StringComparison.OrdinalIgnoreCase));
+
+    public Task<bool> PushThroughProtectionAsync(RepoItemViewModel? target = null) =>
+        Publish("Pushing through branch protection:", (repo, ct) => Client.GitHubPushProtectedAsync(repo.Path, ct), target);
 }

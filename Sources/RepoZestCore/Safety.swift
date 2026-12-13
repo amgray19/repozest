@@ -365,7 +365,7 @@ extension Engine {
         if dest.hasSuffix(".tar") {
             let name = (repo as NSString).lastPathComponent
             try await scratch { dir in
-                try await must("tar", ["-xf", dest, "-C", dir, "./\(Self.tarLiteral(name))/.git"], shown: "tar -x (checking the backup)")
+                try await extract(dest, "./\(Self.tarLiteral(name))/.git", into: dir, shown: "tar -x (checking the backup)")
                 emptyTreeOnly = try await check("\(dir)/\(name)")
             }
         } else {
@@ -428,6 +428,7 @@ extension Engine {
         #if os(Windows)
         // FileManager.trashItem is unimplemented on Windows, and the Recycle Bin gives no reliable way back: the current folder
         // moves aside to a sibling, which comes back if the restore fails and goes to the Recycle Bin once it succeeds.
+        if backup.isArchive { try Self.checkArchivable(repo) }   // before anything moves
         var aside = original.deletingLastPathComponent().appendingPathComponent("\(original.lastPathComponent) (replaced \(Self.stamp()))")
         while fm.fileExists(atPath: aside.path) { aside = URL(fileURLWithPath: aside.path + "-1") }
         do { try fm.moveItem(at: original, to: aside); trashed = aside as NSURL }
@@ -438,8 +439,8 @@ extension Engine {
         #endif
         do {
             if backup.isArchive {
-                try await must("tar", ["-xf", backup.path, "-C", original.deletingLastPathComponent().path, "./\(Self.tarLiteral(original.lastPathComponent))"],
-                               shown: "tar -x \(backup.name)")
+                try await extract(backup.path, "./\(Self.tarLiteral(original.lastPathComponent))", into: original.deletingLastPathComponent().path,
+                                  shown: "tar -x \(backup.name)")
             } else {
                 try fm.createDirectory(at: original, withIntermediateDirectories: false)
                 #if os(Windows)

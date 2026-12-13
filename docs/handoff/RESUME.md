@@ -30,6 +30,16 @@ Copy this to the top of "Blocks" and fill it in. Get the HEAD line from `git log
 
 ## Blocks
 
+## RESUME HERE (Windows 2026-12-12, safety review fixes)
+- **Agent:** claude · claude-sonnet-5-5
+- **HEAD:** the commit holding this block · windows-handoff (pushed)
+- **In flight:** none
+- **Done this block:** fixed a Windows review's findings: a second dialog crashed the app; Run never sent ticked secrets; Stop, fork auto-push, Quit while busy, stale results, Undo confirmation, and a `;` injection into Windows Terminal. Engine: archive backups with `'` or `{a,b}` in the path; push as is now refuses ticked secrets; .mailmap push as is no longer force-pushes.
+- **Verified:** `checked:` Windows Swift and .NET suites pass; Release build clean. `reported only:` none. Window code was not exercised in the running app. Mac suite not run (engine changes in Workspace and Serve apply to Mac too).
+- **Next move:** _needs you_ (Mac session): add the same guard to the Mac app's own as-is job in `Sources/RepoZest/AppModel.swift`, which still pushes ticked secrets without saying so, and run the Mac tests.
+- **Do not stage:** `dist/`
+- **Watch out:** Windows still lacks "Undo Anyway" (needs `undo.losses` and `undo {force}` in serve) and a remembered include choice (needs `choices.include` in `list` and `repo.set {include}`). Missing Mac screens and controls are the next stage of work.
+
 ## RESUME HERE (Windows 2026-12-12, backups of non-ANSI file names)
 - **Agent:** claude · claude-sonnet-5-5
 - **HEAD:** the commit holding this block · windows-handoff (pushed)

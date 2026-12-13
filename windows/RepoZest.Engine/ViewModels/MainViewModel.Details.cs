@@ -20,7 +20,7 @@ public sealed partial class MainViewModel
     [ObservableProperty] bool _includeTags = true;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(BranchesLabel), nameof(HasBranchChoice))] IReadOnlyList<string>? _branches;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanUndo), nameof(UndoExplanation))] DateTimeOffset? _undoPoint;
-    [ObservableProperty] bool _showWorktrees;
+    public bool ShowWorktrees => SelectedRepo?.HasExtraWorktrees == true;
 
     public bool IsRewrite => CleanMethod == "rewrite";
     public bool IsMailmap => CleanMethod == "mailmap";
@@ -64,6 +64,7 @@ public sealed partial class MainViewModel
         if (await Run("Saving your choice", async ct => await Client.SetDirtyActionAsync(repo.Path, action, ct)))
             repo.DirtyAction = action;
         RaiseDirtyState();
+        RaiseCounts();
     }
 
     public string UndoExplanation => UndoPoint is { } point
@@ -78,7 +79,6 @@ public sealed partial class MainViewModel
         IncludeTags = true;
         Branches = null;
         UndoPoint = null;
-        ShowWorktrees = false;
         ClearSafety();
         ClearMore();
     }
@@ -102,7 +102,7 @@ public sealed partial class MainViewModel
             var authors = result.Inspection.Analysis.Authors;
             Authors = authors.Take(AuthorLimit).Select(Row).ToList();
             MoreAuthors = authors.Count > AuthorLimit ? $"and {authors.Count - AuthorLimit} more" : "";
-            CleanMethod = result.Choices?.Method ?? "rewrite";
+            CleanMethod = repo.Method = result.Choices?.Method ?? "rewrite";
             IncludeTags = result.Choices?.Scope?.Tags ?? true;
             Branches = result.Choices?.Scope?.Branches;
             UndoPoint = result.UndoPoint;
@@ -123,22 +123,24 @@ public sealed partial class MainViewModel
         if (repo is null || IsBusy) return;
         var branches = allBranches ? null : Branches;
         if (method == CleanMethod && tags == IncludeTags && ReferenceEquals(branches, Branches)) return;
-        await Run("Saving how to clean", async ct => await Client.RepoSetAsync(repo.Path, method, new RepoScope(branches, tags), ct));
+        if (await Run("Saving how to clean", async ct => await Client.RepoSetAsync(repo.Path, method, new RepoScope(branches, tags), ct)))
+            repo.Method = method;
         await LoadDetailsAsync();
     }
 
-    public async Task<WorktreesResult?> ListWorktreesAsync()
+    public async Task<WorktreesResult?> ListWorktreesAsync(RepoItemViewModel? target = null)
     {
-        var repo = SelectedRepo;
+        var repo = target ?? SelectedRepo;
         if (repo is null) return null;
         WorktreesResult? found = null;
-        return await Run("Looking for extra worktrees", async ct => found = await Client.WorktreesAsync(repo.Path, remove: false, ct)) ? found : null;
+        return await Run("Looking for extra worktrees", async ct => found = await Client.WorktreesAsync(repo.Path, remove: false, ct), repo) ? found : null;
     }
 
-    public async Task RemoveWorktreesAsync()
+    public async Task RemoveWorktreesAsync(RepoItemViewModel? target = null)
     {
-        var repo = SelectedRepo;
+        var repo = target ?? SelectedRepo;
         if (repo is null) return;
-        if (await Run("Removing extra worktrees", async ct => await Client.WorktreesAsync(repo.Path, remove: true, ct))) ShowWorktrees = false;
+        if (await Run("Removing extra worktrees", async ct => await Client.WorktreesAsync(repo.Path, remove: true, ct), repo, StopMode.None))
+            repo.HasExtraWorktrees = false;
     }
 }

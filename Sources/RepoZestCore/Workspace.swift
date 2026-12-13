@@ -349,8 +349,11 @@ public struct Workspace: @unchecked Sendable {
         if action != "asIs" { events.say("Profile \(p.label): commits become \(p.identity.line)") }
         events.status("Checking the remote")
         if await e.writeAccess(r) == .no { throw Failure(Self.notYours) }
-        if action == "asIs" { return try await pushAsIs(r, e, push: push, confirmPush: confirmPush, events: events) }
         let mailmap = saved?.method == "mailmap"
+        if action == "asIs" {
+            if push, !secrets.isEmpty { throw Failure("Ticked secrets aren't removed by a push as is. Untick them or choose another option for uncommitted changes.") }
+            return try await pushAsIs(r, e, push: push, force: !mailmap, confirmPush: confirmPush, events: events)
+        }
         if !secrets.isEmpty, mailmap { throw Failure("Removing secrets rewrites history: switch How to Clean to Rewrite history.") }
         var aside = false
         // Its own tasks: a stop must not kill git halfway through moving changes out of the tree or back into it.
@@ -426,18 +429,18 @@ public struct Workspace: @unchecked Sendable {
 
     /// The "Force-push as is, without cleaning" choice: nothing is rewritten, and the uncommitted changes stay where they are.
     /// Commits on the remote that this copy lacks still refuse the push.
-    private func pushAsIs(_ r: String, _ e: Engine, push: Bool, confirmPush: (@Sendable (String) async -> Bool)?,
+    private func pushAsIs(_ r: String, _ e: Engine, push: Bool, force: Bool, confirmPush: (@Sendable (String) async -> Bool)?,
                           events: CleanEvents) async throws -> CleanOutcome {
         let i = try await e.inspect(r)
         func unpushed() -> CleanOutcome { events.say("Not pushed."); return CleanOutcome(path: r, inspection: i, pushed: false, cleaned: false) }
         guard push, !i.origin.isEmpty else { return unpushed() }
-        try await e.checkRemoteNotAhead(r)
+        if force { try await e.checkRemoteNotAhead(r) }
         let big = try await e.largeFiles(r)
         if !big.isEmpty { throw PushFailure(.tooLarge, "Not pushed: \(big.map(\.path).joined(separator: ", ")) exceed GitHub's 100 MB limit.") }
         if let confirmPush, !(await confirmPush((r as NSString).lastPathComponent)) { return unpushed() }
         try await passPointOfNoReturn(events)
         events.status("Pushing")
-        let result = try await e.push(r)
+        let result = try await e.push(r, force: force)
         guard result == .ok else { throw PushFailure(result) }
         events.say("Pushed as is. This was not a verified clean.")
         return CleanOutcome(path: r, inspection: i, pushed: true, cleaned: false)

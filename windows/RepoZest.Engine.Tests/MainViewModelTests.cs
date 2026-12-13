@@ -200,7 +200,7 @@ public class MainViewModelTests
         FakeTransport? fake = null;
         var (vm, f) = Make(h =>
         {
-            h["clean"] = _ => []; // never answers on its own
+            h["preview"] = _ => []; // never answers on its own
             h["cancel"] = args =>
             {
                 fake!.Send("{\"id\":" + args.GetProperty("target").GetInt32() + ",\"error\":{\"message\":\"Stopped.\"}}");
@@ -211,11 +211,11 @@ public class MainViewModelTests
         await vm.InitializeAsync();
         vm.SelectedRepo = vm.Repos.Single(r => r.Name == "zeta");
 
-        var cleaning = vm.CleanSelectedAsync(push: false);
-        await fake.WaitForWrites(4); // hello, profiles.get, list, clean
+        var reading = vm.ShowPreviewAsync();
+        await fake.WaitForWrites(4); // hello, profiles.get, list, preview
         vm.Stop();
 
-        Assert.False(await cleaning);
+        Assert.False(await reading);
         Assert.Equal("Stopped.", vm.ErrorMessage);
         Assert.False(vm.IsBusy);
         await vm.DisposeAsync();
@@ -322,4 +322,231 @@ public class MainViewModelTests
         Assert.True(vm.ShowDetail);
         await vm.DisposeAsync();
     }
+
+    static string Fail(string code) => "{\"error\":{\"message\":\"Refused.\",\"code\":\"" + code + "\"}}";
+
+    /// Zeta with nobody else's commits, on GitHub.
+    static readonly string OnGitHub = Samples.NeedsCleaning.Replace("\"kept\"", "\"you\"").Replace("/work/remote.git", "https://github.com/sam/zeta.git");
+
+    static RepoItemViewModel Named(MainViewModel vm, string name) => vm.Repos.Single(r => r.Name == name);
+
+    [Fact]
+    public async Task RunSendsTheSecretsTickedForEachRepository()
+    {
+        var (vm, fake) = Make(h =>
+        {
+            h["secrets.scan"] = _ => ["""{"result":{"path":"C:/work/zeta","findings":[{"id":"k1","kind":"token","label":"Key","path":"a.txt","preview":"sk-..."},{"id":"k2","kind":"file","label":"Env file","path":".env","preview":""}]}}"""];
+            h["clean"] = _ => [Samples.Result(Zeta, Samples.Clean)];
+        });
+        await vm.InitializeAsync();
+        vm.SelectedRepo = Named(vm, "zeta");
+        await vm.ScanSecretsAsync();
+        vm.Secrets![1].Remove = false;
+        vm.SelectedRepo = Named(vm, "alpha");
+        Assert.Null(vm.Secrets);
+        vm.SelectedRepo = Named(vm, "zeta");
+        Assert.False(vm.Secrets![1].Remove);
+        vm.SelectedRepo = Named(vm, "alpha");
+
+        await vm.RunAsync();
+
+        Assert.Contains("\"removeSecrets\":[\"k1\"]", fake.Written.Single(l => l.Contains("\"method\":\"clean\"")));
+        await vm.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task StopDuringARunFinishesTheCurrentRepositoryFirst()
+    {
+        MainViewModel? running = null;
+        var stopping = "";
+        var (vm, fake) = Make(h =>
+        {
+            h["list"] = _ => [Samples.List((Zeta, Samples.NeedsCleaning), ("C:/work/beta", Samples.NeedsCleaning))];
+            h["clean"] = args =>
+            {
+                running!.Stop();
+                stopping = $"{running.StopText} {running.CanStop}";
+                return [Samples.Result(args.GetProperty("path").GetString()!, Samples.Clean)];
+            };
+        });
+        running = vm;
+        await vm.InitializeAsync();
+
+        Assert.True(await vm.RunAsync(), vm.ErrorMessage);
+
+        Assert.Equal("Stopping False", stopping);
+        Assert.Single(fake.Written, l => l.Contains("\"method\":\"clean\""));
+        Assert.DoesNotContain(fake.Written, l => l.Contains("\"cancel\""));
+        Assert.Equal("Stop", vm.StopText);
+        await vm.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task AnApprovedActionStaysWithItsRepositoryWhenTheSelectionMoves()
+    {
+        MainViewModel? moving = null;
+        var (vm, fake) = Make(h => h["clean"] = _ =>
+        {
+            moving!.SelectedRepo = Named(moving, "alpha");
+            return [Fail("behind")];
+        });
+        moving = vm;
+        await vm.InitializeAsync();
+        var zeta = Named(vm, "zeta");
+        vm.SelectedRepo = Named(vm, "alpha");
+
+        await vm.CleanSelectedAsync(push: true, zeta);
+
+        Assert.Contains("\"path\":\"C:/work/zeta\"", fake.Written.Last());
+        Assert.Equal("behind", zeta.RemoteGap);
+        Assert.Null(Named(vm, "alpha").RemoteGap);
+        await vm.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task ExtraWorktreesStayWithTheRepositoryThatRefused()
+    {
+        var (vm, _) = Make(h => h["clean"] = _ => [Fail("worktrees")]);
+        await vm.InitializeAsync();
+
+        await vm.CleanSelectedAsync(push: false, Named(vm, "zeta"));
+
+        Assert.False(vm.ShowWorktrees);
+        vm.SelectedRepo = Named(vm, "zeta");
+        Assert.True(vm.ShowWorktrees);
+        await vm.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AutoPushAsksWhenAGitHubRepositorysForksAreUnknown(bool known)
+    {
+        var (vm, fake) = Make(h =>
+        {
+            h["list"] = _ => [Samples.List((Zeta, OnGitHub))];
+            h["add"] = _ => ["""{"result":{"paths":["C:/work/zeta"]}}"""];
+            h["access.check"] = _ => ["""{"result":{"path":"C:/work/zeta","notYours":false,"known":true}}"""];
+            if (!known) return;
+            h["github.status"] = _ => ["""{"result":{"signedIn":true,"login":"sam","source":"token","rejected":false}}"""];
+            h["github.info"] = _ => ["""{"result":{"repos":[{"path":"C:/work/zeta","fullName":"sam/zeta","private":true,"forks":0,"parent":null,"canPush":true}]}}"""];
+        });
+        await vm.InitializeAsync();
+        Assert.False(vm.RunNeedsNoQuestion);
+
+        await vm.AddAsync([Zeta]);
+
+        Assert.Contains(fake.Written, l => l.Contains("access.check"));
+        Assert.Equal(known, vm.RunNeedsNoQuestion);
+        await vm.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task UndoForgetsTheLastCleansCheck()
+    {
+        var (vm, _) = Make(h =>
+        {
+            h["clean"] = _ => [Samples.Result(Zeta, Samples.Clean)];
+            h["undo"] = _ => [Samples.Result(Zeta, Samples.NeedsCleaning)];
+        });
+        await vm.InitializeAsync();
+        var zeta = vm.SelectedRepo = Named(vm, "zeta");
+        await vm.CleanSelectedAsync(push: false);
+        Assert.True(vm.ShowVerification);
+        zeta.RemoteGap = "rewritten";
+
+        await vm.UndoSelectedAsync();
+
+        Assert.False(vm.ShowVerification);
+        Assert.False(vm.ShowUseRemote);
+        await vm.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task TheCollaboratorNoteNeedsAPush(bool push, bool offered)
+    {
+        var (vm, _) = Make(h => h["clean"] = _ => [Samples.Result(Zeta, Samples.Clean, pushed: push)]);
+        await vm.InitializeAsync();
+
+        await vm.RunAsync(push);
+
+        Assert.Equal(offered, vm.RunPushedRewrite);
+        await vm.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task MailmapConfirmationsPromiseNoRewriteBackupOrForcePush()
+    {
+        var (vm, _) = Make();
+        await vm.InitializeAsync();
+        var zeta = Named(vm, "zeta");
+        zeta.Method = "mailmap";
+
+        Assert.Contains(".mailmap", vm.DescribeClean(zeta, push: true));
+        Assert.Contains("nothing is force-pushed", vm.DescribeClean(zeta, push: true));
+        Assert.Contains(".mailmap", vm.DescribeRun());
+        Assert.DoesNotContain("Force-pushing", vm.DescribeRun());
+        Assert.Contains("Nothing is force-pushed", vm.DescribePush(zeta));
+        await vm.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task ARunTakesAsIsRepositoriesAndLeavesOutBackedUpOnes()
+    {
+        var backedUp = Samples.NeedsCleaning.Replace("\"latestBackup\":null", "\"latestBackup\":\"backup-20261208221117Z.tar\"");
+        var dirty = Samples.NeedsCleaning.Replace("\"dirty\":false", "\"dirty\":true");
+        var (vm, _) = Make(h => h["list"] = _ => [Samples.List((Zeta, backedUp), (Alpha, dirty))]);
+        await vm.InitializeAsync();
+        Assert.Equal(0, vm.Runnable);
+
+        Named(vm, "alpha").DirtyAction = "asIs";
+        vm.SelectedRepo = Named(vm, "zeta");
+        vm.SetIncluded(true);
+
+        Assert.Equal(new[] { "zeta", "alpha" }, vm.RunTargets().Select(r => r.Name).ToArray());
+        await vm.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task RemovingARepositoryDropsItsRecycleMarkAndTheSwitchCanToo()
+    {
+        var (vm, _) = Make(h => h["remove"] = _ => ["""{"result":{"paths":[]}}"""]);
+        await vm.InitializeAsync();
+        vm.MarkRecycle([Zeta, Alpha]);
+        vm.SelectedRepo = Named(vm, "alpha");
+        Assert.True(vm.ShowRecycle);
+        vm.SetRecycleSelected(false);
+        Assert.False(vm.ShowRecycle);
+        vm.SelectedRepo = Named(vm, "zeta");
+
+        await vm.RemoveSelectedAsync();
+
+        Assert.Empty(vm.RecycleAfterPush);
+        await vm.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task ARunShowsWhyAnAsIsPushWithTickedSecretsWasRefused()
+    {
+        const string why = "Ticked secrets aren't removed by a push as is. Untick them or choose another option for uncommitted changes.";
+        var dirty = Samples.NeedsCleaning.Replace("\"dirty\":false", "\"dirty\":true");
+        var (vm, _) = Make(h =>
+        {
+            h["list"] = _ => [Samples.List((Zeta, dirty))];
+            h["clean"] = _ => [Samples.Error(why)];
+        });
+        await vm.InitializeAsync();
+        Named(vm, "zeta").DirtyAction = "asIs";
+
+        await vm.RunAsync(push: true);
+
+        Assert.Equal("zeta: " + why, vm.ErrorMessage);
+        Assert.Equal("zeta: " + why, Assert.Single(vm.RunResults).Line);
+        await vm.DisposeAsync();
+    }
+
+    [Fact]
+    public void WindowsTerminalGetsSemicolonsEscaped() => Assert.Equal(@"C:\work\a\;b", PathText.ForTerminal(@"C:\work\a;b"));
 }

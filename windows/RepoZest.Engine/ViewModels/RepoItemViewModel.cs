@@ -16,6 +16,9 @@ public static class PathText
 
     /// One spelling for comparing paths from the engine, the folder picker, and the saved list.
     public static string Key(string path) => path.Replace('\\', '/').TrimEnd('/').ToUpperInvariant();
+
+    /// Windows Terminal splits its command line at ";", even inside a quoted folder.
+    public static string ForTerminal(string folder) => folder.Replace(";", "\\;");
 }
 
 /// One row of the repository list and the data behind the detail pane.
@@ -52,11 +55,28 @@ public sealed class RepoItemViewModel(string path) : ObservableObject
         Inspection = inspection;
         Error = error;
         _pushCode = null;
+        _hasExtraWorktrees = false;
         if (inspection?.IsClean == true) _needsCombine = false;
         OnPropertyChanged(string.Empty); // every property
     }
 
-    /// "Include in the next run": the user's choice for this session, else whatever can be cleaned.
+    /// The saved How to Clean choice: rewrite or mailmap.
+    public string Method { get; set; } = "rewrite";
+    public bool UsesMailmap => Method == "mailmap";
+
+    /// A clean or combine was refused because of extra worktrees.
+    public bool HasExtraWorktrees { get => _hasExtraWorktrees; set { _hasExtraWorktrees = value; OnPropertyChanged(string.Empty); } }
+    bool _hasExtraWorktrees;
+
+    /// History moved by something other than a push: the last clean's check and remote gap no longer describe it.
+    public void ForgetLastResult() => (Verified, RemoteGap) = (null, null);
+
+    /// "Force-push as is" for uncommitted changes: nothing is cleaned, but a run still pushes it.
+    public bool PushesAsIs => !NotYours && HasRemote && DirtyAction == "asIs" && Inspection is { Dirty: true, IsClean: false };
+    public bool CanInclude => CanClean || PushesAsIs;
+
+    /// "Include in the next run": the user's choice for this session. Without one, as on the Mac, older copies and
+    /// repositories an earlier run backed up are left out.
     /// The repository's own choice about cleaning unpushed commits on a schedule; null follows the setting for all.
     public bool? AutoClean { get; set; }
 
@@ -80,7 +100,7 @@ public sealed class RepoItemViewModel(string path) : ObservableObject
     public Analysis? Verified { get => _verified; set { _verified = value; OnPropertyChanged(string.Empty); } }
     Analysis? _verified;
 
-    public bool Included => CanClean && (_include ?? OlderThan is null);
+    public bool Included => CanInclude && (_include ?? (OlderThan is null && Inspection?.LatestBackup is null));
     bool? _include;
 
     public void SetIncluded(bool on)

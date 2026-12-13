@@ -44,19 +44,24 @@ public sealed partial class MainWindow : Window
         AppWindow.SetIcon(IconPath);
         // Comma and period have no VirtualKey names, so these three are wired here.
         AddShortcut((Windows.System.VirtualKey)188, Windows.System.VirtualKeyModifiers.Control, () => OnSettings(this, new RoutedEventArgs()));
-        AddShortcut((Windows.System.VirtualKey)190, Windows.System.VirtualKeyModifiers.Control, Vm.StopAfterThisRepository);
+        AddShortcut((Windows.System.VirtualKey)190, Windows.System.VirtualKeyModifiers.Control, Vm.Stop);
         AddShortcut(Windows.System.VirtualKey.R, Windows.System.VirtualKeyModifiers.Control | Windows.System.VirtualKeyModifiers.Shift, () => OnCheckAll(this, new RoutedEventArgs()));
         ((FrameworkElement)Content).Loaded += (_, _) => ShowHelpOnFirstLaunch();
         _recheck.Tick += async (_, _) =>
         {
-            if (!Vm.IsIdle) return;
+            // A scheduled job under an open dialog would keep what the dialog approves from starting.
+            if (!Vm.IsIdle || DialogOpen) return;
             if (await Vm.AutoCleanAsync() is { } done && _notify) _tray?.Notify("RepoZest", done);
-            if (Vm.IsIdle) OnCheckAll(this, new RoutedEventArgs());
+            if (Vm.IsIdle && !DialogOpen) OnCheckAll(this, new RoutedEventArgs());
         };
         SetRecheck(LoadRecheckHours());
         _notify = ReadChoice("notify") == "1";
         AutoPushItem.IsChecked = ReadChoice("auto-push") == "1";
         Vm.SetRecycle(ReadChoice("recycle-after-push").Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        Vm.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(Vm.RecycleAfterPush)) WriteChoice("recycle-after-push", string.Join("\n", Vm.RecycleAfterPush));
+        };
         SetTray(ReadChoice("tray") == "1");
         AppWindow.Closing += OnClosingWindow;
         Closed += (_, _) => _tray?.Dispose();
@@ -140,13 +145,15 @@ public sealed partial class MainWindow : Window
     {
         var repo = Vm.SelectedRepo;
         if (repo is null) return;
-        if (await ConfirmAsync($"Push {repo.Name}?", $"RepoZest force-pushes every branch and tag to {repo.Remote} without cleaning first. Anyone with a copy may need to fetch again.", "Push"))
-            await Vm.PushSelectedAsync();
+        if (await ConfirmAsync($"Push {repo.Name}?", Vm.DescribePush(repo), "Push"))
+            await Vm.PushSelectedAsync(repo);
     }
 
     async void OnPushAgain(object sender, RoutedEventArgs e) => await Vm.PushSelectedAsync();
 
     async void OnHookToggled(object sender, RoutedEventArgs e) => await Vm.SetHookAsync(((ToggleSwitch)sender).IsOn);
+
+    void OnRecycleToggled(object sender, RoutedEventArgs e) => Vm.SetRecycleSelected(((ToggleSwitch)sender).IsOn);
 
     async void OnScanSecrets(object sender, RoutedEventArgs e) => await Vm.ScanSecretsAsync();
 
@@ -156,15 +163,15 @@ public sealed partial class MainWindow : Window
     {
         var menu = (MenuFlyout)sender!;
         menu.Items.Clear();
+        if (Vm.SelectedRepo is not { } repo) return;
         foreach (var backup in Vm.Backups)
         {
             var item = new MenuFlyoutItem { Text = backup.Title, IsEnabled = Vm.IsIdle };
             item.Click += async (_, _) =>
             {
-                var name = Vm.SelectedRepo?.Name;
-                if (await ConfirmAsync($"Replace {name} with the backup from {backup.Title}?",
+                if (await ConfirmAsync($"Replace {repo.Name} with the backup from {backup.Title}?",
                     "The current folder, including any uncommitted work, moves to the Recycle Bin, and the backup takes its place.", "Restore"))
-                    await Vm.RestoreAsync(backup);
+                    await Vm.RestoreAsync(backup, repo);
                 await Vm.LoadDetailsAsync();
             };
             menu.Items.Add(item);
@@ -345,6 +352,12 @@ public sealed partial class MainWindow : Window
 
     void Quit()
     {
+        // Close() skips AppWindow.Closing, so the same refusal is made here.
+        if (Vm.IsBusy)
+        {
+            RefuseQuit();
+            return;
+        }
         _quitting = true;
         Close();
     }
@@ -371,9 +384,14 @@ public sealed partial class MainWindow : Window
         {
             args.Cancel = true;
             _quitting = false;
-            ShowFromTray();
-            _ = ShowMessageAsync("RepoZest is busy", "Wait for the current task to finish, or choose Stop After This Repository, then quit.");
+            RefuseQuit();
         }
+    }
+
+    void RefuseQuit()
+    {
+        ShowFromTray();
+        _ = ShowMessageAsync("RepoZest is busy", "Wait for the current task to finish, or choose Stop After This Repository, then quit.");
     }
 
     /// Ethernet or Wi-Fi, whichever is up, for the backup estimate.
@@ -392,7 +410,7 @@ public sealed partial class MainWindow : Window
         {
             var terminal = new System.Diagnostics.ProcessStartInfo("wt.exe") { UseShellExecute = true };
             terminal.ArgumentList.Add("-d");
-            terminal.ArgumentList.Add(folder);
+            terminal.ArgumentList.Add(PathText.ForTerminal(folder));
             System.Diagnostics.Process.Start(terminal);
         }
         catch (System.ComponentModel.Win32Exception)
@@ -411,7 +429,7 @@ public sealed partial class MainWindow : Window
         var dialog = new ContentDialog
         {
             XamlRoot = Content.XamlRoot, Title = "Last Run Results", Content = list,
-            PrimaryButtonText = "Export Run Report...", SecondaryButtonText = "Copy Note for Collaborators",
+            PrimaryButtonText = "Export Run Report...", SecondaryButtonText = Vm.RunPushedRewrite ? "Copy Note for Collaborators" : "",
             CloseButtonText = "Done", DefaultButton = ContentDialogButton.Close,
         };
         // Wide enough that "Copy Note for Collaborators" is not cut off.
@@ -461,7 +479,7 @@ public sealed partial class MainWindow : Window
         var repo = Vm.SelectedRepo;
         if (repo is null) return;
         if (await ConfirmAsync($"Strip large files from {repo.Name}?", "RepoZest backs it up first, then removes every file over 95 MB from its entire history and pushes again. Only the backup can bring those files back.", "Strip and Push"))
-            await Vm.StripLargeFilesAsync();
+            await Vm.StripLargeFilesAsync(repo);
     }
 
     async void OnSignInHelp(object sender, RoutedEventArgs e) =>
@@ -491,7 +509,7 @@ public sealed partial class MainWindow : Window
     async void OnWorktrees(object sender, RoutedEventArgs e)
     {
         var repo = Vm.SelectedRepo;
-        if (repo is null || await Vm.ListWorktreesAsync() is not { } found) return;
+        if (repo is null || await Vm.ListWorktreesAsync(repo) is not { } found) return;
         var going = found.Worktrees.Where(w => w.Keep is null).Select(w => w.Path).ToList();
         var staying = string.Join("\n", found.Worktrees.Where(w => w.Keep is not null).Select(w => $"{w.Path}: {w.Keep}"));
         if (going.Count == 0)
@@ -503,7 +521,7 @@ public sealed partial class MainWindow : Window
             + string.Join("\n", going.Take(8)) + (going.Count > 8 ? $"\n...and {going.Count - 8} more." : "")
             + (staying.Length == 0 ? "" : "\n\nThese stay, so the backup will still be refused until you deal with them:\n" + staying);
         var title = $"Move {(going.Count == 1 ? "1 extra worktree" : $"{going.Count} extra worktrees")} of {repo.Name} to the Recycle Bin?";
-        if (await ConfirmAsync(title, body, "Move to Recycle Bin")) await Vm.RemoveWorktreesAsync();
+        if (await ConfirmAsync(title, body, "Move to Recycle Bin")) await Vm.RemoveWorktreesAsync(repo);
     }
 
     // MARK: file and list
@@ -520,8 +538,19 @@ public sealed partial class MainWindow : Window
         if (folder is not null) await Vm.SetBackupFolderAsync(folder);
     }
 
+    /// WinUI throws on a second open dialog, so they take turns.
+    readonly SemaphoreSlim _dialogTurn = new(1, 1);
+    bool DialogOpen => _dialogTurn.CurrentCount == 0;
+
+    async Task<ContentDialogResult> ShowAsync(ContentDialog dialog)
+    {
+        await _dialogTurn.WaitAsync();
+        try { return await Themed(dialog).ShowAsync(); }
+        finally { _dialogTurn.Release(); }
+    }
+
     /// A dialog is a popup, so it takes the window's theme only when told to.
-    Windows.Foundation.IAsyncOperation<ContentDialogResult> ShowAsync(ContentDialog dialog)
+    ContentDialog Themed(ContentDialog dialog)
     {
         dialog.RequestedTheme = Root.ActualTheme;
         // The backdrop is behind every window, dialog, and page (windows-ui.md). The window's own brush is already
@@ -534,7 +563,7 @@ public sealed partial class MainWindow : Window
         {
             if (Part(dialog, "CommandSpace") is Grid buttons) buttons.Background = clear;
         };
-        return dialog.ShowAsync();
+        return dialog;
     }
 
     static FrameworkElement? Part(DependencyObject root, string name)
@@ -625,8 +654,20 @@ public sealed partial class MainWindow : Window
 
     async void OnCheckAll(object sender, RoutedEventArgs e) => await Vm.CheckAllAsync();
 
+    bool _preparingRun;
+
     async void OnRun(object sender, RoutedEventArgs e)
     {
+        // The backup estimate takes a while before the dialog opens, and Ctrl+R can be pressed again meanwhile.
+        if (_preparingRun || !Vm.IsIdle) return;
+        _preparingRun = true;
+        try { await ConfirmRunAsync(); }
+        finally { _preparingRun = false; }
+    }
+
+    async Task ConfirmRunAsync()
+    {
+        var targets = Vm.RunTargets();
         var text = Vm.DescribeRun();
         if (text is null)
         {
@@ -636,10 +677,11 @@ public sealed partial class MainWindow : Window
         var push = Vm.RunCanPush;
         if (AutoPushItem.IsChecked && Vm.RunNeedsNoQuestion)
         {
-            await Vm.RunAsync(true);
+            await Vm.RunAsync(true, targets);
             ShowResultsOfSeveral();
             return;
         }
+        var title = Vm.RunTitle;
         var warnings = Vm.CloneWarnings();
         if (push && warnings.Length > 0) text += "\n\n" + warnings;
         var backups = await Vm.DescribeBackupsAsync(NetworkLink());
@@ -647,7 +689,7 @@ public sealed partial class MainWindow : Window
         var dialog = new ContentDialog
         {
             XamlRoot = Content.XamlRoot,
-            Title = Vm.RunTitle,
+            Title = title,
             Content = new TextBlock { Text = text, TextWrapping = TextWrapping.WrapWholeWords, MinWidth = push ? 540 : 0 },
             PrimaryButtonText = push ? "Clean and Push" : "Run",
             SecondaryButtonText = push ? "Clean Without Pushing" : "",
@@ -657,9 +699,8 @@ public sealed partial class MainWindow : Window
         // Three equal buttons share the width; a usual dialog cuts off "Clean Without Pushing".
         dialog.Resources["ContentDialogMaxWidth"] = 640.0;
         var answer = await ShowAsync(dialog);
-        if (answer == ContentDialogResult.Primary) await Vm.RunAsync(push);
-        else if (answer == ContentDialogResult.Secondary) await Vm.RunAsync();
-        else return;
+        if (answer == ContentDialogResult.None || !await StillIdleAsync()) return;
+        await Vm.RunAsync(push && answer == ContentDialogResult.Primary, targets);
         ShowResultsOfSeveral();
     }
 
@@ -683,21 +724,26 @@ public sealed partial class MainWindow : Window
         if (repo is null) return;
         var title = push ? $"Clean and push {repo.Name}?" : $"Clean {repo.Name}?";
         if (await ConfirmAsync(title, Vm.DescribeClean(repo, push), push ? "Clean and Push" : "Clean Now"))
-            await Vm.CleanSelectedAsync(push);
+            await Vm.CleanSelectedAsync(push, repo);
     }
 
     async void OnPreview(object sender, RoutedEventArgs e) => await Vm.ShowPreviewAsync();
 
     void OnBack(object sender, RoutedEventArgs e) => Vm.ClosePreview();
 
-    async void OnUndo(object sender, RoutedEventArgs e) => await Vm.UndoSelectedAsync();
+    async void OnUndo(object sender, RoutedEventArgs e)
+    {
+        if (Vm.SelectedRepo is not { } repo || Vm.UndoPoint is not { } point) return;
+        if (await ConfirmAsync($"Undo the clean of {repo.Name}?", Vm.DescribeUndo(point), "Undo Clean"))
+            await Vm.UndoSelectedAsync(repo);
+    }
 
     async void OnCombine(object sender, RoutedEventArgs e)
     {
         var repo = Vm.SelectedRepo;
         if (repo is null) return;
         if (await ConfirmAsync($"Combine {repo.Name} with the remote?", Vm.DescribeCombine(repo), "Combine"))
-            await Vm.CombineSelectedAsync();
+            await Vm.CombineSelectedAsync(repo);
     }
 
     // MARK: view and help
@@ -784,6 +830,12 @@ public sealed partial class MainWindow : Window
         dialog.Resources["ContentDialogMaxWidth"] = 640.0;
         tabs.Resources["PivotHeaderItemFontSize"] = 16.0;
         var chosen = await ShowAsync(dialog);
+        // Something started behind the dialog (Check Now in the notification area): keep the edits and ask again.
+        while (chosen == ContentDialogResult.Primary && !Vm.IsIdle)
+        {
+            await ShowMessageAsync("RepoZest is busy", "Another task is running, so your changes aren't saved yet. Choose Save again when it finishes.");
+            chosen = await ShowAsync(dialog);
+        }
         closeGitHub();
         if (chosen != ContentDialogResult.Primary) return;
         var edited = profiles.Result();
@@ -808,8 +860,9 @@ public sealed partial class MainWindow : Window
     async void OnClaim(object sender, RoutedEventArgs e)
     {
         var email = (string)((FrameworkElement)sender).Tag;
+        var repo = Vm.SelectedRepo;
         if (await ConfirmAsync($"Is {email} you?", "Commits from this address become yours, in every repository this profile covers.", "This Is Me"))
-            await Vm.ClaimAsync(email);
+            await Vm.ClaimAsync(email, repo);
     }
 
     void AddShortcut(Windows.System.VirtualKey key, Windows.System.VirtualKeyModifiers modifiers, Action run)
@@ -917,7 +970,15 @@ public sealed partial class MainWindow : Window
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close,
         };
-        return await ShowAsync(dialog) == ContentDialogResult.Primary;
+        return await ShowAsync(dialog) == ContentDialogResult.Primary && await StillIdleAsync();
+    }
+
+    /// A job can start while a dialog is open (Check Now in the notification area); say so, not drop what was approved.
+    async Task<bool> StillIdleAsync()
+    {
+        if (Vm.IsIdle) return true;
+        await ShowMessageAsync("RepoZest is busy", "Another task is running. Try again when it finishes.");
+        return false;
     }
 
     async Task ShowMessageAsync(string title, string body)

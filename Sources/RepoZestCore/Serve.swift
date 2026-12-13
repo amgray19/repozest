@@ -312,7 +312,7 @@ public actor Server {
             let secrets = (found[r] ?? []).filter { ticked.contains($0.id) }
             guard secrets.count == ticked.count else { throw Failure("Scan the history again before removing secrets.") }
             let o = try await ws.clean(r, push: p.push ?? false, backups: p.backup ?? true, useDirtyChoice: true, secrets: secrets, log: log, events: events)
-            if !secrets.isEmpty { found[r] = nil }
+            if !secrets.isEmpty, o.cleaned { found[r] = nil }
             return ["path": AnyResult(value: o.path), "inspection": AnyResult(value: InspectionJSON(o.inspection)), "pushed": AnyResult(value: o.pushed),
                     "cleaned": AnyResult(value: o.cleaned)]
         case "push", "largeFiles.strip":

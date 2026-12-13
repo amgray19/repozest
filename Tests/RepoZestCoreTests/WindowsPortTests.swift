@@ -354,6 +354,42 @@ func junction(_ link: String, to target: String) async throws {
     try fm.removeItem(atPath: "\(f.repo)/link")
 }
 
+@Test func aSkippedFolderNameDeeperDownIsStillCheckedForJunctions() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let fm = FileManager.default
+    for d in ["\(f.tmp)/outside", "\(f.repo)/node_modules", "\(f.repo)/lib/node_modules"] { try fm.createDirectory(atPath: d, withIntermediateDirectories: true) }
+    try await f.commit("Sole Owner", "owner@example.com", "tracked", in: f.repo)
+    try Tool.exclusive { try "x".write(toFile: "\(f.repo)/lib/node_modules/kept.js", atomically: true, encoding: .utf8) }
+    try await Fixture.git(["add", "-f", "lib/node_modules/kept.js"], in: f.repo)
+    try await junction("\(f.repo)/lib/node_modules/link", to: "\(f.tmp)/outside")
+    do { _ = try await f.engine(.archive).backup(f.repo); Issue.record("the backup ran") }
+    catch let e as Failure { #expect(e.message.contains("junction"), "\(e.message)") }
+    try fm.removeItem(atPath: "\(f.repo)/lib/node_modules/link")
+}
+
+/// No space anywhere in the path: Foundation then leaves arguments unquoted, and Git's tar would mangle these names.
+@Test(arguments: ["it's", "x{a,b}", "папка", "[ab]"])
+func archiveBackupRoundTripsAnAwkwardFolderName(_ name: String) async throws {
+    let fm = FileManager.default, source = try await Fixture.make(); defer { source.cleanup() }
+    let f = Fixture(tmp: "C:/Users/Public/rz-\(UUID().uuidString)")
+    defer { try? fm.removeItem(atPath: f.tmp) }
+    let repo = "\(f.tmp)/\(name)/\(name)"
+    try fm.createDirectory(atPath: "\(f.tmp)/\(name)", withIntermediateDirectories: true)
+    try fm.moveItem(atPath: source.repo, toPath: repo)
+    try fm.createDirectory(atPath: "\(repo)/node_modules", withIntermediateDirectories: true)
+    try Tool.exclusive {
+        try "x".write(toFile: "\(repo)/node_modules/skipped.js", atomically: true, encoding: .utf8)
+        try "y".write(toFile: "\(repo)/untracked.txt", atomically: true, encoding: .utf8)
+    }
+    let e = f.engine(.archive)
+    let dest = try await e.backup(repo)   // includes the check, which extracts .git
+    try fm.removeItem(atPath: "\(repo)/untracked.txt")
+    try await e.restore(repo, from: BackupInfo(name: (dest as NSString).lastPathComponent, path: dest))
+    #expect(fm.fileExists(atPath: "\(repo)/.git/HEAD"))
+    #expect(fm.contents(atPath: "\(repo)/untracked.txt") == Data("y".utf8))
+    #expect(!fm.fileExists(atPath: "\(repo)/node_modules/skipped.js"), "left out of the backup")
+}
+
 @Test func backupUsageNeverFollowsAJunction() async throws {
     let fm = FileManager.default
     let tmp = fm.temporaryDirectory.appendingPathComponent("rz-usage-\(UUID().uuidString)").path

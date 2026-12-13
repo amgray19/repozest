@@ -35,18 +35,25 @@ public sealed partial class MainViewModel
         _ => "Ticked items are removed in the next clean: files from every commit (your copy here stays), keys replaced with ***REMOVED***. Removing a key from history doesn't make it safe. Revoke or rotate each one.",
     };
 
-    /// The ticked secrets, sent with the next clean of the selected repository.
-    IReadOnlyList<string> TickedSecrets(RepoItemViewModel repo) =>
-        ReferenceEquals(repo, _secretsOwner) ? Secrets?.Where(s => s.Remove).Select(s => s.Id).ToList() ?? [] : [];
+    /// What each repository's last scan found, ticks included: every clean of it sends them, a run too.
+    readonly Dictionary<RepoItemViewModel, IReadOnlyList<SecretRow>> _scans = [];
+    RepoItemViewModel? _trialOwner;
 
-    RepoItemViewModel? _secretsOwner;
+    IReadOnlyList<string> TickedSecrets(RepoItemViewModel repo) =>
+        _scans.GetValueOrDefault(repo)?.Where(s => s.Remove).Select(s => s.Id).ToList() ?? [];
+
+    void ForgetScan(RepoItemViewModel repo)
+    {
+        _scans.Remove(repo);
+        if (ReferenceEquals(repo, SelectedRepo)) Secrets = null;
+    }
 
     void ClearSafety()
     {
         Hook = "none";
         HookReason = "";
         Backups = [];
-        Secrets = null;
+        Secrets = SelectedRepo is { } repo ? _scans.GetValueOrDefault(repo) : null;
         TrialResult = "";
     }
 
@@ -55,8 +62,9 @@ public sealed partial class MainViewModel
         var safety = await _client!.SafetyAsync(repo.Path);
         if (!ReferenceEquals(repo, SelectedRepo)) return;
         ShowSafety(safety);
-        // A scan belongs to the repository it ran on.
-        if (!ReferenceEquals(repo, _secretsOwner)) (Secrets, TrialResult) = (null, "");
+        // A scan and a test belong to the repository they ran on.
+        Secrets = _scans.GetValueOrDefault(repo);
+        if (!ReferenceEquals(repo, _trialOwner)) TrialResult = "";
     }
 
     void ShowSafety(SafetyResult safety)
@@ -75,15 +83,17 @@ public sealed partial class MainViewModel
             OnPropertyChanged(nameof(HookInstalled)); // put the switch back
     }
 
-    public Task<bool> RestoreAsync(BackupEntry backup)
+    public Task<bool> RestoreAsync(BackupEntry backup, RepoItemViewModel? target = null)
     {
-        var repo = SelectedRepo;
+        var repo = target ?? SelectedRepo;
         if (repo is null) return Task.FromResult(false);
         return Run($"Restoring {repo.Name} from backup", async ct =>
         {
             var result = await Client.RestoreAsync(repo.Path, backup.Path, ct);
+            repo.ForgetLastResult();
+            ForgetScan(repo);
             repo.Update(result.Inspection, null);
-        });
+        }, repo, StopMode.None);
     }
 
     public Task<bool> ScanSecretsAsync()
@@ -93,8 +103,8 @@ public sealed partial class MainViewModel
         return Run($"Scanning {repo.Name} for secrets", async ct =>
         {
             var found = await Client.ScanSecretsAsync(repo.Path, ct);
-            _secretsOwner = repo;
-            Secrets = found.Findings.Select(f => new SecretRow(f)).ToList();
+            _scans[repo] = found.Findings.Select(f => new SecretRow(f)).ToList();
+            if (ReferenceEquals(repo, SelectedRepo)) Secrets = _scans[repo];
         });
     }
 
@@ -106,7 +116,7 @@ public sealed partial class MainViewModel
         return Run($"Testing a copy of {repo.Name}", async ct =>
         {
             var t = await Client.TrialAsync(repo.Path, ct);
-            _secretsOwner ??= repo;
+            _trialOwner = repo;
             TrialResult = t.Ok
                 ? "The test copy came out exactly as listed, with no AI lines left."
                 : $"The test copy did not come out as listed: {t.Mismatches.Count} commits differ, {t.AiLinesLeft} AI lines and {t.ToClaimLeft} commits to claim left.";
