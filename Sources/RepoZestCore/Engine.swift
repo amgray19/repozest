@@ -564,7 +564,11 @@ public struct Engine: Sendable {
 
     /// `s` as a tar member or exclude pattern that matches only itself.
     static func tarLiteral(_ s: String) -> String {
+        #if os(Windows)
+        s   // --no-wildcards (Tool.tarOptions): an escaped name would match nothing
+        #else
         s.replacingOccurrences(of: #"([\\\[\]*?])"#, with: #"\\$1"#, options: .regularExpression)
+        #endif
     }
 
     /// Work-tree folders a backup leaves out, relative to the repository: dependency folders with nothing tracked in

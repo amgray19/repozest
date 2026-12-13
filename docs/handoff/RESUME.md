@@ -30,6 +30,16 @@ Copy this to the top of "Blocks" and fill it in. Get the HEAD line from `git log
 
 ## Blocks
 
+## RESUME HERE (Windows 2026-12-12, backups of non-ANSI file names)
+- **Agent:** claude · claude-sonnet-5-5
+- **HEAD:** the commit holding this block · windows-handoff (pushed)
+- **In flight:** the owner's hands-on pass with throwaway repositories
+- **Done this block:** archive backups crashed Windows' tar.exe on file names outside the ANSI code page (Cyrillic). Windows now uses Git for Windows' GNU tar with `--force-local --no-wildcards`.
+- **Verified:** `checked:` 323 Swift and 51 .NET tests pass on Windows; a throwaway repository with Cyrillic names cleans with backups on. `reported only:` none. Mac suite not run (Swift changes in Tool, Timing, Engine; no behavior change intended off Windows).
+- **Next move:** finish the hands-on pass. Then, on both platforms: add `noreply@openai.com` (Codex) to the built-in AI list if the owner says yes; and in the Combine message for a branch with nothing to replay, offer to update the branch instead of pointing to Terminal (seen when another clone had already cleaned and pushed).
+- **Do not stage:** `dist/`
+- **Watch out:** restore of an archive backup now also goes through GNU tar.
+
 ## RESUME HERE (Windows 2026-12-12, Mac Help needs the same changes)
 - **Agent:** claude · claude-sonnet-5-5
 - **HEAD:** the commit holding this block · windows-handoff (pushed)

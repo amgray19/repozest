@@ -174,7 +174,7 @@ final class Locked {
     let python = try Tool.path("python3")
     #expect(python.lowercased().hasSuffix("python.exe") && !python.lowercased().contains("windowsapps"), "\(python)")
     #expect(try Tool.path("git").lowercased().hasSuffix("git.exe"))
-    #expect(try Tool.path("tar").lowercased().hasSuffix(#"\system32\tar.exe"#), "Windows' bsdtar, not Git's GNU tar")
+    #expect(try Tool.path("tar").lowercased().hasSuffix(#"\usr\bin\tar.exe"#), "Git's GNU tar: Windows' tar.exe crashes on non-ANSI names")
     #expect(throws: Failure.self) { try Tool.path("repozest-no-such-tool") }
 }
 

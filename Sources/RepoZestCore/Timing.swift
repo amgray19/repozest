@@ -61,7 +61,7 @@ extension Engine {
                         #endif
                         let p = Process(), data = Pipe(), errors = Pipe()
                         p.executableURL = URL(fileURLWithPath: exe)
-                        p.arguments = ["-cf", "-"] + args
+                        p.arguments = Tool.tarOptions + ["-cf", "-"] + args
                         p.standardInput = FileHandle.nullDevice; p.standardOutput = data; p.standardError = errors
                         Self.written.withLock { $0[repo] = 0 }
                         defer { Self.written.withLock { $0[repo] = nil } }

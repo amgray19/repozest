@@ -73,6 +73,13 @@ public enum Tool {
     /// log.showSignature), and scanned repos are untrusted. Neither override changes commits or pushes.
     static let gitHardening = ["-c", "core.fsmonitor=false", "-c", "log.showSignature=false"]
 
+    /// GNU tar on Windows: "C:" is a drive, not a remote host, and names are names, not patterns.
+    #if os(Windows)
+    static let tarOptions = ["--force-local", "--no-wildcards"]
+    #else
+    static let tarOptions: [String] = []
+    #endif
+
     #if os(Windows)
     /// Windows Foundation before Swift 6.5 opens the file behind an atomic write (and createFile) as inheritable, so a
     /// child process started meanwhile holds it and the write fails with a sharing violation. Those writes and process
@@ -125,10 +132,15 @@ public enum Tool {
             script = name
         } else if isAbsolute(name) {
             if isProgram(name) { found = name }
-        } else if name == "tar", let root = ProcessInfo.processInfo.environment.first(where: { $0.key.uppercased() == "SYSTEMROOT" })?.value,
-                  isProgram(#"\#(root)\System32\tar.exe"#) {
-            // Windows' own bsdtar, the same tar as the Mac's. Git for Windows' GNU tar reads "C:" in a path as a remote host.
-            found = #"\#(root)\System32\tar.exe"#
+        } else if name == "tar" {
+            // Git for Windows' GNU tar. Windows' own tar.exe crashes on a file name outside the ANSI code page.
+            var root = URL(fileURLWithPath: try path("git", searching: dirs))
+            for _ in 0..<3 where found == nil {   // git.exe sits in cmd, bin, or mingw64\bin
+                root.deleteLastPathComponent()
+                let tar = root.appendingPathComponent("usr/bin/tar.exe").path
+                    .replacingOccurrences(of: "/", with: "\\")
+                if isProgram(tar) { found = tar }
+            }
         } else {
             let exts = programExtensions.contains(ext) ? [""] : programExtensions.map { "." + $0 }
             search: for d in dirs where isAbsolute(d) {
@@ -161,7 +173,7 @@ public enum Tool {
                            env: [String: String] = [:], input: Data? = nil, log: Log? = nil, errors: Log? = nil, collect: Bool = true) async throws -> (code: Int32, out: String) {
         let exe = try path(name)
         // A stalled HTTPS transfer (git has no default low-speed limit) must not hang forever; callers' own -c settings come later and win.
-        let args = name == "git" ? gitHardening + ["-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=60"] + args : args
+        let args = name == "git" ? gitHardening + ["-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=60"] + args : name == "tar" ? tarOptions + args : args
         let handle = Handle()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { done in

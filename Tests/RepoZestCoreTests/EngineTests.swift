@@ -579,3 +579,11 @@ func setOwner(_ repo: String) async throws {
     #expect(try await Fixture.git(["log", "--format=%s", "-2"], in: f.repo).split(separator: "\n").map(String.init) == ["local work", "remote work"])
     #expect(try await Tool.run("git", ["rev-parse", "--verify", "--quiet", "refs/repocleaner/aside"], in: f.repo).code != 0, "nothing left set aside")
 }
+
+/// Windows' own tar.exe crashed on a Cyrillic name, so no repository holding one could be backed up.
+@Test func archiveBackupHoldsNamesOutsideTheANSICodePageAndWithBrackets() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    for name in ["ключ.txt", "a[1].txt"] { try Tool.exclusive { try "x".write(toFile: "\(f.repo)/\(name)", atomically: true, encoding: .utf8) } }
+    let archive = try await f.engine(.archive).backup(f.repo)
+    #expect(try await Tool.run("tar", ["-tf", archive]).code == 0)
+}
