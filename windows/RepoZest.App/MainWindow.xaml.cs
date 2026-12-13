@@ -524,13 +524,9 @@ public sealed partial class MainWindow : Window
     Windows.Foundation.IAsyncOperation<ContentDialogResult> ShowAsync(ContentDialog dialog)
     {
         dialog.RequestedTheme = Root.ActualTheme;
-        // The backdrop is behind every window, dialog, and page (windows-ui.md).
-        var dark = Root.ActualTheme == ElementTheme.Dark;
-        var file = Path.Combine(AppContext.BaseDirectory, "Assets", $"backdrop-{(dark ? "dark" : "light")}.png");
-        // A solid color if the image is missing, so a dialog is never see-through.
-        dialog.Background = File.Exists(file)
-            ? new ImageBrush { ImageSource = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(file)), Stretch = Stretch.UniformToFill }
-            : new SolidColorBrush(dark ? Windows.UI.Color.FromArgb(255, 0x0B, 0x16, 0x33) : Windows.UI.Color.FromArgb(255, 0xE9, 0xF0, 0xFF));
+        // The backdrop is behind every window, dialog, and page (windows-ui.md). The window's own brush is already
+        // loaded; a new image is not, and a dialog that opens by itself after a run showed see-through.
+        dialog.Background = Root.Background;
         // One image behind the whole dialog: the template's content and button layers stay clear.
         var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         dialog.Resources["ContentDialogTopOverlay"] = clear;
