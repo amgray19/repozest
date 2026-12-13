@@ -98,7 +98,12 @@ public sealed class HelpWindow : Window
         _list.Items.Clear();
         foreach (var t in _shown)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { Icon(t.Icon, 16), new TextBlock { Text = t.Title } } };
+            // A Grid, not a horizontal StackPanel: the title gets the width left over, so a long one wraps.
+            var row = new Grid { ColumnSpacing = 10, Padding = new Thickness(0, 6, 0, 6), ColumnDefinitions = { new() { Width = GridLength.Auto }, new() } };
+            var title = new TextBlock { Text = t.Title, TextWrapping = TextWrapping.WrapWholeWords, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(title, 1);
+            row.Children.Add(Icon(t.Icon, 16));
+            row.Children.Add(title);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(row, t.Title);
             _list.Items.Add(row);
         }
@@ -121,6 +126,9 @@ public sealed class HelpWindow : Window
                 _page.Children.Add(new TextBlock { Text = block[3..], FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.WrapWholeWords });
             else if (block.StartsWith("| "))
                 _page.Children.Add(Keys(block));
+            else if (block.StartsWith("- "))
+                foreach (var line in block.Split('\n'))
+                    _page.Children.Add(Paragraph("\u2022  " + line[2..]));
             else
                 _page.Children.Add(Paragraph(block));
         }

@@ -244,6 +244,22 @@ When a repository has forks or other people's commits, RepoZest warns you before
 
 RepoZest recognizes AI tools by their bot addresses and GitHub bot names, never by a person's name, so a person named Claude keeps their credit. Settings > Cleaning lists the tools it recognizes.
 
+Built in:
+
+- Claude Code
+- GitHub Copilot
+- Cursor
+- Aider
+- Google Jules
+- Gemini Code Assist
+- Devin
+
+Added by RepoZest's list of new AI tools, when that setting is on:
+
+- Claude (GitHub app)
+- OpenAI Codex
+- Cursor (background agents)
+
 **Also Treat as AI** adds your own entries: any author or co-author containing the text, case ignored, is treated as an AI tool.
 
 **Use RepoZest's list of new AI tools** checks RepoZest's GitHub repository once a day for AI tools added since this version. Only exact bot addresses and GitHub [bot] names are used, and the preview shows every change before a clean.

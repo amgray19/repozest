@@ -30,6 +30,16 @@ Copy this to the top of "Blocks" and fill it in. Get the HEAD line from `git log
 
 ## Blocks
 
+## RESUME HERE (Windows 2026-12-12, Help topic names and AI tool list)
+- **Agent:** claude · claude-sonnet-5-5
+- **HEAD:** the commit holding this block · windows-handoff (pushed)
+- **In flight:** the owner's hands-on pass; check 1 (main window and Help) done apart from these two fixes
+- **Done this block:** long Help topic names wrap; AI Tools Recognized lists the tools as bullets (Windows Help only).
+- **Verified:** `checked:` 322 Swift and 51 .NET tests pass before these edits; the app builds with no warnings after them. `reported only:` the owner found the rest of the main window and Help good.
+- **Next move:** confirm the two Help fixes, then tray menu and notifications.
+- **Do not stage:** `dist/`
+- **Watch out:** the tool list is typed by hand from `Rules.builtInAI` and `ai-identities.json`; update it when either changes. `HelpView.swift` does not have the list, so a Mac session should add it or decide not to.
+
 ## RESUME HERE (Windows 2026-12-12, dialogs and Help on the backdrop)
 - **Agent:** claude · claude-sonnet-5-5
 - **HEAD:** the commit holding this block · windows-handoff (pushed)
