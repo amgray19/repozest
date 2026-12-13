@@ -124,6 +124,16 @@ public enum Tool {
 
     public static func path(_ name: String) throws -> String { try path(name, searching: dirs) }
 
+    /// The one place tar may come from: <Git>\usr\bin, for a git.exe in <Git>\cmd, \bin, or an environment folder such as \ucrt64\bin. Never a search upward,
+    /// which would reach folders other users can write to.
+    static func gitTar(beside git: String) -> String? {
+        var parts = git.replacingOccurrences(of: "/", with: "\\").split(separator: "\\", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count > 2, ["cmd", "bin"].contains(parts[parts.count - 2].lowercased()) else { return nil }
+        parts.removeLast(2)
+        if ["ucrt64", "mingw64", "mingw32", "clang64", "clangarm64"].contains(parts.last?.lowercased() ?? "") { parts.removeLast() }
+        return (parts + ["usr", "bin", "tar.exe"]).joined(separator: "\\")
+    }
+
     static func path(_ name: String, searching dirs: [String]) throws -> String {
         let name = name == "python3" ? "python" : name   // python.org's installer has no python3.exe
         let ext = (name as NSString).pathExtension.lowercased()
@@ -134,13 +144,7 @@ public enum Tool {
             if isProgram(name) { found = name }
         } else if name == "tar" {
             // Git for Windows' GNU tar. Windows' own tar.exe crashes on a file name outside the ANSI code page.
-            var root = URL(fileURLWithPath: try path("git", searching: dirs))
-            for _ in 0..<3 where found == nil {   // git.exe sits in cmd, bin, or mingw64\bin
-                root.deleteLastPathComponent()
-                let tar = root.appendingPathComponent("usr/bin/tar.exe").path
-                    .replacingOccurrences(of: "/", with: "\\")
-                if isProgram(tar) { found = tar }
-            }
+            if let tar = gitTar(beside: try path("git", searching: dirs)), isProgram(tar) { found = tar }
         } else {
             let exts = programExtensions.contains(ext) ? [""] : programExtensions.map { "." + $0 }
             search: for d in dirs where isAbsolute(d) {
@@ -174,6 +178,8 @@ public enum Tool {
         let exe = try path(name)
         // A stalled HTTPS transfer (git has no default low-speed limit) must not hang forever; callers' own -c settings come later and win.
         let args = name == "git" ? gitHardening + ["-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=60"] + args : name == "tar" ? tarOptions + args : args
+        // Git's tar would otherwise "restore" a symlink as a copy of whatever it points to, even outside the repository.
+        let env = name == "tar" ? env.merging(["MSYS": "winsymlinks:nativestrict"]) { $1 } : env
         let handle = Handle()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { done in

@@ -402,3 +402,26 @@ func junction(_ link: String, to target: String) async throws {
     #expect(FileManager.default.contents(atPath: "\(dir)/ключ.env") == Data("a\nb".utf8))
     #expect(throws: (any Error).self) { try createExclusive("\(dir)/ключ.env", mode: 0o600) }
 }
+
+#if os(Windows)
+@Test func tarComesOnlyFromTheGitFolder() {
+    let tar = #"C:\Git\usr\bin\tar.exe"#
+    for git in [#"C:\Git\cmd\git.exe"#, #"C:\Git\bin\git.exe"#, #"C:\Git\mingw64\bin\git.exe"#, #"C:\Git\ucrt64\bin\git.exe"#] { #expect(Tool.gitTar(beside: git) == tar) }
+    #expect(Tool.gitTar(beside: #"C:\tools\git.exe"#) == nil)
+}
+
+@Test func tarRestoresALinkAsALinkAndNeverCopiesItsTarget() async throws {
+    let fm = FileManager.default, root = fm.temporaryDirectory.appendingPathComponent("rz-link-\(UUID().uuidString)")
+    defer { try? fm.removeItem(at: root) }
+    let repo = root.appendingPathComponent("repo"), out = root.appendingPathComponent("out")
+    try fm.createDirectory(at: repo, withIntermediateDirectories: true)
+    try fm.createDirectory(at: out, withIntermediateDirectories: true)
+    try Tool.exclusive { try "secret".write(to: root.appendingPathComponent("outside.txt"), atomically: true, encoding: .utf8) }
+    try fm.createSymbolicLink(atPath: repo.appendingPathComponent("link").path, withDestinationPath: "../outside.txt")
+    let tar = root.appendingPathComponent("a.tar").path
+    #expect(try await Tool.run("tar", ["-cf", tar, "-C", root.path, "./repo"]).code == 0)
+    #expect(try await Tool.run("tar", ["-xf", tar, "-C", out.path]).code == 0)
+    let restored = out.appendingPathComponent("repo/link").path
+    #expect(try fm.attributesOfItem(atPath: restored)[.type] as? FileAttributeType == .typeSymbolicLink)
+}
+#endif
