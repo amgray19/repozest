@@ -30,6 +30,20 @@ Copy this to the top of "Blocks" and fill it in. Get the HEAD line from `git log
 
 ## Blocks
 
+## RESUME HERE (Windows 2026-12-12, Mac Help needs the same changes)
+- **Agent:** claude · claude-sonnet-5-5
+- **HEAD:** the commit holding this block · windows-handoff (pushed)
+- **In flight:** the owner's hands-on pass on Windows
+- **Done this block:** Windows Help bulleted lists are indented.
+- **Verified:** `checked:` the app builds with no warnings. `reported only:` none; the indent has not been seen.
+- **Next move:** Mac session, update `Sources/RepoZest/HelpView.swift` (owner asked 2026-12-12):
+  1. Under AI Tools Recognized, after "Settings > Cleaning lists the tools it recognizes.", add the two bulleted lists exactly as in `docs/design/windows-help.md` ("Built in" and the published-list tools).
+  2. Indent bulleted lists.
+  3. Check that long topic names, such as the one for the menu bar, Finder, and Terminal, are not cut off in the Help sidebar (they were on Windows).
+  Changing the Help string also means updating the string catalog and translations (`scripts/strings.py --check`).
+- **Do not stage:** `dist/`
+- **Watch out:** the tool list is typed by hand from `Rules.builtInAI` and `ai-identities.json`.
+
 ## RESUME HERE (Windows 2026-12-12, Help topic names and AI tool list)
 - **Agent:** claude · claude-sonnet-5-5
 - **HEAD:** the commit holding this block · windows-handoff (pushed)
