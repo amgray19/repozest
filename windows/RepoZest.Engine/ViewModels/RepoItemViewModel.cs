@@ -55,6 +55,7 @@ public sealed class RepoItemViewModel(string path) : ObservableObject
         Inspection = inspection;
         Error = error;
         _pushCode = null;
+        _working = null;
         _hasExtraWorktrees = false;
         if (inspection?.IsClean == true) _needsCombine = false;
         OnPropertyChanged(string.Empty); // every property
@@ -69,18 +70,34 @@ public sealed class RepoItemViewModel(string path) : ObservableObject
     bool _hasExtraWorktrees;
 
     /// History moved by something other than a push: the last clean's check and remote gap no longer describe it.
-    public void ForgetLastResult() => (Verified, RemoteGap) = (null, null);
+    public void ForgetLastResult() => (Verified, RemoteGap, Outcome) = (null, null, null);
+
+    /// The step running on this repository right now.
+    public string? Working { get => _working; set { _working = value; OnPropertyChanged(string.Empty); } }
+    string? _working;
+
+    /// How the last run left it ("Pushed", "Cleaned, not pushed"): the Mac's Done and Skipped statuses.
+    public string? Outcome { get => _outcome; set { _outcome = value; OnPropertyChanged(string.Empty); } }
+    string? _outcome;
+
+    public bool Skipped => Outcome is { } o && HasRemote && o.EndsWith("not pushed", StringComparison.Ordinal);
 
     /// "Force-push as is" for uncommitted changes: nothing is cleaned, but a run still pushes it.
     public bool PushesAsIs => !NotYours && HasRemote && DirtyAction == "asIs" && Inspection is { Dirty: true, IsClean: false };
-    public bool CanInclude => CanClean || PushesAsIs;
+    public bool CanInclude => PushOnly ? !NotYours && HasRemote
+        : CanClean || PushesAsIs || (_include == true && !NotYours && Inspection is { Dirty: false });
 
-    /// "Include in the next run": the user's choice for this session. Without one, as on the Mac, older copies and
-    /// repositories an earlier run backed up are left out.
     /// The repository's own choice about cleaning unpushed commits on a schedule; null follows the setting for all.
     public bool? AutoClean { get; set; }
 
-    /// Set when a push or clean found the remote ahead: "behind" or "rewritten".
+    /// The id of the profile the engine resolves this repository to.
+    public string? ProfileID { get; set; }
+
+    /// The toolbar's Push Only mode: a run only pushes.
+    public bool PushOnly { get => _pushOnly; set { _pushOnly = value; OnPropertyChanged(string.Empty); } }
+    bool _pushOnly;
+
+    /// Set when a push or clean found the remote ahead: "behind", "rewritten", or "diverged".
     public string? RemoteGap
     {
         get => _remoteGap;
@@ -100,14 +117,23 @@ public sealed class RepoItemViewModel(string path) : ObservableObject
     public Analysis? Verified { get => _verified; set { _verified = value; OnPropertyChanged(string.Empty); } }
     Analysis? _verified;
 
-    public bool Included => CanInclude && (_include ?? (OlderThan is null && Inspection?.LatestBackup is null));
+    /// The sidebar and Next Run checkbox: the saved choice, else as on the Mac, where older copies and repositories an
+    /// earlier run backed up are left out.
+    public bool IsTicked => !NotYours && (_include ?? (OlderThan is null && (PushOnly || Inspection is { IsClean: false, LatestBackup: null })));
+    public bool CanTick => !NotYours && !Busy;
+
+    /// Something is running, so the choice can't be changed.
+    public bool Busy { get => _busy; set { _busy = value; OnPropertyChanged(nameof(CanTick)); } }
+    bool _busy;
+    public string IncludeLabel => $"Include {Name} in the next run";
+
+    /// Ticked, and a run has something to do with it.
+    public bool Included => IsTicked && CanInclude;
     bool? _include;
 
-    public void SetIncluded(bool on)
-    {
-        _include = on;
-        OnPropertyChanged(string.Empty);
-    }
+    public bool? SavedInclude { get => _include; set { _include = value; OnPropertyChanged(string.Empty); } }
+
+    public void SetIncluded(bool on) => SavedInclude = on;
 
     string? _pushCode, _pushMessage;
 
@@ -131,27 +157,46 @@ public sealed class RepoItemViewModel(string path) : ObservableObject
         : Inspection.Dirty ? RepoStatus.Problem
         : RepoStatus.NeedsCleaning;
 
-    public bool IsChecking => Status == RepoStatus.Checking;
-    public bool IsClean => Status == RepoStatus.Clean;
-    public bool IsNeedsCleaning => Status == RepoStatus.NeedsCleaning && !NotYours && OlderThan is null;
-    public bool IsNotYours => Status == RepoStatus.NeedsCleaning && NotYours;
-    public bool IsOlderCopy => Status == RepoStatus.NeedsCleaning && !NotYours && OlderThan is not null;
+    public bool IsWorking => Working is not null;
+    bool Unreadable => Status == RepoStatus.Problem && Inspection is null;
+    public bool NeedsYou => !IsWorking && (PushFailed || RemoteGap is not null || Unreadable);
+    bool Settled => !IsWorking && !PushFailed;
+    bool Plain => Settled && RemoteGap is null && Outcome is null;
+
+    public bool IsBehind => Settled && RemoteGap == "behind";
+    public bool IsRewrittenElsewhere => Settled && RemoteGap == "rewritten";
+    public bool IsDiverged => Settled && RemoteGap == "diverged";
+    public bool IsDone => Settled && RemoteGap is null && Outcome is not null && !Skipped;
+    public bool IsSkipped => Settled && RemoteGap is null && Skipped;
+
+    public bool IsChecking => Plain && Status == RepoStatus.Checking;
+    public bool IsClean => Plain && Status == RepoStatus.Clean;
+    public bool IsNeedsCleaning => Plain && Status == RepoStatus.NeedsCleaning && !NotYours && OlderThan is null && IsTicked;
+    public bool IsExcluded => Plain && Status == RepoStatus.NeedsCleaning && !NotYours && OlderThan is null && !IsTicked;
+    public bool IsNotYours => Plain && Status == RepoStatus.NeedsCleaning && NotYours;
+    public bool IsOlderCopy => Plain && Status == RepoStatus.NeedsCleaning && !NotYours && OlderThan is not null;
     public bool IsProblem => Status == RepoStatus.Problem;
 
     /// Uncommitted changes and an unreadable repository are both a problem, but the Mac draws them differently.
-    public bool IsDirty => Status == RepoStatus.Problem && Inspection is not null;
-    public bool IsStopped => Status == RepoStatus.Problem && Inspection is null;
+    public bool IsDirty => Plain && Status == RepoStatus.Problem && Inspection is not null;
+    public bool IsStopped => !IsWorking && (PushFailed || (RemoteGap is null && Unreadable));
 
-    bool Unclean => _pushCode is null && Status == RepoStatus.NeedsCleaning;
+    /// The sidebar's Needs Cleaning filter.
+    public bool WantsCleaning => Plain && Inspection is { IsClean: false } && !NotYours && OlderThan is null;
 
-    public string StatusText => Unclean && NotYours ? "Not yours" : Unclean && OlderThan is not null ? "Older copy" : _pushCode switch
+    public string StatusText => Working ?? (PushFailed ? _pushCode switch
     {
         "tooLarge" => "A file is too large for GitHub",
         "protected" => "Branch protection blocked the push",
         "auth" => "Git couldn't sign in to GitHub",
-        "pushFailed" => "Push failed",
-        _ => ReadStatusText,
-    };
+        _ => "Push failed",
+    } : RemoteGap switch
+    {
+        "behind" => "The remote has newer commits",
+        "rewritten" => "Already cleaned from another copy",
+        "diverged" => "Changed here and on the remote",
+        _ => Outcome ?? (IsNotYours ? "Not yours" : IsOlderCopy ? "Older copy" : IsExcluded ? "Not in the next run" : ReadStatusText),
+    });
 
     string ReadStatusText => Status switch
     {
@@ -161,16 +206,28 @@ public sealed class RepoItemViewModel(string path) : ObservableObject
         _ => Inspection is null ? "Stopped" : "Uncommitted changes",
     };
 
-    public string StatusDetail => Unclean && NotYours ? "The remote doesn't accept pushes from you, so this is someone else's project. RepoZest never rewrites or pushes it."
-        : Unclean && OlderThan is { } live ? $"Another copy in your list, {live}, is up to date with the same remote. Clean that one instead."
-        : _pushCode switch
+    public string StatusDetail => Working is not null ? "Keep RepoZest open until this finishes." : PushFailed ? _pushCode switch
     {
         "tooLarge" => "GitHub rejects files over 100 MB. Strip files over 95 MB from the history, then push again.",
         "protected" => "Allow force pushes for this repository on GitHub, push again, then turn protection back on.",
         "auth" => "Run gh auth login in Terminal or add an SSH key, then push again.",
-        "pushFailed" => _pushMessage!,
-        _ => ReadStatusDetail,
+        _ => _pushMessage!,
+    } : RemoteGap switch
+    {
+        "behind" => "Update from the remote to bring this copy up to date, then clean. Nothing here is lost.",
+        "rewritten" => "The remote has the same files with cleaned history, so this copy is out of date. Use the remote's version instead of cleaning again.",
+        "diverged" => "A branch has commits both here and on the remote. Combine with the remote to keep both, then clean again.",
+        _ => Outcome is not null ? OutcomeDetail
+            : IsNotYours ? "The remote doesn't accept pushes from you, so this is someone else's project. RepoZest never rewrites or pushes it."
+            : IsOlderCopy ? $"Another copy in your list, {OlderThan}, is up to date with the same remote. Clean that one instead."
+            : ReadStatusDetail,
     };
+
+    string OutcomeDetail => !HasRemote ? "There's no origin remote, so nothing was pushed."
+        : Outcome == "Pushed as is" ? "Pushed from this PC. This was not a verified clean."
+        : Outcome == "Left as is, not pushed" ? "Nothing was cleaned or pushed."
+        : Skipped ? "The clean history is only on this PC. Push it when you're ready."
+        : "The clean history is on the remote.";
 
     string ReadStatusDetail => Status switch
     {

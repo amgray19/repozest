@@ -161,8 +161,19 @@ public sealed class ServeClient : IAsyncDisposable
 
     public Task<TrialOutcome> TrialAsync(string path, CancellationToken ct = default) => CallAsync<TrialOutcome>("trial", new { path }, ct);
 
-    public Task<UndoResult> UndoAsync(string path, CancellationToken ct = default) =>
-        CallAsync<UndoResult>("undo", new { path }, ct);
+    public Task<UndoResult> UndoAsync(string path, CancellationToken ct = default, bool force = false) =>
+        CallAsync<UndoResult>("undo", new { path, force }, ct);
+
+    public Task<UndoLosses> UndoLossesAsync(string path, CancellationToken ct = default) => CallAsync<UndoLosses>("undo.losses", new { path }, ct);
+
+    public Task SetIncludeAsync(string path, bool include, CancellationToken ct = default) =>
+        CallAsync<JsonElement>("repo.set", new { path, include }, ct);
+
+    public Task<RunPlan> RunPlanAsync(IReadOnlyList<string> paths, bool pushOnly, CancellationToken ct = default) =>
+        CallAsync<RunPlan>("run.plan", new { paths, pushOnly }, ct);
+
+    public Task<HooksResult> ApplyHooksAsync(bool? on = null, CancellationToken ct = default) =>
+        CallAsync<HooksResult>("hooks.apply", on is null ? new { } : (object)new { on }, ct);
 
     public Task<CombineResult> CombineAsync(string path, bool backup = true, CancellationToken ct = default) =>
         CallAsync<CombineResult>("combine", new { path, backup }, ct);

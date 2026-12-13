@@ -258,7 +258,7 @@ public class MainViewModelTests
     [Fact]
     public async Task ConfirmationsStateWhatWillHappen()
     {
-        var (vm, _) = Make();
+        var (vm, _) = Make(h => h["run.plan"] = _ => [Plan("rewrite", forcePushes: 1, safetyCopies: 1)]);
         await vm.InitializeAsync();
         var zeta = vm.Repos.Single(r => r.Name == "zeta");
 
@@ -268,7 +268,8 @@ public class MainViewModelTests
         Assert.Contains("Nothing is pushed", clean);
         Assert.Contains("undo point", clean);
         Assert.Contains("force-push every branch and tag to /work/remote.git", push);
-        Assert.Equal("Each one gets a safety copy before it changes (a backup when backups are on, and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends.", vm.DescribeRun());
+        var plan = await vm.PlanRunAsync(vm.RunTargets(), false);
+        Assert.Equal("Each one gets a safety copy before it changes (a backup and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends.", MainViewModel.PlanIntro(plan!));
         await vm.DisposeAsync();
     }
 
@@ -299,7 +300,7 @@ public class MainViewModelTests
         var (vm, _) = Make(h => h["list"] = _ => [Samples.List((Alpha, Samples.Clean))]);
         await vm.InitializeAsync();
 
-        Assert.Null(vm.DescribeRun());
+        Assert.Empty(vm.RunTargets()); // the window asks for no plan
         await vm.DisposeAsync();
     }
 
@@ -316,7 +317,7 @@ public class MainViewModelTests
         Assert.True(await vm.ShowPreviewAsync());
         Assert.True(vm.ShowPreviewPage);
         Assert.False(vm.ShowDetail);
-        Assert.Equal("1 commit would change", vm.PreviewTitle);
+        Assert.StartsWith("1 commit changes.", vm.PreviewSubtitle);
 
         vm.ClosePreview();
         Assert.True(vm.ShowDetail);
@@ -432,12 +433,12 @@ public class MainViewModelTests
             h["github.info"] = _ => ["""{"result":{"repos":[{"path":"C:/work/zeta","fullName":"sam/zeta","private":true,"forks":0,"parent":null,"canPush":true}]}}"""];
         });
         await vm.InitializeAsync();
-        Assert.False(vm.RunNeedsNoQuestion);
+        Assert.False(vm.NeedsNoQuestion(vm.RunTargets()));
 
         await vm.AddAsync([Zeta]);
 
         Assert.Contains(fake.Written, l => l.Contains("access.check"));
-        Assert.Equal(known, vm.RunNeedsNoQuestion);
+        Assert.Equal(known, vm.NeedsNoQuestion(vm.RunTargets()));
         await vm.DisposeAsync();
     }
 
@@ -479,16 +480,17 @@ public class MainViewModelTests
     [Fact]
     public async Task MailmapConfirmationsPromiseNoRewriteBackupOrForcePush()
     {
-        var (vm, _) = Make();
+        var (vm, _) = Make(h => h["run.plan"] = _ => [Plan("mailmapOnly", plainPushes: 1)]);
         await vm.InitializeAsync();
         var zeta = Named(vm, "zeta");
         zeta.Method = "mailmap";
 
         Assert.Contains(".mailmap", vm.DescribeClean(zeta, push: true));
         Assert.Contains("nothing is force-pushed", vm.DescribeClean(zeta, push: true));
-        Assert.Contains(".mailmap", vm.DescribeRun());
-        Assert.DoesNotContain("Force-pushing", vm.DescribeRun());
-        Assert.Contains("Nothing is force-pushed", vm.DescribePush(zeta));
+        var plan = await vm.PlanRunAsync([zeta], false);
+        Assert.Contains(".mailmap", MainViewModel.PlanIntro(plan!));
+        Assert.DoesNotContain("Force-pushing", MainViewModel.PlanIntro(plan!));
+        Assert.Equal("Push", MainViewModel.PlanPushLabel(plan! with { ForcePushes = 0 }));
         await vm.DisposeAsync();
     }
 
@@ -549,4 +551,36 @@ public class MainViewModelTests
 
     [Fact]
     public void WindowsTerminalGetsSemicolonsEscaped() => Assert.Equal(@"C:\work\a\;b", PathText.ForTerminal(@"C:\work\a;b"));
+
+    static string Plan(string summary, int forcePushes = 0, int plainPushes = 0, int safetyCopies = 0) =>
+        $$$"""{"result":{"jobs":[],"summary":"{{{summary}}}","safetyCopies":{{{safetyCopies}}},"rewrites":{{{safetyCopies}}},"forcePushes":{{{forcePushes}}},"plainPushes":{{{plainPushes}}},"mailmapCleans":0,"cleans":false,"backupsEnabled":true}}""";
+
+    [Fact]
+    public async Task TickingARowIsSavedAndPushOnlyIncludesACleanRepository()
+    {
+        var (vm, fake) = Make(h => h["repo.set"] = _ => ["""{"result":{}}"""]);
+        await vm.InitializeAsync();
+        var zeta = vm.Repos.Single(r => r.Name == "zeta");
+
+        await vm.SetIncludedAsync(zeta, false);
+
+        Assert.False(zeta.IsTicked);
+        Assert.Equal("Not in the next run", zeta.StatusText);
+        Assert.Contains("\"include\":false", fake.Written.Last(l => l.Contains("repo.set")));
+        Assert.Equal(0, vm.Runnable);
+        await vm.DisposeAsync();
+    }
+
+    [Fact]
+    public void TheRunSheetWordsFollowTheEnginesPlan()
+    {
+        var rewrite = new RunPlan([], "rewrite", 1, 1, 1, 0, 0, true, true);
+        var push = new RunPlan([new("repo", "push", "", false)], "mixed", 0, 0, 1, 0, 0, false, true);
+
+        Assert.Equal("Clean and Force-Push", MainViewModel.PlanPushLabel(rewrite));
+        Assert.Contains("a backup and a 7-day undo point", MainViewModel.PlanIntro(rewrite));
+        Assert.Equal("Force-Push", MainViewModel.PlanPushLabel(push));
+        Assert.Contains("A push on its own takes no safety copy.", MainViewModel.PlanIntro(push));
+    }
+
 }

@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Input;
 using RepoZest.Engine;
 using RepoZest.Engine.ViewModels;
@@ -26,8 +27,15 @@ public sealed partial class MainWindow : Window
         AppWindow.TitleBar.ButtonBackgroundColor = Microsoft.UI.Colors.Transparent;
         AppWindow.TitleBar.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
         var scale = GetDpiForWindow(WindowNative.GetWindowHandle(this)) / 96.0;
-        AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(1280 * scale), (int)(780 * scale)));
-        HelpWindow.KeepAtLeast(AppWindow, (int)(900 * scale), (int)(620 * scale));
+        FitWorkArea(scale);
+        Vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainViewModel.LogExpanded)) FitWorkArea(scale, resize: false);
+            if (e.PropertyName == nameof(MainViewModel.Share)) DrawShare();
+            if (e.PropertyName == nameof(MainViewModel.AutoPush)) WriteChoice("auto-push", Vm.AutoPush ? "1" : "0");
+        };
+        Root.ActualThemeChanged += (_, _) => DrawShare();
+        HelpWindow.KeepAtLeast(AppWindow, () => Smallest(scale));
         Closed += (_, _) => _ = Vm.DisposeAsync().AsTask();
         Vm.PropertyChanged += (_, e) =>
         {
@@ -56,7 +64,7 @@ public sealed partial class MainWindow : Window
         };
         SetRecheck(LoadRecheckHours());
         _notify = ReadChoice("notify") == "1";
-        AutoPushItem.IsChecked = ReadChoice("auto-push") == "1";
+        Vm.AutoPush = ReadChoice("auto-push") == "1";
         Vm.SetRecycle(ReadChoice("recycle-after-push").Split('\n', StringSplitOptions.RemoveEmptyEntries));
         Vm.PropertyChanged += (_, args) =>
         {
@@ -80,9 +88,96 @@ public sealed partial class MainWindow : Window
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     static extern uint GetDpiForWindow(nint window);
 
-    // MARK: the Mac's extras
+    // MARK: the window's size
 
-    void OnFilter(object sender, RoutedEventArgs e) => Vm.FilterIndex = int.Parse((string)((FrameworkElement)sender).Tag);
+    Windows.Graphics.RectInt32 WorkArea =>
+        Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea;
+
+    /// 900 by 620, or 1240 wide with the console open, but never more than the screen has room for.
+    Windows.Graphics.SizeInt32 Smallest(double scale) => new(
+        Math.Min((int)((Vm.LogExpanded ? 1240 : 900) * scale), WorkArea.Width), Math.Min((int)(620 * scale), WorkArea.Height));
+
+    /// Opens at 1280 by 780, or grows to the smallest size, and moves back inside the work area.
+    void FitWorkArea(double scale, bool resize = true)
+    {
+        if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter { State: not Microsoft.UI.Windowing.OverlappedPresenterState.Restored }) return;
+        var area = WorkArea;
+        var least = Smallest(scale);
+        var width = resize ? Math.Min((int)(1280 * scale), area.Width) : Math.Max(AppWindow.Size.Width, least.Width);
+        var height = resize ? Math.Min((int)(780 * scale), area.Height) : Math.Max(AppWindow.Size.Height, least.Height);
+        var x = Math.Clamp(AppWindow.Position.X, area.X, Math.Max(area.X, area.X + area.Width - width));
+        var y = Math.Clamp(AppWindow.Position.Y, area.Y, Math.Max(area.Y, area.Y + area.Height - height));
+        AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(x, y, width, height));
+    }
+
+    // MARK: the sidebar
+
+    void OnOpenTerminal(object sender, RoutedEventArgs e)
+    {
+        if (Vm.SelectedRepo is { } repo) OpenTerminal(repo.DisplayPath);
+    }
+
+    /// The working icon turns, unless Windows' animation effects are off.
+    void OnSpin(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement icon || !new Windows.UI.ViewManagement.UISettings().AnimationsEnabled) return;
+        var turn = new RotateTransform();
+        (icon.RenderTransform, icon.RenderTransformOrigin) = (turn, new Windows.Foundation.Point(0.5, 0.5));
+        var spin = new DoubleAnimation { From = 0, To = 360, Duration = new Duration(TimeSpan.FromSeconds(1.5)), RepeatBehavior = RepeatBehavior.Forever };
+        Storyboard.SetTarget(spin, turn);
+        Storyboard.SetTargetProperty(spin, "Angle");
+        new Storyboard { Children = { spin } }.Begin();
+    }
+
+    void OnFiltersOpening(object? sender, object e)
+    {
+        var menu = (MenuFlyout)sender!;
+        menu.Items.Clear();
+        foreach (var (index, profile, label) in Vm.FilterChoices())
+        {
+            if (index == 6 && !menu.Items.OfType<MenuFlyoutSeparator>().Any()) menu.Items.Add(new MenuFlyoutSeparator());
+            var item = new RadioMenuFlyoutItem { Text = label, GroupName = "filter", IsChecked = Vm.IsFilter(index, profile) };
+            item.Click += (_, _) => Vm.SetFilter(index, profile);
+            menu.Items.Add(item);
+        }
+    }
+
+    void OnShowAll(object sender, RoutedEventArgs e) => Vm.ShowAll();
+
+    async void OnRowInclude(object sender, RoutedEventArgs e)
+    {
+        if (sender is CheckBox { DataContext: RepoItemViewModel repo } box) await Vm.SetIncludedAsync(repo, box.IsChecked == true);
+    }
+
+    /// Right-click, the Menu key, and Shift+F10 all arrive here.
+    void OnRowMenu(UIElement sender, ContextRequestedEventArgs e)
+    {
+        var at = e.OriginalSource as DependencyObject;
+        while (at is not null and not ListViewItem) at = VisualTreeHelper.GetParent(at);
+        if (at is not ListViewItem row || RepoList.ItemFromContainer(row) is not RepoItemViewModel repo) return;
+        e.Handled = true;
+        Vm.SelectedRepo = repo;
+        var menu = new MenuFlyout();
+        void Item(string text, RoutedEventHandler click, bool enabled = true)
+        {
+            var item = new MenuFlyoutItem { Text = text, IsEnabled = enabled };
+            item.Click += click;
+            menu.Items.Add(item);
+        }
+        var web = MainViewModel.WebUrl(repo.Inspection?.Origin);
+        Item("Clean Now", OnClean, Vm.CanCleanSelected);
+        Item("Push Only", OnPushOnly, Vm.IsIdle && repo.HasRemote && !repo.NotYours);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        Item("Show in File Explorer", OnReveal);
+        Item("Open in Terminal", (_, _) => OpenTerminal(repo.DisplayPath));
+        Item("Open Remote in Browser", OnOpenRemote, web is not null);
+        Item("Copy Path", (_, _) => Copy(repo.DisplayPath));
+        Item("Copy Status", (_, _) => Copy($"{repo.Name}: {repo.StatusText}. {repo.StatusDetail}"));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        Item("Remove from List", OnRemove, Vm.IsIdle);
+        if (e.TryGetPosition(row, out var point)) menu.ShowAt(row, point);
+        else menu.ShowAt(row);
+    }
 
     void OnStatsSizeChanged(object sender, SizeChangedEventArgs e)
     {
@@ -118,35 +213,9 @@ public sealed partial class MainWindow : Window
 
     void OnLogChanged(object sender, TextChangedEventArgs e) => LogBox.Select(LogBox.Text.Length, 0);
 
-    void OnRowRightTapped(object sender, RightTappedRoutedEventArgs e)
-    {
-        if (((FrameworkElement)sender).DataContext is not RepoItemViewModel repo) return;
-        Vm.SelectedRepo = repo;
-        var menu = new MenuFlyout();
-        void Item(string text, RoutedEventHandler click, bool enabled = true)
-        {
-            var item = new MenuFlyoutItem { Text = text, IsEnabled = enabled };
-            item.Click += click;
-            menu.Items.Add(item);
-        }
-        Item("Clean Now", OnClean, Vm.CanCleanSelected);
-        Item("Push Only", OnPushOnly, Vm.IsIdle && repo.HasRemote);
-        menu.Items.Add(new MenuFlyoutSeparator());
-        Item("Show in File Explorer", OnReveal);
-        Item("Open in Terminal", (_, _) => OpenTerminal(repo.DisplayPath));
-        Item("Copy Path", (_, _) => Copy(repo.DisplayPath));
-        Item("Copy Status", (_, _) => Copy($"{repo.Name}: {repo.StatusText}. {repo.StatusDetail}"));
-        menu.Items.Add(new MenuFlyoutSeparator());
-        Item("Remove from List", OnRemove, Vm.IsIdle);
-        menu.ShowAt((FrameworkElement)sender, e.GetPosition((UIElement)sender));
-    }
-
     async void OnPushOnly(object sender, RoutedEventArgs e)
     {
-        var repo = Vm.SelectedRepo;
-        if (repo is null) return;
-        if (await ConfirmAsync($"Push {repo.Name}?", Vm.DescribePush(repo), "Push"))
-            await Vm.PushSelectedAsync(repo);
+        if (Vm.SelectedRepo is { } repo) await PrepareRunAsync([repo], pushOnly: true);
     }
 
     async void OnPushAgain(object sender, RoutedEventArgs e) => await Vm.PushSelectedAsync();
@@ -656,43 +725,80 @@ public sealed partial class MainWindow : Window
 
     bool _preparingRun;
 
-    async void OnRun(object sender, RoutedEventArgs e)
+    async void OnRun(object sender, RoutedEventArgs e) => await PrepareRunAsync(Vm.RunTargets(), Vm.PushOnly);
+
+    async Task PrepareRunAsync(IReadOnlyList<RepoItemViewModel> targets, bool pushOnly)
     {
-        // The backup estimate takes a while before the dialog opens, and Ctrl+R can be pressed again meanwhile.
+        // The plan and the backup estimate take a while before the dialog opens, and Ctrl+R can be pressed again meanwhile.
         if (_preparingRun || !Vm.IsIdle) return;
         _preparingRun = true;
-        try { await ConfirmRunAsync(); }
+        try { await ConfirmRunAsync(targets, pushOnly); }
         finally { _preparingRun = false; }
     }
 
-    async Task ConfirmRunAsync()
+    async Task ConfirmRunAsync(IReadOnlyList<RepoItemViewModel> targets, bool pushOnly)
     {
-        var targets = Vm.RunTargets();
-        var text = Vm.DescribeRun();
-        if (text is null)
+        var plan = targets.Count == 0 ? null : await Vm.PlanRunAsync(targets, pushOnly);
+        if (targets.Count > 0 && plan is null) return; // the error is shown
+        var byPath = targets.ToDictionary(r => PathText.Key(r.Path));
+        var jobs = plan?.Jobs.Where(j => byPath.ContainsKey(PathText.Key(j.Path))).ToList() ?? [];
+        if (plan is null || jobs.Count == 0)
         {
-            await ShowMessageAsync("Nothing to clean", "No repository in your list needs cleaning. Use Check All to look again.");
+            await ShowMessageAsync("Nothing to run", pushOnly ? "No repository in your list is ticked and has a remote to push to." : "No repository in your list needs cleaning. Use Check All to look again.");
             return;
         }
-        var push = Vm.RunCanPush;
-        if (AutoPushItem.IsChecked && Vm.RunNeedsNoQuestion)
+        var run = jobs.Select(j => byPath[PathText.Key(j.Path)]).ToList();
+        if (jobs.FirstOrDefault(j => j.Credit.Length == 0 && j.Job is "clean" or "commitClean") is { } unset)
         {
-            await Vm.RunAsync(true, targets);
+            await ShowMessageAsync("Set a name and email first", $"The profile used by {PathText.NameOf(unset.Path)} has no Git identity. Set it in Settings > Profiles.");
+            return;
+        }
+        var pushes = plan.ForcePushes + plan.PlainPushes > 0;
+        if (Vm.AutoPush && Vm.NeedsNoQuestion(run))
+        {
+            await Vm.RunAsync(true, run, pushOnly);
             ShowResultsOfSeveral();
             return;
         }
-        var title = Vm.RunTitle;
-        var warnings = Vm.CloneWarnings();
-        if (push && warnings.Length > 0) text += "\n\n" + warnings;
-        var backups = await Vm.DescribeBackupsAsync(NetworkLink());
-        if (backups.Length > 0) text += "\n\n" + backups;
+        var rows = new ListView { SelectionMode = ListViewSelectionMode.None, MaxHeight = 280 };
+        AutomationProperties.SetName(rows, "Repositories in this run");
+        foreach (var job in jobs)
+        {
+            var repo = byPath[PathText.Key(job.Path)];
+            var warning = pushes && !job.Mailmap && repo.HasRemote ? Vm.CloneWarning(repo) : "";
+            var text = new StackPanel { Spacing = 2, Padding = new Thickness(0, 4, 0, 4) };
+            text.Children.Add(new TextBlock { Text = repo.Name, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            text.Children.Add(new TextBlock { Text = job.Credit.Length == 0 ? "No Git identity" : $"Credited to {job.Credit}", FontSize = 12, Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
+            if (warning.Length > 0)
+            {
+                var note = new TextBlock { Text = warning, FontSize = 12, Foreground = (Brush)Application.Current.Resources["WarnTextBrush"] };
+                ToolTipService.SetToolTip(note, "Other people may have copies. After a force-push they need to clone again.");
+                text.Children.Add(note);
+            }
+            text.Children.Add(new TextBlock { Text = MainViewModel.DescribeJob(job.Job), FontSize = 13, Opacity = 0.7 });
+            var item = new ListViewItem { Content = text };
+            AutomationProperties.SetName(item, $"{repo.Name}. Credited to {job.Credit}. {warning}. {MainViewModel.DescribeJob(job.Job)}");
+            rows.Items.Add(item);
+        }
+        var body = new StackPanel
+        {
+            Spacing = 14, Width = 560,
+            Children = { new TextBlock { Text = MainViewModel.PlanIntro(plan), TextWrapping = TextWrapping.WrapWholeWords, Opacity = 0.75 }, rows },
+        };
+        if (plan.SafetyCopies > 0 && plan.BackupsEnabled)
+        {
+            var rewrites = jobs.Where(j => !j.Mailmap && j.Job is "clean" or "commitClean").Select(j => j.Path).ToList();
+            var estimate = await Vm.DescribeBackupsAsync(NetworkLink(), rewrites);
+            if (estimate.Length > 0) body.Children.Add(new TextBlock { Text = estimate, TextWrapping = TextWrapping.WrapWholeWords });
+        }
+        var offerNoPush = plan.Cleans && pushes;
         var dialog = new ContentDialog
         {
             XamlRoot = Content.XamlRoot,
-            Title = title,
-            Content = new TextBlock { Text = text, TextWrapping = TextWrapping.WrapWholeWords, MinWidth = push ? 540 : 0 },
-            PrimaryButtonText = push ? "Clean and Push" : "Run",
-            SecondaryButtonText = push ? "Clean Without Pushing" : "",
+            Title = run.Count == 1 ? $"Run {run[0].Name}?" : $"Run {run.Count} Repositories?",
+            Content = body,
+            PrimaryButtonText = MainViewModel.PlanPushLabel(plan),
+            SecondaryButtonText = offerNoPush ? "Clean Without Pushing" : "",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close,
         };
@@ -700,7 +806,7 @@ public sealed partial class MainWindow : Window
         dialog.Resources["ContentDialogMaxWidth"] = 640.0;
         var answer = await ShowAsync(dialog);
         if (answer == ContentDialogResult.None || !await StillIdleAsync()) return;
-        await Vm.RunAsync(push && answer == ContentDialogResult.Primary, targets);
+        await Vm.RunAsync(answer == ContentDialogResult.Primary, run, pushOnly);
         ShowResultsOfSeveral();
     }
 
@@ -734,8 +840,12 @@ public sealed partial class MainWindow : Window
     async void OnUndo(object sender, RoutedEventArgs e)
     {
         if (Vm.SelectedRepo is not { } repo || Vm.UndoPoint is not { } point) return;
-        if (await ConfirmAsync($"Undo the clean of {repo.Name}?", Vm.DescribeUndo(point), "Undo Clean"))
-            await Vm.UndoSelectedAsync(repo);
+        if (await Vm.UndoLossesAsync(repo) is not { } found) return;
+        var lose = found.Losses.Count > 0;
+        var title = lose ? $"Undo the clean of {repo.Name} and lose newer work?" : $"Undo the clean of {repo.Name}?";
+        var lost = lose ? $"\n\nUndo would lose work done since the clean: {string.Join("; ", found.Losses)}." : "";
+        if (await ConfirmAsync(title, Vm.DescribeUndo(point) + lost, lose ? "Undo Anyway" : "Undo Clean"))
+            await Vm.UndoSelectedAsync(repo, lose);
     }
 
     async void OnCombine(object sender, RoutedEventArgs e)
@@ -763,7 +873,7 @@ public sealed partial class MainWindow : Window
         var browse = new Button { Content = "Browse..." };
         browse.Click += (_, _) => { if (Win32FolderPicker.Pick(WindowNative.GetWindowHandle(this), "Choose a Backup Folder") is { } f) folder.Text = f; };
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { folder, browse } };
-        var mode = new ComboBox { Header = "Backup format", ItemsSource = new[] { "archive", "files" }, SelectedItem = current.BackupMode, MinWidth = 160 };
+        var mode = new ComboBox { Header = "Backup format", ItemsSource = new[] { "One archive file (fastest)", "File by file (browsable in File Explorer)" }, SelectedIndex = current.BackupMode == "files" ? 1 : 0, MinWidth = 300 };
         var keep = new NumberBox { Header = "Backups to keep per repository (0 keeps all)", Minimum = 0, Value = current.KeepBackups, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact, MinWidth = 160 };
         var measure = new Button { Content = "Measure Space Used" };
         var used = new TextBlock { TextWrapping = TextWrapping.WrapWholeWords, IsTextSelectionEnabled = true };
@@ -794,14 +904,19 @@ public sealed partial class MainWindow : Window
         var published = new ToggleSwitch { Header = "Use RepoZest's list of new AI tools", IsOn = current.UseRemoteAI };
         var listed = string.Join("\n", (current.RemoteAI ?? []).Select(a => a.Trim('<', '>')));
         var autoAll = new ToggleSwitch { Header = "Clean unpushed commits on a schedule", IsOn = current.AutoCleanAll };
+        var hookAll = new ToggleSwitch { Header = "Keep it clean as you commit", IsOn = current.HookAll };
+        var tools = new TextBlock { Text = "AI Tools Recognized\n" + string.Join("\n", current.BuiltInAI ?? []) + "\nMatched by each tool's bot address, never by a person's name.", TextWrapping = TextWrapping.WrapWholeWords, MaxWidth = 440 };
         var hidden = new CheckBox { Content = "Include hidden folders when scanning", IsChecked = current.ScanHidden };
         var cleaning = new StackPanel
         {
             Spacing = 10, Padding = new Thickness(0, 8, 0, 0),
             Children =
             {
+                hookAll,
                 autoAll,
+                new TextBlock { Text = "The defaults for every repository in your list, including ones you add later. A repository's own switch, in its Safety card, overrides them. Repositories with a commit hook of their own keep it, and RepoZest's hook isn't added there.", TextWrapping = TextWrapping.WrapWholeWords, Opacity = 0.7, MaxWidth = 440, FontSize = 12 },
                 new TextBlock { Text = "When RepoZest rechecks your list (Settings > General), it cleans the commits you haven't pushed yet, here on this PC. Nothing is pushed.", TextWrapping = TextWrapping.WrapWholeWords, Opacity = 0.7, MaxWidth = 440, FontSize = 12 },
+                tools,
                 published,
                 new TextBlock { Text = listed.Length == 0 ? "RepoZest checks its GitHub repository once a day for AI tools added since this version. Only exact bot addresses and GitHub [bot] names are used." : "Published List\n" + listed, TextWrapping = TextWrapping.WrapWholeWords, Opacity = 0.7, MaxWidth = 440, IsTextSelectionEnabled = true },
                 extraAI,
@@ -820,7 +935,8 @@ public sealed partial class MainWindow : Window
         var profiles = new ProfilesEditor(stored, () => Win32FolderPicker.Pick(WindowNative.GetWindowHandle(this), "Choose a Folder"),
             Vm.IdentityDetail.Contains('@') ? (Vm.IdentityName, Vm.IdentityDetail) : ("", ""));
         var (gitHubView, closeGitHub) = GitHubTab();
-        var tabs = new Pivot { Width = 520, Items = { new PivotItem { Header = "Profiles", Content = profiles.View }, new PivotItem { Header = "Backups", Content = backups }, new PivotItem { Header = "Cleaning", Content = cleaning }, new PivotItem { Header = "GitHub", Content = gitHubView }, new PivotItem { Header = "General", Content = general } } };
+        static ScrollViewer Scrolling(UIElement tab) => new() { Content = tab, MaxHeight = 420, Padding = new Thickness(0, 0, 14, 0) };
+        var tabs = new Pivot { Width = 520, Items = { new PivotItem { Header = "Profiles", Content = Scrolling(profiles.View) }, new PivotItem { Header = "Backups", Content = Scrolling(backups) }, new PivotItem { Header = "Cleaning", Content = Scrolling(cleaning) }, new PivotItem { Header = "GitHub", Content = gitHubView }, new PivotItem { Header = "General", Content = Scrolling(general) } } };
         var dialog = new ContentDialog
         {
             XamlRoot = Content.XamlRoot, Title = "Settings", Content = tabs,
@@ -849,10 +965,11 @@ public sealed partial class MainWindow : Window
             try { ExplorerMenu.Set(explorer.IsOn, exe); }
             catch (Exception x) when (x is UnauthorizedAccessException or System.Security.SecurityException) { await ShowMessageAsync("Couldn't change File Explorer's menu", x.Message); }
         }
-        var saved = await Vm.SaveSettingsAsync(new BackupSettings(folder.Text.Length == 0 ? null : folder.Text, (string)mode.SelectedItem, enabled.IsOn, (int)(double.IsNaN(keep.Value) ? 0 : keep.Value)));
+        var saved = await Vm.SaveSettingsAsync(new BackupSettings(folder.Text.Length == 0 ? null : folder.Text, mode.SelectedIndex == 1 ? "files" : "archive", enabled.IsOn, (int)(double.IsNaN(keep.Value) ? 0 : keep.Value)));
         var patterns = extraAI.Text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (saved && (!patterns.SequenceEqual(current.ExtraAI ?? []) || (hidden.IsChecked == true) != current.ScanHidden || published.IsOn != current.UseRemoteAI))
             saved = await Vm.SaveCleaningAsync(patterns, hidden.IsChecked == true, published.IsOn);
+        if (saved && hookAll.IsOn != current.HookAll) saved = await Vm.ApplyHooksAsync(hookAll.IsOn);
         if (saved && autoAll.IsOn != current.AutoCleanAll) await Vm.SetAutoCleanAllAsync(autoAll.IsOn);
         if (saved && edited is { } list) await Vm.SaveProfilesAsync(list.Profiles, list.DefaultId);
     }

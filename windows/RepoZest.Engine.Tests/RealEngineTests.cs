@@ -378,8 +378,9 @@ public class RealEngineTests
         await vm.InitializeAsync();
         await vm.SetBackupFolderAsync(Path.Combine(sandbox.Root, "backups"));
         await vm.AddAsync([sandbox.Repo]);
-        Assert.True(vm.RunCanPush);
-        Assert.Contains("Force-pushing replaces", vm.DescribeRun());
+        var plan = await vm.PlanRunAsync(vm.RunTargets(), false);
+        Assert.Equal("Clean and Force-Push", ViewModels.MainViewModel.PlanPushLabel(plan!));
+        Assert.Contains("Force-pushing replaces", ViewModels.MainViewModel.PlanIntro(plan!));
 
         Assert.True(await vm.RunAsync(push: true), vm.ErrorMessage);
         Assert.Null(vm.ErrorMessage);
@@ -448,4 +449,27 @@ public class RealEngineTests
         Assert.Equal(new DateTime(2026, 12, 12, 8, 47, 33, DateTimeKind.Utc), time!.Value.ToUniversalTime());
         Assert.Null(RepoItemViewModel.BackupTime("something else"));
     }
+
+    [RealEngineFact]
+    public async Task TheIncludeChoiceSurvivesRestartAndUndoAnywayIsOffered()
+    {
+        using var box = new Sandbox();
+        box.MakeRepository();
+        await using var client = box.Start();
+        await client.AddAsync([box.Repo]);
+        await client.SetIncludeAsync(box.Repo, false);
+
+        var entry = (await client.ListAsync()).Repos.Single();
+        var plan = await client.RunPlanAsync([entry.Path], false);
+        var losses = await client.UndoLossesAsync(entry.Path);
+        var share = await client.ShareAsync(entry.Path);
+
+        Assert.False(entry.Choices!.Include);
+        Assert.NotNull(entry.ProfileID);
+        Assert.Equal("rewrite", plan.Summary);
+        Assert.Equal("clean", plan.Jobs.Single().Job);
+        Assert.Empty(losses.Losses);
+        Assert.NotEmpty(share.Months!);
+    }
+
 }

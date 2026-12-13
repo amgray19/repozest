@@ -404,6 +404,21 @@ No params. Answers `{"ok": true}` once every request queued before it has finish
 < {"id":12,"result":{"ok":true}}
 ```
 
+### Sidebar, run confirmation, and undo
+
+| Method or key | Parameters | Result |
+|---|---|---|
+| `list` entries: `profileID` | | the profile each repository resolves to (saved choice, folders, default), or null with no `profiles.json` |
+| `choices.include` | | "Include in the next run": true, false, or null for the default. Forgotten after a clean (also one whose push failed), push, combine, `takeRemote`, or `largeFiles.strip`, as the Mac app does |
+| `repo.set` `include` | `path`, `include` | saves it |
+| `undo.losses` | `path` | `date` (the undo point, or null) and `losses`, one line per branch or tag made or moved since the clean |
+| `undo` `force` | `path`, `force` | `true` is "Undo Anyway": undo although `losses` is not empty. Uncommitted and untracked files still refuse |
+| `run.plan` | `paths` (added repositories), `pushOnly` | `jobs`: `path`, `job` (`clean`, `commitClean`, `asIs`, `push`), `credit` (empty with no identity), `mailmap`; a repository set to skip its uncommitted changes is left out, and one with no `origin` counts as no push. Also `summary` (`noPush`, `rewrite`, `mailmapOnly`, `plainPushOnly`, `mixed`), `safetyCopies`, `rewrites`, `forcePushes`, `plainPushes`, `mailmapCleans`, `cleans`, `backupsEnabled` |
+| `hooks.apply` | `on` (optional) | saves "Keep it clean as you commit" for every repository when `on` is given, then installs or removes hooks as the Mac app does; a repository's own `hook.set` choice wins, and turning it on records a hook already there as that choice, so turning it off keeps it. `failed` lists paths |
+| `preview` `mailmap` | | the `.mailmap` lines a mailmap repository would get, or null |
+| `share` `months` | | `month`, `tool` (`People` for no AI), `commits` |
+| `settings.get` `hookAll`, `builtInAI` | | the setting above; the names of the built-in AI tools |
+
 ## Left out of version 1
 
 - `settings.set`, `profiles.set`, and `repo.set` (profile, scope, How to Clean, uncommitted changes) exist.

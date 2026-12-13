@@ -30,6 +30,7 @@ struct Params: Decodable {
     var profiles: [Profile]?, defaultID: UUID?, email: String?
     var on: Bool?, removeSecrets: [String]?
     var extraAI: [String]?, scanHidden: Bool?, useRemoteAI: Bool?, force: Bool?, token: String?, repos: [String]?, autoClean: Bool?, autoCleanAll: Bool?
+    var include: Bool?, pushOnly: Bool?
 }
 
 struct ScopeParams: Decodable { var branches: [String]?, tags: Bool? }
@@ -78,8 +79,9 @@ struct UsageJSON: Encodable { let name: String, count: Int, bytes: Int64 }
 struct CandidateJSON: Encodable { let path: String, kept: Int, trailers: Int, toClaim: Int, backedUp: Bool, olderThan: Null<String> }
 struct AutoJSON: Encodable { let path: String, commits: Int }
 struct ChoicesJSON: Encodable {
-    let profile: Null<String>, scope: ScopeJSON, method: String, dirtyAction: String, autoClean: Null<Bool>
+    let profile: Null<String>, scope: ScopeJSON, method: String, dirtyAction: String, autoClean: Null<Bool>, include: Null<Bool>
     init(_ r: StoredRepo?) {
+        include = Null(r?.include)
         autoClean = Null(r?.autoClean)
         profile = Null(r?.profile?.uuidString); scope = ScopeJSON(branches: Null(r?.scope?.branches), tags: r?.scope?.tags ?? true)
         method = r?.method == "mailmap" ? "mailmap" : "rewrite"
@@ -88,13 +90,15 @@ struct ChoicesJSON: Encodable {
 }
 struct BackupJSON: Encodable { let name: String, path: String, date: Null<Date> }
 struct SecretJSON: Encodable { let id: String, kind: String, label: String, path: String, preview: String }
-struct RepoJSON: Encodable { let path: String, inspection: Null<InspectionJSON>, error: Null<String>, choices: ChoicesJSON }
+struct RepoJSON: Encodable { let path: String, inspection: Null<InspectionJSON>, error: Null<String>, choices: ChoicesJSON; var profileID: Null<String> = Null(nil) }
+struct MonthJSON: Encodable { let month: Date, tool: String, commits: Int }
+struct PlanJobJSON: Encodable { let path: String, job: String, credit: String, mailmap: Bool }
 /// Every documented key is always present: `backupFolder` is null when unset.
 struct SettingsJSON: Encodable {
-    let backupFolder: Null<String>, backupsEnabled: Bool, backupMode: String, keepBackups: Int, extraAI: [String], scanHidden: Bool, useRemoteAI: Bool, remoteAI: [String], autoCleanAll: Bool
+    let backupFolder: Null<String>, backupsEnabled: Bool, backupMode: String, keepBackups: Int, extraAI: [String], scanHidden: Bool, useRemoteAI: Bool, remoteAI: [String], autoCleanAll: Bool, hookAll: Bool, builtInAI: [String]
     init(_ s: StoredSettings) {
         backupFolder = Null(s.backupFolder); backupsEnabled = s.backupsEnabled; backupMode = s.backupMode; keepBackups = s.keepBackups
-        extraAI = s.extraAI; scanHidden = s.scanHidden; useRemoteAI = s.useRemoteAI; remoteAI = s.remoteAI; autoCleanAll = s.autoCleanAll
+        extraAI = s.extraAI; scanHidden = s.scanHidden; useRemoteAI = s.useRemoteAI; remoteAI = s.remoteAI; autoCleanAll = s.autoCleanAll; hookAll = s.hookAll; builtInAI = Rules.builtInAI.map { $0.label }
     }
 }
 struct CancelJSON: Encodable { let canceled: Bool, reason: Null<String> }
@@ -252,6 +256,9 @@ public actor Server {
                 do { out.append(RepoJSON(path: saved.path, inspection: Null(InspectionJSON(try await ws.engine(for: r, log: { _ in }).0.inspect(r))), error: Null(nil), choices: ChoicesJSON(saved))) }
                 catch { out.append(RepoJSON(path: saved.path, inspection: Null(nil), error: Null(Workspace.message(error)), choices: ChoicesJSON(saved))) }
             }
+            if ws.profiles != nil {
+                for i in out.indices { out[i].profileID = Null(await ws.profile(for: out[i].path).id.uuidString) }
+            }
             return ["repos": out]
         case "add", "remove":
             guard let paths = p.paths else { throw Failure("\(method) needs paths.") }
@@ -303,7 +310,10 @@ public actor Server {
         case "preview":
             let r = try await ws.root(try need(p.path, "a path", method), log: log)
             let e = await ws.engine(for: r, log: log).0
-            return ["path": AnyResult(value: r), "changes": AnyResult(value: e.rules.plan(try await e.commits(r), finderCommits: try await e.finderCommits(r)).map(ChangeJSON.init))]
+            // A .mailmap repository is never rewritten: what it gets instead is the lines.
+            let lines: [String]? = ws.repos.first { $0.path == r }?.method == "mailmap" ? try await e.mailmapLines(r) : nil
+            return ["path": AnyResult(value: r), "mailmap": AnyResult(value: Null(lines)),
+                    "changes": AnyResult(value: e.rules.plan(try await e.commits(r), finderCommits: try await e.finderCommits(r)).map(ChangeJSON.init))]
         case "clean":
             let r = try await chosen(try need(p.path, "a path", method), ws, log)
             try needBackupFolder(p, ws)
@@ -311,7 +321,10 @@ public actor Server {
             let ticked = Set(p.removeSecrets ?? [])
             let secrets = (found[r] ?? []).filter { ticked.contains($0.id) }
             guard secrets.count == ticked.count else { throw Failure("Scan the history again before removing secrets.") }
-            let o = try await ws.clean(r, push: p.push ?? false, backups: p.backup ?? true, useDirtyChoice: true, secrets: secrets, log: log, events: events)
+            let o: CleanOutcome
+            do { o = try await ws.clean(r, push: p.push ?? false, backups: p.backup ?? true, useDirtyChoice: true, secrets: secrets, log: log, events: events) }
+            catch let failure as PushFailure { try? workspace.setInclude(r, nil); throw failure }   // the clean itself ran
+            try? workspace.setInclude(r, nil)
             if !secrets.isEmpty, o.cleaned { found[r] = nil }
             return ["path": AnyResult(value: o.path), "inspection": AnyResult(value: InspectionJSON(o.inspection)), "pushed": AnyResult(value: o.pushed),
                     "cleaned": AnyResult(value: o.cleaned)]
@@ -321,6 +334,7 @@ public actor Server {
             try await recoverAside(r, ws, log)
             let o = method == "push" ? try await ws.push(r, log: log, events: events)
                                      : try await ws.stripLargeFiles(r, backups: p.backup ?? true, log: log, events: events)
+            try? workspace.setInclude(r, nil)
             return ["path": AnyResult(value: o.path), "inspection": AnyResult(value: InspectionJSON(o.inspection)), "pushed": AnyResult(value: o.pushed)]
         case "safety.get", "hook.set":
             let r = try await chosen(try need(p.path, "a path", method), ws, log)
@@ -328,6 +342,7 @@ public actor Server {
             if method == "hook.set" {
                 guard let on = p.on else { throw Failure("hook.set needs on.") }
                 if on { try await e.installHook(r) } else { try await e.removeHook(r) }
+                try workspace.setHookChoice(r, on)
             }
             var hook = "none", reason: String?
             switch await e.hookState(r) {
@@ -365,18 +380,61 @@ public actor Server {
             let e = await ws.engine(for: r, log: log).0
             let s = e.rules.aiShare(try await e.commits(r))
             return ["commits": AnyResult(value: s.commits), "aiCommits": AnyResult(value: s.aiCommits), "percent": AnyResult(value: s.percent),
-                    "byTool": AnyResult(value: s.byTool)]
+                    "byTool": AnyResult(value: s.byTool),
+                    "months": AnyResult(value: s.months.map { MonthJSON(month: $0.month, tool: $0.tool, commits: $0.commits) })]
         case "undo":
             let r = try await chosen(try need(p.path, "a path", method), ws, log)
             try await recoverAside(r, ws, log)
             try events.pointOfNoReturn()   // a restore killed halfway leaves branches moved and the files stale
-            try await ws.undo(r, log: log)
+            try await ws.undo(r, force: p.force ?? false, log: log)
             return ["path": AnyResult(value: r), "inspection": AnyResult(value: InspectionJSON(try await ws.engine(for: r, log: log).0.inspect(r)))]
+        case "undo.losses":
+            let r = try await chosen(try need(p.path, "a path", method), ws, log)
+            let e = await ws.engine(for: r, log: log).0
+            let point = await e.undoPoint(r)
+            return ["path": AnyResult(value: r), "date": AnyResult(value: Null(point?.date)),
+                    "losses": AnyResult(value: try await e.undoLosses(r).map(\.line))]
+        case "run.plan":
+            guard let paths = p.paths else { throw Failure("run.plan needs paths.") }
+            var jobs: [PlanJobJSON] = [], entries: [RunSafety.Entry] = []
+            for path in paths {
+                let r = try await chosen(path, ws, log)
+                let (e, profile) = await ws.engine(for: r, log: log)
+                let saved = ws.repos.first { $0.path == r }
+                let mailmap = saved?.method == "mailmap"
+                var job = "push"
+                if p.pushOnly != true {
+                    job = "clean"
+                    if try await !e.git(r, Engine.trackedChanges).isEmpty {
+                        switch saved?.dirtyAction {
+                        case "stash": break
+                        case "asIs": job = "asIs"
+                        case "commit": job = "commitClean"
+                        default: continue   // Skip this repository
+                        }
+                    }
+                }
+                let step: RunSafety.Step = job == "push" ? .push : job == "asIs" ? .asIs : .clean
+                entries.append(.init(step: step, mailmap: mailmap, remote: !(await e.origin(r)).isEmpty))
+                jobs.append(PlanJobJSON(path: r, job: job, credit: profile.identity.isSet ? profile.identity.line : "", mailmap: mailmap))
+            }
+            let safety = RunSafety(entries)
+            return ["jobs": AnyResult(value: jobs), "summary": AnyResult(value: "\(safety.summary)"),
+                    "safetyCopies": AnyResult(value: safety.safetyCopies), "rewrites": AnyResult(value: safety.rewrites),
+                    "forcePushes": AnyResult(value: safety.forcePushes), "plainPushes": AnyResult(value: safety.plainPushes),
+                    "mailmapCleans": AnyResult(value: safety.mailmapCleans), "cleans": AnyResult(value: safety.cleans),
+                    "backupsEnabled": AnyResult(value: ws.settings.backupsEnabled)]
+        case "hooks.apply":
+            var changed = workspace
+            let failed = await changed.applyHooks(everywhere: p.on, log: log)
+            workspace = changed
+            return ["failed": failed]
         case "combine":
             let r = try await chosen(try need(p.path, "a path", method), ws, log)
             try needBackupFolder(p, ws)
             try await recoverAside(r, ws, log)
             let branches = try await ws.combine(r, backups: p.backup ?? true, log: log, events: events)
+            try? workspace.setInclude(r, nil)
             return ["path": AnyResult(value: r), "branches": AnyResult(value: branches),
                     "inspection": AnyResult(value: InspectionJSON(try await ws.engine(for: r, log: log).0.inspect(r)))]
         case "takeRemote":
@@ -384,6 +442,7 @@ public actor Server {
             try needBackupFolder(p, ws)
             try await recoverAside(r, ws, log)
             try await ws.takeRemote(r, backups: p.backup ?? true, log: log, events: events)
+            try? workspace.setInclude(r, nil)
             return ["path": AnyResult(value: r), "inspection": AnyResult(value: InspectionJSON(try await ws.engine(for: r, log: log).0.inspect(r)))]
         case "autoClean":
             try needBackupFolder(p, ws)
@@ -409,6 +468,7 @@ public actor Server {
             return ProfilesJSON(profiles: workspace.profiles?.profiles ?? [], defaultID: Null(workspace.profiles?.defaultID))
         case "repo.set":
             let r = try await chosen(try need(p.path, "a path", method), ws, log)
+            if let include = p.include { try workspace.setInclude(r, include) }
             try workspace.setRepo(r, profile: p.profile, scope: p.scope.map { Scope(branches: $0.branches, tags: $0.tags ?? true) }, method: p.method, dirtyAction: p.dirtyAction, autoClean: p.autoClean)
             return ["path": AnyResult(value: r), "choices": AnyResult(value: ChoicesJSON(workspace.repos.first { $0.path == r }))]
         case "settings.get":

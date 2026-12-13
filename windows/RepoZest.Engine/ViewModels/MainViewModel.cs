@@ -59,34 +59,92 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     [ObservableProperty, NotifyPropertyChangedFor(nameof(BackupLocationText), nameof(BackupButtonText))]
     string _backupFolder = "";
 
+    [ObservableProperty] bool _backupsEnabled = true;
+
+    /// The footer's line under the path: off, or why the folder can't take a backup (a drive not connected).
+    public string BackupNote => !BackupsEnabled ? "Backups off, 7-day undo only"
+        : BackupFolder.Length == 0 ? ""
+        : _setup.FirstOrDefault(s => s.Kind == "backups" && !s.Ok)?.Detail ?? "";
+    public bool BackupOff => !BackupsEnabled;
+    public bool BackupOk => BackupsEnabled && BackupFolder.Length > 0 && BackupNote.Length == 0;
+    public bool BackupWarning => BackupsEnabled && !BackupOk;
+
+    void RaiseBackup()
+    {
+        foreach (var name in new[] { nameof(BackupNote), nameof(BackupOk), nameof(BackupWarning), nameof(BackupOff) }) OnPropertyChanged(name);
+    }
+
+    partial void OnBackupsEnabledChanged(bool value) => RaiseBackup();
+    partial void OnBackupFolderChanged(string value) => RaiseBackup();
+
     public string BackupLocationText => BackupFolder.Length == 0 ? "None selected" : BackupFolder;
     public string BackupButtonText => BackupFolder.Length == 0 ? "Select..." : "Change...";
 
     /// Repositories a Run would clean.
     public int Runnable => Repos.Count(r => r.Included);
     public string RunText => Runnable > 0 ? $"Run {Runnable}" : "Run";
+
+    /// The toolbar's two modes. Auto-Push runs without asking unless others may hold copies.
+    [ObservableProperty] bool _autoPush;
+    [ObservableProperty] bool _pushOnly;
+
+    partial void OnPushOnlyChanged(bool value)
+    {
+        foreach (var r in Repos) r.PushOnly = value;
+        RaiseSelectionState();
+        RaiseCounts();
+    }
     public bool CanRun => IsIdle && Runnable > 0;
 
-    /// 0 all, 1 needs cleaning, 2 needs you, 3 done. The names and counts are the Mac sidebar's.
+    /// 0 all, 1 needs cleaning, 2 needs you, 3 done, 4 not yours, 5 older copies, 6 one profile: the Mac sidebar's list.
     [ObservableProperty] int _filterIndex;
+    string _filterProfile = "";
 
-    public string FilterLabel => FilterIndex switch
+    /// The filters with their counts, as the menu shows them; a profile's carries its id.
+    public IReadOnlyList<(int Index, string Profile, string Label)> FilterChoices()
     {
-        1 => $"Needs Cleaning ({Repos.Count(r => r.Status == RepoStatus.NeedsCleaning)})",
-        2 => $"Needs You ({Repos.Count(r => r.Status == RepoStatus.Problem)})",
-        3 => $"Done ({Repos.Count(r => r.Status == RepoStatus.Clean)})",
-        _ => $"All ({Repos.Count})",
-    };
+        var names = new[] { "All", "Needs Cleaning", "Needs You", "Done", "Not Yours", "Older Copies" };
+        var list = names.Select((n, i) => (i, "", $"{n} ({Repos.Count(r => Matches(r, i, ""))})")).ToList();
+        if (_profiles.Count > 1)
+            list.AddRange(_profiles.Select(p => (6, p.Id, $"{p.Label} ({Repos.Count(r => Matches(r, 6, p.Id))})")));
+        return list;
+    }
+
+    public void SetFilter(int index, string profile = "")
+    {
+        _filterProfile = profile;
+        if (FilterIndex == index) RefreshVisible();
+        else FilterIndex = index;
+    }
+
+    public bool IsFilter(int index, string profile) => FilterIndex == index && (index != 6 || profile == _filterProfile);
+
+    public string FilterLabel => FilterChoices().FirstOrDefault(c => c.Index == FilterIndex && (FilterIndex != 6 || c.Profile == _filterProfile)).Label
+        ?? $"All ({Repos.Count})";
 
     partial void OnFilterIndexChanged(int value) => RefreshVisible();
 
-    bool Passes(RepoStatus status) => FilterIndex switch
+    static bool Matches(RepoItemViewModel r, int filter, string profile) => filter switch
     {
-        1 => status == RepoStatus.NeedsCleaning,
-        2 => status == RepoStatus.Problem,
-        3 => status == RepoStatus.Clean,
+        1 => r.WantsCleaning,
+        2 => r.NeedsYou,
+        3 => r.Outcome is not null && !r.NeedsYou,
+        4 => r.NotYours,
+        5 => r.OlderThan is not null,
+        6 => string.Equals(r.ProfileID, profile, StringComparison.OrdinalIgnoreCase),
         _ => true,
     };
+
+    bool NothingShown => Loaded && Repos.Count > 0 && VisibleRepos.Count == 0;
+    public bool ShowNoMatches => NothingShown && FilterText.Trim().Length == 0;
+    public bool ShowNoResults => NothingShown && FilterText.Trim().Length > 0;
+    public string NoResultsTitle => $"No Results for \u201C{FilterText.Trim()}\u201D";
+
+    public void ShowAll()
+    {
+        FilterText = "";
+        SetFilter(0);
+    }
 
     public string Initials
     {
@@ -103,7 +161,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     /// The line under the window title, as on the Mac.
     public string Subtitle =>
-        IsBusy && Activity.Length > 0 ? Activity
+        IsBusy && _runTotal > 0 ? $"Working on {Math.Min(_runDone + 1, _runTotal)} of {_runTotal}" + (IsStopping ? ", stopping after this one" : "")
+        : IsBusy && Activity.Length > 0 ? Activity
         : Repos.Count == 0 ? "No repositories"
         : $"{(Repos.Count == 1 ? "1 repository" : $"{Repos.Count} repositories")}, {Runnable} ready";
 
@@ -114,9 +173,35 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         OnPropertyChanged(nameof(CanRun));
         OnPropertyChanged(nameof(FilterLabel));
         OnPropertyChanged(nameof(Subtitle));
+        RaiseListState();
     }
 
-    partial void OnActivityChanged(string value) => OnPropertyChanged(nameof(Subtitle));
+    /// "x of N" while a run goes through several repositories; zero otherwise.
+    int _runDone, _runTotal;
+    RepoItemViewModel? _working;
+
+    void Working(RepoItemViewModel repo, int done, int total)
+    {
+        Finished();
+        (_working, _runDone, _runTotal) = (repo, done, total);
+        repo.Working = "Working";
+        OnPropertyChanged(nameof(Subtitle));
+    }
+
+    void Finished()
+    {
+        if (_working is not null) _working.Working = null;
+        _working = null;
+    }
+
+    partial void OnActivityChanged(string value)
+    {
+        OnPropertyChanged(nameof(Subtitle));
+        OnPropertyChanged(nameof(ActivityNote));
+    }
+
+    /// The detail card's line under the status, left out when the status title already says it.
+    public string ActivityNote => SelectedRepo?.Working == Activity ? "" : Activity;
     [ObservableProperty] string _previewTitle = "";
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowDetail), nameof(ShowPreviewPage))]
@@ -140,9 +225,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public bool ShowPreviewPage => SelectedRepo is not null && ShowPreview;
     public bool CanActOnSelection => IsIdle && SelectedRepo is not null;
     public bool CanCleanSelected => IsIdle && SelectedRepo?.CanClean == true;
-    public bool CanIncludeSelected => IsIdle && SelectedRepo?.CanInclude == true;
+    public bool CanIncludeSelected => IsIdle && SelectedRepo?.CanTick == true;
     public bool CanPushSelected => IsIdle && SelectedRepo?.CanPush == true;
-    public bool ShowCombine => SelectedRepo?.NeedsCombine == true;
+    public bool ShowCombine => SelectedRepo is { NeedsCombine: true } or { RemoteGap: "diverged" };
 
     ServeClient Client => _client ?? throw new EngineException("RepoZest could not reach its engine.");
 
@@ -150,7 +235,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     partial void OnIsBusyChanged(bool value)
     {
+        foreach (var r in Repos) r.Busy = value;
         RaiseSelectionState();
+        if (!value && FilterIndex != 0) RefreshVisible(); // a run moves rows between filters
         RaiseCounts();
         OnPropertyChanged(nameof(CanStop));
     }
@@ -166,6 +253,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         if (oldValue is not null) oldValue.PropertyChanged -= SelectedRepoChanged;
         if (newValue is not null) newValue.PropertyChanged += SelectedRepoChanged;
         ShowPreview = false;
+        ShowFooter();
         ClearDetails();
         RaiseSelectionState();
     }
@@ -176,6 +264,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         ShowGitHub();
         OnPropertyChanged(nameof(ShowDetail));
+        OnPropertyChanged(nameof(ActivityNote));
         OnPropertyChanged(nameof(ShowPreviewPage));
         OnPropertyChanged(nameof(ShowNoSelection));
         OnPropertyChanged(nameof(CanActOnSelection));
@@ -203,6 +292,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         Activity = activity;
         ProgressVisible = false;
         var source = _running = new CancellationTokenSource();
+        if (target is not null) { _working = target; target.Working = activity; }
         try
         {
             await work(source.Token);
@@ -216,7 +306,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         catch (Exception e)
         {
             if (e is EngineException { Code: "worktrees" } && target is not null) target.HasExtraWorktrees = true;
-            if (e is EngineException { Code: "behind" or "rewritten" } ahead && target is not null) target.RemoteGap = ahead.Code;
+            if (e is EngineException { Code: "behind" or "rewritten" or "diverged" } ahead && target is not null) target.RemoteGap = ahead.Code;
             ErrorMessage = e.Message; // EngineException text is the engine's own, user-facing wording
             return false;
         }
@@ -224,6 +314,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             _running = null;
             source.Dispose();
+            Finished();
+            (_runDone, _runTotal) = (0, 0);
             IsBusy = false;
             IsStopping = false;
             Activity = "";
@@ -261,6 +353,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 AppendLog(log.Text);
                 break;
             case StatusEvent status:
+                if (_working is not null) _working.Working = status.Text;   // first: ActivityNote compares against it
                 Activity = status.Text;
                 break;
             case ProgressEvent progress:
@@ -306,7 +399,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         // Only the footer needs this, so a failure here is not a start-up error.
         if (_client is not null)
         {
-            try { var s = await _client.SettingsGetAsync(); BackupFolder = s.BackupFolder ?? ""; _autoCleanAll = s.AutoCleanAll; }
+            try { var s = await _client.SettingsGetAsync(); BackupFolder = s.BackupFolder ?? ""; BackupsEnabled = s.BackupsEnabled; _autoCleanAll = s.AutoCleanAll; }
             catch (EngineException) { }
         }
         Loaded = true;
@@ -322,6 +415,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _setup = setup;
         var problems = setup.Where(s => !s.Ok).Select(s => $"{s.Title}: {s.Detail}").ToList();
         SetupNotice = problems.Count == 0 ? null : string.Join("\n", problems);
+        RaiseBackup();
         NeedsBackupFolder = setup.Any(s => !s.Ok && s.Kind == "backups");
     }
 
@@ -339,6 +433,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             var saved = await Client.SettingsSetAsync(s.BackupFolder ?? "", s.BackupsEnabled, s.BackupMode, s.KeepBackups, ct);
             var has = !string.IsNullOrEmpty(saved.BackupFolder);
             BackupFolder = saved.BackupFolder ?? "";
+            BackupsEnabled = saved.BackupsEnabled;
             ShowSetup(_setup.Select(i => i.Kind == "backups" ? i with { Ok = has || !saved.BackupsEnabled, Detail = has ? saved.BackupFolder! : "No backup folder chosen" } : i).ToList());
         });
 
@@ -356,7 +451,18 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     /// The default profile in the footer; with none saved, the global Git identity the engine reported.
     void ShowProfile(ProfilesResult profiles)
     {
-        var current = profiles.Profiles.FirstOrDefault(p => string.Equals(p.Id, profiles.DefaultID, StringComparison.OrdinalIgnoreCase)) ?? profiles.Profiles.FirstOrDefault();
+        (_profiles, _defaultProfileId) = (profiles.Profiles, profiles.DefaultID);
+        ShowFooter();
+    }
+
+    IReadOnlyList<Profile> _profiles = [];
+    string? _defaultProfileId;
+
+    /// Whose commits the selected repository's become; with none selected, the default profile's.
+    void ShowFooter()
+    {
+        Profile? Find(string? id) => _profiles.FirstOrDefault(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase));
+        var current = Find(SelectedRepo?.ProfileID) ?? Find(_defaultProfileId) ?? _profiles.FirstOrDefault();
         if (current is not null)
         {
             IdentityName = current.Identity.Name;
@@ -407,6 +513,10 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             item.DirtyAction = entry.Choices?.DirtyAction ?? "skip";
             item.AutoClean = entry.Choices?.AutoClean;
             item.Method = entry.Choices?.Method ?? "rewrite";
+            item.SavedInclude = entry.Choices?.Include;
+            item.ProfileID = entry.ProfileID;
+            item.PushOnly = PushOnly;
+            item.Busy = IsBusy;
             item.Update(entry.Inspection, entry.Inspection is null ? entry.Error ?? "not available" : entry.Error);
             next.Add(item);
         }
@@ -423,7 +533,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         var shown = Repos.Where(r =>
             (filter.Length == 0 || r.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)
                 || r.Path.Contains(filter, StringComparison.OrdinalIgnoreCase))
-            && Passes(r.Status)
+            && Matches(r, FilterIndex, _filterProfile)
             && (!OnlyNeedsCleaning || r.Status is RepoStatus.NeedsCleaning or RepoStatus.Problem));
         shown = SortIndex == 1
             ? shown.OrderBy(r => Rank(r.Status)).ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
@@ -434,6 +544,13 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         foreach (var r in ordered) VisibleRepos.Add(r);
         // Clearing the list unselects in the control; put the selection back if the row is still shown.
         SelectedRepo = selected is not null && ordered.Contains(selected) ? selected : null;
+        RaiseListState();
+    }
+
+    void RaiseListState()
+    {
+        foreach (var name in new[] { nameof(ShowNoMatches), nameof(ShowNoResults), nameof(NoResultsTitle), nameof(ShowFailedBanner), nameof(FailedTitle), nameof(FailedNames) })
+            OnPropertyChanged(name);
     }
 
     static int Rank(RepoStatus s) => s switch
@@ -459,7 +576,11 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             await Client.AddAsync(paths, ct);
             ApplyList((await Client.ListAsync(ct)).Repos);
         });
-        if (added) await CheckNewAsync();
+        if (added)
+        {
+            await CheckNewAsync();
+            await HookNewAsync();
+        }
         return added;
     }
 
@@ -525,49 +646,22 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             : text + " Nothing is pushed.";
     }
 
-    public string DescribePush(RepoItemViewModel repo) => repo.UsesMailmap
-        ? $"RepoZest pushes {repo.Name} to {repo.Remote} without cleaning first. Nothing is force-pushed."
-        : $"RepoZest force-pushes every branch and tag to {repo.Remote} without cleaning first. Anyone with a copy may need to fetch again.";
-
     public string DescribeUndo(DateTimeOffset point) =>
         $"Every branch and tag goes back to where it was on {point.ToLocalTime():g}. This changes only this PC: if the clean was pushed, the remote keeps the cleaned history until you push again.";
 
     public string DescribeCombine(RepoItemViewModel repo) =>
         $"RepoZest will back up {repo.Name}, save an undo point, and combine the branches that changed both here and on the remote.";
 
-    /// The text for the Run confirmation, or null when no repository needs cleaning.
-    public string? DescribeRun()
-    {
-        var targets = RunTargets();
-        if (targets.Count == 0) return null;
-        const string end = "Nothing asks again until the run ends.";
-        if (!targets.Any(r => r.HasRemote)) return end;
-        var asIs = targets.Count(r => r.PushesAsIs);
-        var mailmap = targets.Count(r => r.UsesMailmap && !r.PushesAsIs);
-        var rewrites = targets.Count - asIs - mailmap;
-        if (rewrites == targets.Count)
-            return "Each one gets a safety copy before it changes (a backup when backups are on, and a 7-day undo point). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends.";
-        if (mailmap == targets.Count)
-            return "Each one gets a .mailmap file that credits your addresses, committed and pushed normally. History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed. " + end;
-        var parts = new List<string>();
-        if (rewrites > 0) parts.Add("Repositories whose history changes get a safety copy first (a backup when backups are on, and a 7-day undo point).");
-        if (targets.Any(r => r.HasRemote && !r.UsesMailmap)) parts.Add("Force-pushing replaces branches and tags on the remote.");
-        if (asIs > 0) parts.Add("A push on its own takes no safety copy.");
-        if (mailmap > 0) parts.Add("Repositories set to add a .mailmap are pushed normally, with no backup, undo point, or force-push.");
-        parts.Add(end);
-        return string.Join(" ", parts);
-    }
-
-    public string RunTitle => RunTargets() is [var only] ? $"Run {only.Name}?" : $"Run {RunTargets().Count} Repositories?";
-
-    public bool RunCanPush => RunTargets().Any(r => r.HasRemote);
-
     public IReadOnlyList<RepoItemViewModel> RunTargets() => Repos.Where(r => r.Included).ToList();
 
-    static string Outcome(RepoItemViewModel repo, CleanResult result) =>
-        !result.Cleaned ? result.Pushed ? "Pushed as is" : "Left as is, not pushed"
-        : repo.UsesMailmap ? result.Pushed ? "Pushed .mailmap" : "Added .mailmap, not pushed"
-        : result.Pushed ? "Pushed" : "Cleaned, not pushed";
+    /// The Mac's Done and Skipped titles.
+    static string Titled(RepoItemViewModel repo, CleanResult result)
+    {
+        var remote = result.Inspection.Origin.Length > 0;
+        return !result.Cleaned ? result.Pushed ? "Pushed as is" : remote ? "Left as is, not pushed" : "Left as is on this PC"
+            : repo.UsesMailmap ? result.Pushed ? "Credited with .mailmap and pushed" : remote ? "Credited with .mailmap, not pushed" : "Credited with .mailmap on this PC"
+            : result.Pushed ? "Pushed" : remote ? "Cleaned, not pushed" : "Cleaned on this PC";
+    }
 
     public async Task<bool> CleanSelectedAsync(bool push, RepoItemViewModel? target = null)
     {
@@ -579,9 +673,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             try
             {
                 var result = await Client.CleanAsync(repo.Path, push, true, ct, TickedSecrets(repo));
-                Cleaned(repo, result);
                 ClearRunResults();
-                Record(repo, Outcome(repo, result));
+                Cleaned(repo, result);
+                Record(repo, repo.Outcome!);
             }
             catch (EngineException e) when (IsPushCode(e.Code))
             {
@@ -602,9 +696,21 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         if (result.Pushed) _pushed.Add(repo.Path);
         repo.Update(result.Inspection, null);
+        repo.RemoteGap = null;
+        repo.SavedInclude = null; // the engine forgets it after a run, as the Mac does
+        repo.Outcome = Titled(repo, result);
         if (!result.Cleaned) return; // "as is" removes nothing, so the scan still stands
         repo.Verified = result.Inspection.Analysis;
         ForgetScan(repo);
+    }
+
+    void Pushed(RepoItemViewModel repo, CleanResult sent)
+    {
+        if (sent.Pushed) _pushed.Add(repo.Path);
+        repo.Update(sent.Inspection, null);
+        repo.RemoteGap = null;
+        repo.SavedInclude = null;
+        repo.Outcome = !sent.Pushed ? "Left as is, not pushed" : repo.Verified is null ? "Pushed as is" : "Pushed";
     }
 
     static bool IsPushCode(string? code) => code is "tooLarge" or "protected" or "auth" or "pushFailed";
@@ -622,10 +728,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             try
             {
-                var sent = await send(repo, ct);
-                if (sent.Pushed) _pushed.Add(repo.Path);
-                repo.RemoteGap = null;
-                repo.Update(sent.Inspection, null);
+                Pushed(repo, await send(repo, ct));
             }
             catch (EngineException e) when (IsPushCode(e.Code))
             {
@@ -637,27 +740,31 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     /// Cleans every repository that needs it, one after another, never pushing. One refusal does not stop the others.
     /// `targets` is the list the confirmation described; without one, whatever is included now.
-    public Task<bool> RunAsync(bool push = false, IReadOnlyList<RepoItemViewModel>? targets = null) =>
-        Run("Cleaning every repository that needs it", async ct =>
+    /// `pushOnly` pushes each one without cleaning.
+    public Task<bool> RunAsync(bool push = false, IReadOnlyList<RepoItemViewModel>? targets = null, bool pushOnly = false) =>
+        Run(pushOnly ? "Pushing" : "Cleaning every repository that needs it", async ct =>
         {
             ClearRunResults();
             var failures = new List<string>();
-            foreach (var repo in targets ?? RunTargets())
+            var list = targets ?? RunTargets();
+            var done = 0;
+            foreach (var repo in list)
             {
                 ct.ThrowIfCancellationRequested();
                 if (_stopAfterThis) break;
                 repo.ForgetLastResult();
+                Working(repo, done++, list.Count);
                 try
                 {
-                    var result = await Client.CleanAsync(repo.Path, push && repo.HasRemote, true, ct, TickedSecrets(repo));
-                    Cleaned(repo, result);
-                    Record(repo, Outcome(repo, result));
+                    if (pushOnly) Pushed(repo, await Client.PushAsync(repo.Path, ct));
+                    else Cleaned(repo, await Client.CleanAsync(repo.Path, push && repo.HasRemote, true, ct, TickedSecrets(repo)));
+                    Record(repo, repo.Outcome!);
                 }
                 catch (EngineException e) when (e is not EngineExitedException)
                 {
                     if (e.Message.Contains(CombineHint, StringComparison.Ordinal)) repo.NeedsCombine = true;
                     failures.Add($"{repo.Name}: {e.Message}");
-                    if (e.Code is "behind" or "rewritten") repo.RemoteGap = e.Code;
+                    if (e.Code is "behind" or "rewritten" or "diverged") repo.RemoteGap = e.Code;
                     if (e.Code == "worktrees") repo.HasExtraWorktrees = true;
                     if (IsPushCode(e.Code))
                     {
@@ -667,16 +774,25 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                     Record(repo, e.Message);
                 }
             }
+            Finished();
             if (failures.Count > 0) ErrorMessage = string.Join("\n", failures);
         }, stop: StopMode.AfterRepository);
 
-    public Task<bool> UndoSelectedAsync(RepoItemViewModel? target = null)
+    /// What Undo would throw away, or null when it couldn't be read (the error is shown).
+    public async Task<UndoLosses?> UndoLossesAsync(RepoItemViewModel repo)
+    {
+        UndoLosses? found = null;
+        return await Run("Checking what Undo would change", async ct => found = await Client.UndoLossesAsync(repo.Path, ct)) ? found : null;
+    }
+
+    /// `force` is "Undo Anyway": only after the window has listed what goes.
+    public Task<bool> UndoSelectedAsync(RepoItemViewModel? target = null, bool force = false)
     {
         var repo = target ?? SelectedRepo;
         if (repo is null) return Task.FromResult(false);
         return Run("Undoing the last clean", async ct =>
         {
-            var result = await Client.UndoAsync(repo.Path, ct);
+            var result = await Client.UndoAsync(repo.Path, ct, force);
             repo.ForgetLastResult();
             repo.Update(result.Inspection, null);
         }, repo, StopMode.None);
@@ -691,6 +807,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             var result = await Client.CombineAsync(repo.Path, true, ct);
             repo.NeedsCombine = false;
             repo.ForgetLastResult();
+            repo.SavedInclude = null;
             repo.Update(result.Inspection, null);
         }, repo, StopMode.None);
     }
@@ -703,14 +820,29 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             var result = await Client.PreviewAsync(repo.Path, ct);
             PreviewChanges.Clear();
-            foreach (var c in result.Changes) PreviewChanges.Add(c);
-            PreviewTitle = result.Changes.Count == 1 ? "1 commit would change" : $"{result.Changes.Count} commits would change";
+            MailmapLines = result.Mailmap;
+            foreach (var c in result.Mailmap is null ? result.Changes.Take(PreviewLimit) : []) PreviewChanges.Add(c);
+            PreviewTitle = $"What Cleaning {repo.Name} Changes";
+            PreviewSubtitle = result.Mailmap is { } lines
+                ? lines.Count == 0 ? ".mailmap already credits every address." : "History isn't rewritten. These lines are added to .mailmap, then pushed normally."
+                : result.Changes.Count == 1 ? "1 commit changes. Every commit after the first change also gets a new hash."
+                : $"{result.Changes.Count} commits change. Every commit after the first change also gets a new hash.";
+            PreviewMore = result.Mailmap is null && result.Changes.Count > PreviewLimit ? $"Showing the newest {PreviewLimit}." : "";
+            CanTrial = result.Mailmap is null && result.Changes.Count > 0;
         });
         if (ok) ShowPreview = true;
         return ok;
     }
 
     public void ClosePreview() => ShowPreview = false;
+
+    const int PreviewLimit = 500;
+    [ObservableProperty] string _previewSubtitle = "";
+    [ObservableProperty] string _previewMore = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsMailmapPreview), nameof(IsRewritePreview))] IReadOnlyList<string>? _mailmapLines;
+    [ObservableProperty] bool _canTrial;
+    public bool IsMailmapPreview => MailmapLines is not null;
+    public bool IsRewritePreview => MailmapLines is null;
 
     public void DismissError() => ErrorMessage = null;
 

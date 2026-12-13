@@ -34,7 +34,7 @@ public sealed partial class MainViewModel
 
     public bool CanUndo => IsIdle && UndoPoint is not null;
 
-    public bool IsDirtySelected => SelectedRepo?.IsDirty == true;
+    public bool IsDirtySelected => SelectedRepo is { PushOnly: false, PushFailed: false, Inspection: { Dirty: true, IsClean: false } };
     public bool IsDirtySkip => SelectedRepo?.DirtyAction == "skip";
     public bool IsDirtyStash => SelectedRepo?.DirtyAction == "stash";
     public bool IsDirtyAsIs => SelectedRepo?.DirtyAction == "asIs";
@@ -47,6 +47,7 @@ public sealed partial class MainViewModel
     void RaiseDirtyState()
     {
         OnPropertyChanged(nameof(IsSelectedIncluded));
+        OnPropertyChanged(nameof(CanIncludeSelected));
         OnPropertyChanged(nameof(ShowPushAgain));
         OnPropertyChanged(nameof(ShowSignInHelp));
         OnPropertyChanged(nameof(ShowStripLarge));

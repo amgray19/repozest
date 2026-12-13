@@ -30,6 +30,16 @@ Copy this to the top of "Blocks" and fill it in. Get the HEAD line from `git log
 
 ## Blocks
 
+## RESUME HERE (Windows 2026-12-12, missing Mac features added)
+- **Agent:** claude · claude-sonnet-5-5
+- **HEAD:** the commit holding this block · windows-handoff (pushed)
+- **In flight:** the owner's hands-on pass with throwaway repositories
+- **Done this block:** Windows now has include checkboxes, failed-push banner, filters, Auto-Push and Push Only, Undo Anyway, new statuses and progress, full preview, AI share card, commit hook setting, run confirmation, and window sizing. New serve methods `undo.losses`, `run.plan`, `hooks.apply` (see `docs/design/serve-protocol.md`). Reviewed and fixed.
+- **Verified:** `checked:` 335 Swift and 68 .NET tests pass on Windows; main window opens. `reported only:` none. Not checked on screen: share image, spinning icon, chart axes, dialogs. Mac suite not run.
+- **Next move:** _needs you_ (Mac session): run the Mac tests; in the Mac app, stop a push as is from uploading ticked secrets, and do not count a repository with no origin as a force-push in the run confirmation.
+- **Do not stage:** `dist/`
+- **Watch out:** none.
+
 ## RESUME HERE (Windows 2026-12-12, safety review fixes)
 - **Agent:** claude · claude-sonnet-5-5
 - **HEAD:** the commit holding this block · windows-handoff (pushed)

@@ -18,6 +18,7 @@ public sealed partial class MainViewModel
     [ObservableProperty] IReadOnlyList<string> _localBranches = [];
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasShare))] string _shareSummary = "";
     [ObservableProperty] IReadOnlyList<ShareRow> _shareRows = [];
+    [ObservableProperty] ShareResult? _share;
 
     public bool HasShare => ShareSummary.Length > 0;
 
@@ -32,6 +33,7 @@ public sealed partial class MainViewModel
         LocalBranches = [];
         ShareSummary = "";
         ShareRows = [];
+        Share = null;
         ProfileChoice = null;
     }
 
@@ -49,6 +51,7 @@ public sealed partial class MainViewModel
             : $"{share.Percent}% of {(share.Commits == 1 ? "1 commit" : $"{share.Commits} commits")} had an AI tool as author, co-author, or footer.";
         ShareRows = share.ByTool.OrderByDescending(t => t.Value)
             .Select(t => new ShareRow(t.Key, t.Value == 1 ? "1 commit" : $"{t.Value} commits", 100.0 * t.Value / Math.Max(1, share.Commits))).ToList();
+        Share = share.Commits == 0 ? null : share;
 
         Profile? Find(string? id) => profiles.Profiles.FirstOrDefault(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase));
     }

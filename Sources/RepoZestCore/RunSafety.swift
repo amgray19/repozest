@@ -5,8 +5,8 @@ import Foundation
 public struct RunSafety: Sendable, Equatable {
     public enum Step: Sendable { case push, asIs, clean, takeRemote, combine }
     public struct Entry: Sendable {
-        public let step: Step, mailmap: Bool
-        public init(step: Step, mailmap: Bool) { self.step = step; self.mailmap = mailmap }
+        public let step: Step, mailmap: Bool, remote: Bool
+        public init(step: Step, mailmap: Bool, remote: Bool = true) { self.step = step; self.mailmap = mailmap; self.remote = remote }
     }
 
     /// Cleans that rewrite history: each gets a backup (when on) and an undo point first.
@@ -22,7 +22,7 @@ public struct RunSafety: Sendable, Equatable {
     public let total: Int
 
     /// The per-repository rules, the one place both the sheet and the run read.
-    public static func pushes(_ e: Entry) -> Bool { e.step == .push || e.step == .asIs || e.step == .clean }
+    public static func pushes(_ e: Entry) -> Bool { e.remote && (e.step == .push || e.step == .asIs || e.step == .clean) }
     public static func forces(_ e: Entry) -> Bool { pushes(e) && !e.mailmap }
     public static func rewrites(_ e: Entry) -> Bool { e.step == .clean && !e.mailmap }
     /// Takes a safety copy (a backup when on, and an undo point) before anything changes; a push alone does not.

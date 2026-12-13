@@ -87,21 +87,17 @@ public sealed partial class MainViewModel
 
     bool _stopAfterThis;
 
-    public bool IsSelectedIncluded => SelectedRepo?.Included == true;
+    public bool IsSelectedIncluded => SelectedRepo?.IsTicked == true;
 
     public void SetIncluded(bool on)
     {
-        if (SelectedRepo is not { } repo || repo.Included == on) return;
-        repo.SetIncluded(on);
-        OnPropertyChanged(nameof(Runnable));
-        OnPropertyChanged(nameof(RunText));
-        OnPropertyChanged(nameof(CanRun));
+        if (SelectedRepo is { } repo && repo.IsTicked != on) _ = SetIncludedAsync(repo, on);
     }
 
     /// The confirm dialog's line about the backups, in the Mac's words; empty when there is nothing to copy.
-    public async Task<string> DescribeBackupsAsync(string? link)
+    public async Task<string> DescribeBackupsAsync(string? link, IReadOnlyList<string>? rewrites = null)
     {
-        var paths = RunTargets().Where(r => !r.UsesMailmap && !r.PushesAsIs).Select(r => r.Path).ToList(); // only rewrites are backed up
+        var paths = rewrites ?? RunTargets().Where(r => !r.UsesMailmap && !r.PushesAsIs).Select(r => r.Path).ToList(); // only rewrites are backed up
         if (paths.Count == 0 || _client is null || BackupFolder.Length == 0) return "";
         try { return EstimateText(await _client.EstimateAsync(paths), PathText.NameOf(BackupFolder), link); }
         catch (EngineException) { return ""; } // the run itself reports what is wrong

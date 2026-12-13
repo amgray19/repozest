@@ -7,7 +7,7 @@ import FoundationNetworking   // URLSession off Apple platforms
 public struct StoredProfiles: Codable, Sendable { public var profiles: [Profile]; public var defaultID: UUID? }
 
 /// The fields of one repos.json entry that the engine side reads. The app keeps more; the file keeps them too.
-public struct StoredRepo: Decodable, Sendable { public var path: String; public var profile: UUID?; public var scope: Scope?; public var method: String?; public var dirtyAction: String?; public var autoClean: Bool? }
+public struct StoredRepo: Decodable, Sendable { public var path: String; public var profile: UUID?; public var scope: Scope?; public var method: String?; public var dirtyAction: String?; public var autoClean: Bool?; public var include: Bool?; public var hook: Bool? }
 
 /// The backup settings the app saves in its defaults suite.
 public struct StoredSettings: Codable, Sendable {
@@ -23,6 +23,8 @@ public struct StoredSettings: Codable, Sendable {
     public var remoteAI: [String] = []
     /// "Clean unpushed commits on a schedule" for every repository that doesn't say otherwise.
     public var autoCleanAll = false
+    /// "Keep it clean as you commit" for every repository that doesn't say otherwise.
+    public var hookAll = false
 }
 
 /// What the status line and log of a clean or combine show, as it runs. Empty by default.
@@ -116,7 +118,7 @@ public struct Workspace: @unchecked Sendable {
                        keepBackups: defaults.integer(forKey: "keepBackups"),
                        extraAI: defaults.stringArray(forKey: "extraAIPatterns") ?? [], scanHidden: defaults.bool(forKey: "scanHidden"),
                        useRemoteAI: defaults.object(forKey: "useRemoteAI") as? Bool ?? true, remoteAI: defaults.stringArray(forKey: "remoteAI") ?? [],
-                       autoCleanAll: defaults.bool(forKey: "autoCleanAll"))
+                       autoCleanAll: defaults.bool(forKey: "autoCleanAll"), hookAll: defaults.bool(forKey: "hookAll"))
     }
 
     /// Writes the backup settings the app and CLI read. Nil leaves a value alone; an empty `backupFolder` clears it.
@@ -219,6 +221,54 @@ public struct Workspace: @unchecked Sendable {
         if let autoClean { entry["autoClean"] = autoClean }
         entries[i] = entry
         try save(entries)
+    }
+
+    /// "Include in the next run", as the app saves it; nil goes back to the default.
+    public mutating func setInclude(_ root: String, _ include: Bool?) throws { try setEntry(root, "include", include) }
+
+    /// This repository's own choice about the commit hook.
+    public mutating func setHookChoice(_ root: String, _ on: Bool) throws { try setEntry(root, "hook", on) }
+
+    private mutating func setEntry(_ root: String, _ key: String, _ value: Bool?) throws {
+        var entries = try rawEntries()
+        guard let i = entries.firstIndex(where: { ($0 as? [String: Any])?["path"] as? String == root }), var entry = entries[i] as? [String: Any] else {
+            throw Failure("Add this repository first.")
+        }
+        guard entry[key] as? Bool != value else { return }
+        entry[key] = value
+        entries[i] = entry
+        try save(entries)
+    }
+
+    /// Installs the commit hook where it is wanted and missing (the repository's choice, else the every-repository setting),
+    /// never in someone else's project. `everywhere` changes that setting first; turning it off removes the hook from
+    /// repositories that were only following it.
+    public mutating func applyHooks(everywhere: Bool? = nil, log: @escaping Log) async -> [String] {
+        let was = settings.hookAll
+        if let everywhere { defaults.set(everywhere, forKey: "hookAll"); defaults.synchronize() }
+        let all = settings.hookAll
+        var failed: [String] = []
+        for saved in repos {
+            // Nothing to install or remove, or a folder that isn't there now (an unplugged drive): leave it alone.
+            let wanted = saved.hook ?? all, following = saved.hook == nil && was && !all
+            guard wanted || following, FileManager.default.fileExists(atPath: saved.path) else { continue }
+            do {
+                let r = try await root(saved.path, log: log)
+                let e = await engine(for: r, log: log).0
+                let state = await e.hookState(r)
+                // Turning the setting on: a hook already there was put there by hand, so it stays when the setting goes off.
+                if state == .installed, saved.hook == nil, everywhere == true, !was { try setHookChoice(saved.path, true) }
+                if state == .none, wanted {
+                    if await e.writeAccess(r) != .no { try await e.installHook(r) }
+                } else if state == .installed, following {
+                    try await e.removeHook(r)
+                }
+            } catch {
+                log("\((saved.path as NSString).lastPathComponent): commit hook not changed: \(Self.message(error))\n")
+                failed.append(saved.path)
+            }
+        }
+        return failed
     }
 
     // MARK: the published AI list
@@ -490,12 +540,12 @@ public struct Workspace: @unchecked Sendable {
 
     /// `confirm` is asked with the undo point's date; nil goes ahead. Returns false when declined.
     @discardableResult
-    public func undo(_ path: String, confirm: (@Sendable (Date) async -> Bool)? = nil, log: @escaping Log) async throws -> Bool {
+    public func undo(_ path: String, force: Bool = false, confirm: (@Sendable (Date) async -> Bool)? = nil, log: @escaping Log) async throws -> Bool {
         let r = try await root(path, log: log)
         let (e, _) = await engine(for: r, log: log)
         guard let point = await e.undoPoint(r) else { throw Failure("No undo point from the last \(Engine.undoDays) days.") }
         if let confirm, !(await confirm(point.date)) { return false }
-        try await e.undo(r)
+        try await e.undo(r, force: force)
         return true
     }
 

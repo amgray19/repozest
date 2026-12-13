@@ -28,14 +28,6 @@ public sealed partial class MainViewModel
         return $"{info.FullName} · {string.Join(" · ", facts)}";
     }
 
-    /// Who else might hold a copy: shown before a push that rewrites.
-    public string CloneWarnings()
-    {
-        var lines = RunTargets().Where(r => !(r.UsesMailmap && !r.PushesAsIs) && _gitHubInfo.TryGetValue(r.Path, out var i) && (!i.Private || i.Forks > 0 || i.Parent is not null))
-            .Select(r => $"{r.Name}: {Facts(_gitHubInfo[r.Path]).Split(" · ", 2)[1]}").ToList();
-        return lines.Count == 0 ? "" : "Others may hold copies:\n" + string.Join("\n", lines);
-    }
-
     [ObservableProperty] string _graphText = "";
     string _graphPath = "";
 
@@ -173,6 +165,7 @@ public sealed partial class MainViewModel
         RefreshVisible();
         // Even after a failed clone, the ones that worked are in the list.
         await CheckNewAsync();
+        await HookNewAsync();
         return cloned;
     }
 
@@ -293,7 +286,7 @@ public sealed partial class MainViewModel
     // MARK: the remote is ahead
 
     public bool ShowUpdateFromRemote => SelectedRepo?.RemoteGap == "behind";
-    public bool ShowCopyStatus => SelectedRepo is { } r && (r.PushFailed || r.IsStopped);
+    public bool ShowCopyStatus => SelectedRepo?.NeedsYou == true;
     public bool ShowUseRemote => SelectedRepo?.RemoteGap == "rewritten";
 
     public Task<bool> TakeRemoteAsync(RepoItemViewModel? target = null)
@@ -303,6 +296,7 @@ public sealed partial class MainViewModel
         {
             var result = await Client.TakeRemoteAsync(repo.Path, ct);
             repo.ForgetLastResult();
+            repo.SavedInclude = null;
             repo.Update(result.Inspection, null);
         }, repo, StopMode.None);
     }
@@ -355,38 +349,99 @@ public sealed partial class MainViewModel
 
     // MARK: several at once
 
-    public bool HasFailedPushes => Repos.Any(r => r.CanPushAgain);
+    public bool HasFailedPushes => Repos.Any(r => r.PushFailed);
+    public bool ShowFailedBanner => HasFailedPushes && IsIdle;
+    public string FailedTitle => FailedRepos() is { Count: var n } && n == 1 ? "1 Failed Push" : $"{FailedRepos().Count} Failed Pushes";
+    public string FailedNames => string.Join(", ", FailedRepos().Select(r => r.Name));
+    public IReadOnlyList<RepoItemViewModel> FailedRepos() => Repos.Where(r => r.PushFailed).ToList();
 
-    public Task<bool> RetryFailedPushesAsync() => Run("Retrying failed pushes", async ct =>
+    /// "Keep it clean as you commit" for every repository; `on` changes the setting, without it new arrivals get their hook.
+    public Task<bool> ApplyHooksAsync(bool? on = null) => Run("Installing commit hooks", async ct =>
     {
-        var failures = new List<string>();
-        foreach (var repo in Repos.Where(r => r.CanPushAgain).ToList())
-        {
-            if (_stopAfterThis) break;
-            try { repo.Update((await Client.PushAsync(repo.Path, ct)).Inspection, null); }
-            catch (EngineException e) when (e is not EngineExitedException)
-            {
-                failures.Add($"{repo.Name}: {e.Message}");
-                if (IsPushCode(e.Code)) repo.SetPushProblem(e.Code!, e.Message);
-            }
-        }
-        if (failures.Count > 0) ErrorMessage = string.Join("\n", failures);
-    }, stop: StopMode.AfterRepository);
-
-    public Task<bool> InstallAllHooksAsync() => Run("Installing commit hooks", async ct =>
-    {
-        var failures = new List<string>();
-        foreach (var repo in Repos.ToList())
-        {
-            try { await Client.HookSetAsync(repo.Path, true, ct); }
-            catch (EngineException e) when (e is not EngineExitedException) { failures.Add($"{repo.Name}: {e.Message}"); }
-        }
-        if (failures.Count > 0) ErrorMessage = string.Join("\n", failures);
+        var failed = (await Client.ApplyHooksAsync(on, ct)).Failed;
+        if (failed.Count > 0) ErrorMessage = $"The commit hook couldn't be changed in {string.Join(", ", failed.Select(PathText.NameOf))}. See the console.";
     });
+
+    /// New arrivals get the commit hook if the every-repository setting says so; an error already shown stays.
+    async Task HookNewAsync()
+    {
+        var error = ErrorMessage;
+        await ApplyHooksAsync();
+        ErrorMessage ??= error;
+    }
+
+    // MARK: include and the run plan
+
+    /// Saved at once, so the choice survives a restart.
+    public async Task SetIncludedAsync(RepoItemViewModel repo, bool on)
+    {
+        if (IsBusy || _client is null) return;
+        repo.SetIncluded(on);
+        RaiseSelectionState();
+        RaiseCounts();
+        try { await _client.SetIncludeAsync(repo.Path, on); }
+        catch (EngineException e) { ErrorMessage = e.Message; }
+    }
+
+    public async Task<RunPlan?> PlanRunAsync(IReadOnlyList<RepoItemViewModel> targets, bool pushOnly)
+    {
+        RunPlan? plan = null;
+        return await Run("Preparing the run", async ct => plan = await Client.RunPlanAsync(targets.Select(r => r.Path).ToList(), pushOnly, ct)) ? plan : null;
+    }
+
+    /// The Mac's RunConfirmSheet wording, from the engine's summary.
+    public static string PlanIntro(RunPlan plan)
+    {
+        const string end = "Nothing asks again until the run ends.";
+        var safety = plan.BackupsEnabled ? "a backup and a 7-day undo point" : "a 7-day undo point";
+        return plan.Summary switch
+        {
+            "noPush" => end,
+            "rewrite" => $"Each one gets a safety copy before it changes ({safety}). Force-pushing replaces its branches and tags on the remote, and nothing asks again until the run ends.",
+            "mailmapOnly" => "Each one gets a .mailmap file that credits your addresses, committed and pushed normally. History isn't rewritten, so there is no backup or undo point, and nothing is force-pushed. " + end,
+            "plainPushOnly" => "Each one is pushed normally. Nothing is force-pushed, and nothing asks again until the run ends.",
+            _ => string.Join(" ", new[]
+            {
+                plan.SafetyCopies > 0 ? $"Repositories whose history changes get a safety copy first ({safety})." : null,
+                plan.ForcePushes > 0 ? "Force-pushing replaces branches and tags on the remote." : null,
+                plan.ForcePushes > 0 && plan.Jobs.Any(j => !j.Mailmap && j.Job is "push" or "asIs") ? "A push on its own takes no safety copy." : null,
+                plan.MailmapCleans + plan.PlainPushes > 0 ? "Repositories set to add a .mailmap are pushed normally, with no backup, undo point, or force-push." : null,
+                end,
+            }.Where(t => t is not null)),
+        };
+    }
+
+    public static string PlanPushLabel(RunPlan plan) =>
+        plan.ForcePushes + plan.PlainPushes == 0 ? "Start"
+        : plan.ForcePushes > 0 ? plan.Cleans ? "Clean and Force-Push" : "Force-Push"
+        : plan.Cleans ? "Clean and Push" : "Push";
+
+    public static string DescribeJob(string job) => job switch
+    {
+        "commitClean" => "Commit changes, then clean",
+        "asIs" => "Push as is",
+        "push" => "Push only",
+        _ => "Clean",
+    };
+
+    /// "Public · 2 forks · 1 other contributor": who else might hold a copy, or empty. Shown before a force-push.
+    public string CloneWarning(RepoItemViewModel r)
+    {
+        var w = new List<string>();
+        if (_gitHubInfo.TryGetValue(r.Path, out var i))
+        {
+            if (!i.Private) w.Add("Public");
+            if (i.Forks > 0) w.Add(i.Forks == 1 ? "1 fork" : $"{i.Forks} forks");
+            if (i.Parent is { } parent) w.Add($"Fork of {parent}");
+        }
+        var kept = r.Inspection?.KeptContributors ?? 0;
+        if (kept > 0) w.Add(kept == 1 ? "1 other contributor" : $"{kept} other contributors");
+        return string.Join(" · ", w);
+    }
 
     /// Run without asking: Auto-Push is on and no repository is one others may hold copies of. A .mailmap push
     /// changes nothing anyone has cloned.
-    public bool RunNeedsNoQuestion => RunTargets() is { Count: > 0 } targets
+    public bool NeedsNoQuestion(IReadOnlyList<RepoItemViewModel> targets) => targets.Count > 0
         && targets.All(r => r.HasRemote && r.Inspection is not null && (r.UsesMailmap && !r.PushesAsIs || !OthersMayHaveCopies(r)));
 
     /// A GitHub repository whose forks haven't been read (signed out, offline, or just added) may have some.

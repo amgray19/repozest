@@ -69,11 +69,14 @@ public sealed class HelpWindow : Window
     static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 
     /// Windows App SDK 1.6 has no minimum size setting, so a window shrunk past it is put back.
-    internal static void KeepAtLeast(AppWindow window, int width, int height) => window.Changed += (w, args) =>
+    internal static void KeepAtLeast(AppWindow window, int width, int height) => KeepAtLeast(window, () => new(width, height));
+
+    internal static void KeepAtLeast(AppWindow window, Func<Windows.Graphics.SizeInt32> least) => window.Changed += (w, args) =>
     {
         if (!args.DidSizeChange || w.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Restored }) return;
-        if (w.Size.Width < width || w.Size.Height < height)
-            w.Resize(new Windows.Graphics.SizeInt32(Math.Max(w.Size.Width, width), Math.Max(w.Size.Height, height)));
+        var min = least();
+        if (w.Size.Width < min.Width || w.Size.Height < min.Height)
+            w.Resize(new Windows.Graphics.SizeInt32(Math.Max(w.Size.Width, min.Width), Math.Max(w.Size.Height, min.Height)));
     };
 
     static List<Topic> Load()

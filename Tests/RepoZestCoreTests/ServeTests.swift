@@ -792,3 +792,87 @@ private func dirty(_ s: Session, _ action: String) async throws -> String {
     #expect((s.result(copies)["older"] as? [String: String])?.isEmpty == true, "\(copies)")
 }
 
+
+@Test func includeChoiceIsSavedListedAndForgottenAfterAClean() async throws {
+    let f = try await Fixture.make()
+    let s = try Session(f); defer { s.finish() }
+    await s.add()
+    let server = s.server
+    func choice() async -> Any? {
+        let repos = s.result(await s.ask(server, #"{"id":9,"method":"list"}"#))["repos"] as! [[String: Any]]
+        #expect(repos[0]["profileID"] is String)
+        return (repos[0]["choices"] as? [String: Any])?["include"]
+    }
+    #expect(await choice() is NSNull)
+    let set = await s.ask(server, #"{"id":1,"method":"repo.set","params":{"path":"\#(f.repo)","include":false}}"#)
+    #expect(s.error(set) == nil, "\(set)")
+    #expect(await choice() as? Bool == false)
+    let clean = await s.ask(server, #"{"id":2,"method":"clean","params":{"path":"\#(f.repo)"}}"#)
+    #expect(s.error(clean) == nil, "\(clean)")
+    #expect(await choice() is NSNull)
+}
+
+@Test func undoListsWhatItWouldLoseAndForceUndoesAnyway() async throws {
+    let f = try await Fixture.make()
+    let s = try Session(f); defer { s.finish() }
+    await s.add()
+    let server = s.server
+    _ = await s.ask(server, #"{"id":1,"method":"clean","params":{"path":"\#(f.repo)"}}"#)
+    let none = s.result(await s.ask(server, #"{"id":2,"method":"undo.losses","params":{"path":"\#(f.repo)"}}"#))
+    #expect((none["losses"] as? [String]) == [] && none["date"] is String)
+    try await f.commit("Sole Owner", "owner@example.com", "after the clean")
+    let some = s.result(await s.ask(server, #"{"id":3,"method":"undo.losses","params":{"path":"\#(f.repo)"}}"#))
+    #expect((some["losses"] as? [String])?.isEmpty == false)
+    #expect(s.error(await s.ask(server, #"{"id":4,"method":"undo","params":{"path":"\#(f.repo)"}}"#))?.hasPrefix("Undo would lose") == true)
+    let forced = await s.ask(server, #"{"id":5,"method":"undo","params":{"path":"\#(f.repo)","force":true}}"#)
+    #expect(s.error(forced) == nil, "\(forced)")
+}
+
+@Test func runPlanSaysWhatEachRepositoryGets() async throws {
+    let f = try await Fixture.make()
+    let s = try Session(f); defer { s.finish() }
+    await s.add()
+    let server = s.server
+    let plan = s.result(await s.ask(server, #"{"id":1,"method":"run.plan","params":{"paths":["\#(f.repo)"]}}"#))
+    #expect(plan["summary"] as? String == "rewrite" && plan["safetyCopies"] as? Int == 1)
+    #expect((plan["jobs"] as? [[String: Any]])?.first?["job"] as? String == "clean")
+    let push = s.result(await s.ask(server, #"{"id":2,"method":"run.plan","params":{"paths":["\#(f.repo)"],"pushOnly":true}}"#))
+    #expect(push["safetyCopies"] as? Int == 0 && push["forcePushes"] as? Int == 1)
+}
+
+@Test func theEveryRepositoryHookIsInstalledAndRemovedButAnOwnChoiceStays() async throws {
+    let f = try await Fixture.make()
+    let s = try Session(f); defer { s.finish() }
+    await s.add()
+    let server = s.server, hook = "\(f.repo)/.git/hooks/commit-msg"
+    _ = await s.ask(server, #"{"id":1,"method":"hooks.apply","params":{"on":true}}"#)
+    #expect(FileManager.default.fileExists(atPath: hook))
+    _ = await s.ask(server, #"{"id":2,"method":"hooks.apply","params":{"on":false}}"#)
+    #expect(!FileManager.default.fileExists(atPath: hook))
+    _ = await s.ask(server, #"{"id":3,"method":"hook.set","params":{"path":"\#(f.repo)","on":true}}"#)
+    _ = await s.ask(server, #"{"id":4,"method":"hooks.apply","params":{"on":true}}"#)
+    _ = await s.ask(server, #"{"id":5,"method":"hooks.apply","params":{"on":false}}"#)
+    #expect(FileManager.default.fileExists(atPath: hook))
+}
+
+@Test func aRepositoryWithNoOriginIsNotAForcePush() async throws {
+    let f = try await Fixture.make()
+    let s = try Session(f); defer { s.finish() }
+    await s.add()
+    let e = await s.ws.engine(for: f.repo, log: { _ in }).0
+    _ = try await e.git(f.repo, ["remote", "remove", "origin"])
+    let plan = s.result(await s.ask(s.server, #"{"id":1,"method":"run.plan","params":{"paths":["\#(f.repo)"]}}"#))
+    #expect(plan["summary"] as? String == "noPush" && plan["forcePushes"] as? Int == 0 && plan["safetyCopies"] as? Int == 1)
+}
+
+@Test func turningKeepCleanOffLeavesAHandInstalledHook() async throws {
+    let f = try await Fixture.make()
+    let s = try Session(f); defer { s.finish() }
+    await s.add()
+    let server = s.server, hook = "\(f.repo)/.git/hooks/commit-msg"
+    let e = await s.ws.engine(for: f.repo, log: { _ in }).0
+    try await e.installHook(f.repo)
+    _ = await s.ask(server, #"{"id":1,"method":"hooks.apply","params":{"on":true}}"#)
+    _ = await s.ask(server, #"{"id":2,"method":"hooks.apply","params":{"on":false}}"#)
+    #expect(FileManager.default.fileExists(atPath: hook))
+}

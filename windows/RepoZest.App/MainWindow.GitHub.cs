@@ -53,6 +53,8 @@ public sealed partial class MainWindow
         var picked = new HashSet<string>();
         var onPC = new Dictionary<string, IReadOnlyList<string>>();
         var list = new ListView { SelectionMode = ListViewSelectionMode.Multiple, Height = 320 };
+        // A short window has less room than the list asks for.
+        list.Height = Math.Clamp(Root.ActualHeight - 420, 120, 320);
         var search = new TextBox { PlaceholderText = "Search" };
         var looking = new TextBlock { Text = "Looking for copies already on this PC…", Opacity = 0.7, FontSize = 12 };
         var keep = new RadioButtons { Header = "After cleaning", Items = { "Keep the local copies", "Move them to the Recycle Bin once they're cleaned and pushed" }, SelectedIndex = 0 };
