@@ -128,7 +128,11 @@ public sealed class HelpWindow : Window
                 _page.Children.Add(Keys(block));
             else if (block.StartsWith("- "))
                 foreach (var line in block.Split('\n'))
-                    _page.Children.Add(Paragraph("\u2022  " + line[2..]));
+                    {
+                    var item = Paragraph("\u2022  " + line[2..]);
+                    item.Margin = new Thickness(24, -6, 0, 0); // indented, and closer together than paragraphs
+                    _page.Children.Add(item);
+                }
             else
                 _page.Children.Add(Paragraph(block));
         }
