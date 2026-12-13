@@ -95,7 +95,8 @@ public sealed partial class MainWindow
         {
             var here = picked.Count(onPC.ContainsKey);
             var clone = picked.Count - here;
-            dialog.IsPrimaryButtonEnabled = picked.Count > 0;
+            // Not before the search for copies on this PC ends: a repository already here would be cloned again.
+            dialog.IsPrimaryButtonEnabled = picked.Count > 0 && looking.Visibility == Visibility.Collapsed;
             dialog.PrimaryButtonText = picked.Count == 0 ? "Add" : clone == 0 ? $"Add {here}" : here == 0 ? $"Clone {clone}..." : $"Add {here}, Clone {clone}...";
         }
         // A repository stays ticked while a search hides it.
@@ -136,11 +137,7 @@ public sealed partial class MainWindow
         _recycling = true;
         try
         {
-            foreach (var path in Vm.ReadyToRecycle())
-            {
-                if (!RecycleBin.Send(WindowNative.GetWindowHandle(this), path)) continue;
-                await Vm.RecycledAsync(path);
-            }
+            await Vm.RecycleReadyAsync(path => RecycleBin.Send(WindowNative.GetWindowHandle(this), path));
         }
         finally { _recycling = false; }
     }

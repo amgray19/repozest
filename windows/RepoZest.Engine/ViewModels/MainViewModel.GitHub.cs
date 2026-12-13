@@ -72,7 +72,7 @@ public sealed partial class MainViewModel
     public void ShowGitHub()
     {
         LoadGraph();
-        foreach (var name in new[] { nameof(OnGitHub), nameof(ShowGitHubText), nameof(ShowLiftProtection), nameof(GitHubNote), nameof(ShowUpdateFromRemote), nameof(ShowUseRemote), nameof(SelectedAutoClean), nameof(ShowCopyStatus), nameof(ShowVerification), nameof(VerifiedOk), nameof(VerificationTitle), nameof(VerificationText) }) OnPropertyChanged(name);
+        foreach (var name in new[] { nameof(OnGitHub), nameof(ShowGitHubText), nameof(ShowLiftProtection), nameof(GitHubNote), nameof(ShowUpdateFromRemote), nameof(ShowUseRemote), nameof(SelectedAutoClean), nameof(CanSchedule), nameof(ShowCopyStatus), nameof(ShowVerification), nameof(VerifiedOk), nameof(VerificationTitle), nameof(VerificationText) }) OnPropertyChanged(name);
     }
 
     /// The account and repository facts. Quiet on failure: offline must not raise an error at launch.
@@ -209,12 +209,35 @@ public sealed partial class MainViewModel
         RaiseRecycle();
     }
 
-    /// Clones marked for recycling whose clean history reached the remote and that hold nothing uncommitted.
+    /// Marked clones whose verified clean was just pushed, as the Mac requires.
     public IReadOnlyList<string> ReadyToRecycle() =>
-        Repos.Where(r => _recycle.Contains(r.Path) && _pushed.Contains(r.Path) && r.Inspection is { Dirty: false, IsClean: true } && !r.PushFailed)
+        Repos.Where(r => _recycle.Contains(r.Path) && _pushed.Contains(r.Path) && r.Outcome == "Pushed"
+                && r.Verified is { Trailers: 0, ToClaim: 0, Footers: 0 } && r.Inspection is { Dirty: false, IsClean: true } && !r.PushFailed)
             .Select(r => r.Path).ToList();
 
     readonly HashSet<string> _pushed = new(StringComparer.OrdinalIgnoreCase);
+
+    /// One try per push; the engine must find nothing that is only in the folder. `send` moves it to the Recycle Bin.
+    public async Task RecycleReadyAsync(Func<string, bool> send)
+    {
+        foreach (var path in ReadyToRecycle())
+        {
+            if (IsBusy) return;
+            _pushed.Remove(path);
+            var (name, error, reason) = (PathText.NameOf(path), ErrorMessage, (string?)null);
+            var asked = await Run("Checking before recycling", async ct => reason = (await Client.RecycleCheckAsync(path, ct)).Reason);
+            ErrorMessage ??= error; // the run's own message stays
+            if (!asked) continue;
+            if (reason is not null) AppendLog($"{name}: the local copy was kept, because {reason}.\n");
+            else if (!send(path)) AppendLog($"{name}: couldn't move the local copy to the Recycle Bin.\n");
+            else
+            {
+                AppendLog($"{name}: cleaned and pushed, so the local copy was moved to the Recycle Bin.\n");
+                await RecycledAsync(path);
+                ErrorMessage ??= error;
+            }
+        }
+    }
 
     public async Task RecycledAsync(string path)
     {
@@ -315,12 +338,22 @@ public sealed partial class MainViewModel
     public bool SelectedAutoClean => SelectedRepo?.AutoClean ?? _autoCleanAll;
     bool _autoCleanAll;
 
+    /// Set by the window: whether "Check the list again" is on, without which nothing runs the schedule.
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ScheduleNote), nameof(CanSchedule))] bool _recheckOn;
+
+    /// As on the Mac: off while busy, for someone else's project, and while there is no schedule to turn on.
+    public bool CanSchedule => IsIdle && SelectedRepo is { NotYours: false } && (RecheckOn || SelectedAutoClean);
+
+    public string ScheduleNote => "When RepoZest rechecks your list, it cleans the commits you haven't pushed yet, here on this PC. Your next push is a normal push. Nothing already on GitHub changes, and nothing is pushed for you."
+        + (RecheckOn ? "" : " Needs Check the list again turned on in Settings > General.");
+
     public async Task SetAutoCleanAsync(bool on)
     {
         var repo = SelectedRepo;
         if (repo is null || IsBusy || on == SelectedAutoClean) return;
         if (await Run("Saving", async ct => await Client.SetAutoCleanAsync(repo.Path, on, ct))) repo.AutoClean = on;
         OnPropertyChanged(nameof(SelectedAutoClean));
+        OnPropertyChanged(nameof(CanSchedule));
     }
 
     public async Task<bool> SetAutoCleanAllAsync(bool on)

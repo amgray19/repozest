@@ -126,7 +126,7 @@ RepoZest keeps two kinds of safety copies.
 
 **Undo point.** Before every clean, the repository's branches and tags are saved inside the repository itself. **Undo Last Clean** puts every branch and tag back as they were before the clean. Undo offers a point for 7 days. While a clean has not been pushed, RepoZest keeps its undo point file for up to 180 days, so it can tell its own cleaned history from other people's work. That file holds the history as it was before the clean, including any secrets or large files the clean removed. Pushing the clean, or deleting the **repocleaner** folder inside the repository's **.git** folder, ends that.
 
-**Backup.** With **Back up to a folder before each clean** on, a dated copy of the whole repository is saved to your backup folder first, skipping node_modules and Python virtual environments. RepoZest checks the backup before it rewrites anything. **Restore from Backup** brings a repository back from any of its backups.
+**Backup.** With **Back up to a folder before each clean** on, a dated copy of the whole repository is saved to your backup folder first, skipping node_modules and Python virtual environments. RepoZest checks the backup before it rewrites anything. **Restore from Backup** brings a repository back from any of its backups. Backups are listed by the folder's location: after a repository is moved or renamed, or on another PC, open its old folder in your backup folder and unpack or copy the backup yourself.
 
 ## Backup settings
 

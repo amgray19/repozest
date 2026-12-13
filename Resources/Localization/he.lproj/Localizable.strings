@@ -619,6 +619,7 @@
 "Testing…" = "בודק…";
 "That much over Wi-Fi can take a long time." = "כמות כזו ב-Wi-Fi עלולה לקחת זמן רב.";
 "The %@ profile, used by %@, has no Git identity. Set it in Settings > Profiles." = "לפרופיל %@, שבשימוש של %@, אין זהות Git. קבעו אותה ב״הגדרות > פרופילים״.";
+"The backup %@ didn't pass git fsck (%@), so nothing was restored." = "הגיבוי %@ לא עבר את git fsck (%@), ולכן שום דבר לא שוחזר.";
 "The backup at %@ didn't pass git fsck (%@), so history was not rewritten." = "הגיבוי ב-%@ לא עבר את git fsck (%@), ולכן ההיסטוריה לא שוכתבה.";
 "The backup at %@ doesn't have the same branches and tags as the repository, so history was not rewritten." = "הגיבוי ב-%@ אינו כולל את אותם ענפים ותגיות כמו המאגר, ולכן ההיסטוריה לא שוכתבה.";
 "The backup at %@ has %@ commits and the repository has %@, so history was not rewritten." = "בגיבוי ב-%@ מספר הקומיטים הוא %@ ובמאגר %@, ולכן ההיסטוריה לא שוכתבה.";

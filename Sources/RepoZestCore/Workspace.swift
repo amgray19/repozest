@@ -71,6 +71,8 @@ public struct Workspace: @unchecked Sendable {
     public private(set) var repos: [StoredRepo] = []
     /// Set while profiles.json exists but can't be read.
     public private(set) var profilesProblem: String?
+    /// Set while repos.json exists but can't be read.
+    public private(set) var reposProblem: String?
     public var progressInterval = Duration.seconds(1)
     /// Test seam: runs after the backup and before the undo point, where a cancel can be made to land deterministically.
     var afterBackupForTests: (@Sendable () async -> Void)?
@@ -92,7 +94,7 @@ public struct Workspace: @unchecked Sendable {
     var reposURL: URL { dataFolder.appendingPathComponent("repos.json") }
 
     public mutating func reload() {
-        profiles = nil; repos = []; profilesProblem = nil
+        profiles = nil; repos = []; profilesProblem = nil; reposProblem = nil
         if let data = try? Data(contentsOf: profilesURL) {
             do { profiles = try JSONDecoder().decode(StoredProfiles.self, from: data) } catch {
                 profilesProblem = "\(profilesURL.path) is unreadable, so nothing was cleaned: your commits would be credited to the global Git identity. Fix the file, or move it away and set up your profiles again."
@@ -101,6 +103,7 @@ public struct Workspace: @unchecked Sendable {
         }
         guard let data = try? Data(contentsOf: reposURL) else { return }
         guard let entries = try? JSONDecoder().decode([Lossy<StoredRepo>].self, from: data) else {
+            reposProblem = "\(reposURL.path) is unreadable, so your list of repositories can't be shown. Fix the file, or move it away and add your repositories again."
             warnOnce("Warning: \(reposURL.path) is unreadable, so the app's list, profile choices, and scopes are not used.\n")
             return
         }
@@ -130,16 +133,14 @@ public struct Workspace: @unchecked Sendable {
         if let m = backupMode, BackupMode(rawValue: m) == nil { throw Failure("backupMode must be archive or files.") }
         if let k = keepBackups, k < 0 { throw Failure("keepBackups must be 0 or more.") }
         if let f = backupFolder, !f.isEmpty, !Tool.isAbsolute(f) { throw Failure("backupFolder must be a full path.") }
+        // A pattern of a character or two would mark real people as tools.
+        let patterns = extraAI?.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        if let short = patterns?.first(where: { $0.count < 3 }) { throw Failure("\"\(short)\" is too short: use at least three characters.") }
         if let f = backupFolder { if f.isEmpty { defaults.removeObject(forKey: "backupFolder") } else { defaults.set(f, forKey: "backupFolder") } }
         if let b = backupsEnabled { defaults.set(b, forKey: "backupsEnabled") }
         if let m = backupMode { defaults.set(m, forKey: "backupMode") }
         if let k = keepBackups { defaults.set(k, forKey: "keepBackups") }
-        // A pattern of a character or two would mark real people as tools.
-        if let list = extraAI {
-            let patterns = list.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-            if let short = patterns.first(where: { $0.count < 3 }) { throw Failure("\"\(short)\" is too short: use at least three characters.") }
-            defaults.set(patterns, forKey: "extraAIPatterns")
-        }
+        if let patterns { defaults.set(patterns, forKey: "extraAIPatterns") }
         if let h = scanHidden { defaults.set(h, forKey: "scanHidden") }
         if let a = autoCleanAll { defaults.set(a, forKey: "autoCleanAll") }
         // Turning the list on again must not wait a day for the next check.
@@ -166,7 +167,20 @@ public struct Workspace: @unchecked Sendable {
 
     public func root(_ path: String, log: @escaping Log) async throws -> String {
         let full = URL(fileURLWithPath: path).standardizedFileURL.path
-        guard let r = await engine(for: full, log: log).0.root(of: full) else { throw Failure("\(path) is not a Git repository") }
+        let e = await engine(for: full, log: log).0
+        guard let r = await e.root(of: full) else { throw Failure("\(path) is not a Git repository") }
+        // Git walks up from a folder whose own repository it can't read, and that answer is a different repository.
+        // So a listed folder, or a `.git` anywhere between the folder and the top Git answered with, means refuse.
+        let below = ((try? await e.git(full, ["rev-parse", "--show-prefix"])) ?? "").split(separator: "/").count
+        if below > 0 {
+            var folder = URL(fileURLWithPath: full)
+            var broken = repos.contains { $0.path == full || $0.path == path }
+            for _ in 0..<below {
+                if FileManager.default.fileExists(atPath: folder.appendingPathComponent(".git").path) { broken = true }
+                folder.deleteLastPathComponent()
+            }
+            if broken { throw Failure("\(path) is not a Git repository") }
+        }
         return r
     }
 
@@ -254,11 +268,12 @@ public struct Workspace: @unchecked Sendable {
         for saved in repos {
             // Nothing to install or remove, or a folder that isn't there now (an unplugged drive): leave it alone.
             let wanted = saved.hook ?? all, following = saved.hook == nil && was && !all
-            guard wanted || following, FileManager.default.fileExists(atPath: saved.path) else { continue }
+            guard FileManager.default.fileExists(atPath: saved.path) else { continue }
             do {
                 let r = try await root(saved.path, log: log)
                 let e = await engine(for: r, log: log).0
                 let state = await e.hookState(r)
+                if state == .installed, !following { try await e.refreshHook(r) }
                 // Turning the setting on: a hook already there was put there by hand, so it stays when the setting goes off.
                 if state == .installed, saved.hook == nil, everywhere == true, !was { try setHookChoice(saved.path, true) }
                 if state == .none, wanted {
@@ -267,6 +282,8 @@ public struct Workspace: @unchecked Sendable {
                     try await e.removeHook(r)
                 }
             } catch {
+                // A repository that wants no hook and can't be read has nothing to report.
+                guard wanted || following else { continue }
                 log("\((saved.path as NSString).lastPathComponent): commit hook not changed: \(Self.message(error))\n")
                 failed.append(saved.path)
             }
@@ -614,6 +631,8 @@ public struct Workspace: @unchecked Sendable {
 
     /// The branches combined, behind the same safety copy a clean takes.
     public func combine(_ path: String, backups: Bool, log: @escaping Log, events: CleanEvents = CleanEvents()) async throws -> [String] {
+        // The replayed commits are written in your name, so the fallback identity won't do.
+        if let profilesProblem { throw Failure(profilesProblem) }
         try needBackupFolder(backups)
         let r = try await root(path, log: log)
         let (e, _) = await engine(for: r, backups: backups, log: log)

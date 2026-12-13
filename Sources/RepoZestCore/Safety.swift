@@ -356,19 +356,9 @@ extension Engine {
             guard !Self.isLink("\(copy)/.git") else {
                 throw Failure(String(localized: "\(".git") is a link to another place, so a backup would not hold your history. Move the real data there, or clean a separate clone."))
             }
-            // Errors and findings together: fsck reports some damage only on stderr.
-            let said = Mutex("")
-            let code = try await Tool.run("git", ["fsck", "--no-dangling", "--no-progress"], in: copy, env: Self.englishEnv,
-                                          log: { t in said.withLock { $0 += t } }).code
-            // Git treats the empty tree as always present and often never stores it, so fsck reports it missing
-            // (an old reflog entry is enough) in a repository that is whole. Any other finding still fails.
-            let lines = said.withLock { $0 }.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-            let found = lines.filter { $0 != "missing tree \(Self.emptyTree)" }
-            // A failure is excused only when the exit code is 2 (a reachable object is missing; damaged packs, refs,
-            // and objects set other bits) and fsck named the empty tree and said nothing else at all.
-            let excused = code == 2 && found.isEmpty && !lines.isEmpty
-            guard code == 0 || excused else {
-                throw Failure(String(localized: "The backup at \(dest) didn't pass git fsck (\(found.first ?? "exit \(code)")), so history was not rewritten."))
+            let (problem, excused) = try await fsck(copy)
+            if let problem {
+                throw Failure(String(localized: "The backup at \(dest) didn't pass git fsck (\(problem)), so history was not rewritten."))
             }
             let n = try? await git(copy, ["rev-list", "--all", "--count"])
             guard n == expected else {
@@ -391,6 +381,23 @@ extension Engine {
             emptyTreeOnly = try await check(dest)
         }
         log("Backup checked: \(expected) commits, git fsck passed\(emptyTreeOnly ? " (git's empty tree isn't stored, which is harmless)" : "").\n")
+    }
+
+    /// `problem` is fsck's first finding, or nil when the copy passes; `emptyTreeOnly` when it passed on the excuse below.
+    private func fsck(_ copy: String) async throws -> (problem: String?, emptyTreeOnly: Bool) {
+        // Errors and findings together: fsck reports some damage only on stderr.
+        let said = Mutex("")
+        // --git-dir: a damaged copy inside another repository must not be answered for by that one.
+        let code = try await Tool.run("git", ["--git-dir", "\(copy)/.git", "fsck", "--no-dangling", "--no-progress"], in: copy, env: Self.englishEnv,
+                                      log: { t in said.withLock { $0 += t } }).code
+        // Git treats the empty tree as always present and often never stores it, so fsck reports it missing
+        // (an old reflog entry is enough) in a repository that is whole. Any other finding still fails.
+        let lines = said.withLock { $0 }.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let found = lines.filter { $0 != "missing tree \(Self.emptyTree)" }
+        // A failure is excused only when the exit code is 2 (a reachable object is missing; damaged packs, refs,
+        // and objects set other bits) and fsck named the empty tree and said nothing else at all.
+        let excused = code == 2 && found.isEmpty && !lines.isEmpty
+        return (code == 0 || excused ? nil : found.first ?? "exit \(code)", excused)
     }
 
     /// The same list, read off the main thread: a network backup folder can take seconds to answer while it's busy.
@@ -473,6 +480,14 @@ extension Engine {
                 #endif
             }
             guard fm.fileExists(atPath: "\(unpacked.path)/.git") else { throw Failure(String(localized: "The backup didn't contain \(original.lastPathComponent)/.git.")) }
+            // A backup can lose files after it was checked. Browsing one in Finder leaves .DS_Store files, which fsck refuses.
+            let refs = "\(unpacked.path)/.git/refs"
+            for name in fm.enumerator(atPath: refs)?.allObjects as? [String] ?? [] where (name as NSString).lastPathComponent == ".DS_Store" {
+                try? fm.removeItem(atPath: "\(refs)/\(name)")
+            }
+            if let problem = try await fsck(unpacked.path).problem {
+                throw Failure(String(localized: "The backup \(backup.name) didn't pass git fsck (\(problem)), so nothing was restored."))
+            }
             #if os(Windows)
             var aside = original.deletingLastPathComponent().appendingPathComponent("\(original.lastPathComponent) (replaced \(Self.stamp()))")
             while fm.fileExists(atPath: aside.path) { aside = URL(fileURLWithPath: aside.path + "-1") }

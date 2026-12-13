@@ -620,6 +620,7 @@
 "Testing…" = "Testing…";
 "That much over Wi-Fi can take a long time." = "That much over Wi-Fi can take a long time.";
 "The %@ profile, used by %@, has no Git identity. Set it in Settings > Profiles." = "The %@ profile, used by %@, has no Git identity. Set it in Settings > Profiles.";
+"The backup %@ didn't pass git fsck (%@), so nothing was restored." = "The backup %@ didn't pass git fsck (%@), so nothing was restored.";
 "The backup at %@ didn't pass git fsck (%@), so history was not rewritten." = "The backup at %@ didn't pass git fsck (%@), so history was not rewritten.";
 "The backup at %@ doesn't have the same branches and tags as the repository, so history was not rewritten." = "The backup at %@ doesn't have the same branches and tags as the repository, so history was not rewritten.";
 "The backup at %@ has %@ commits and the repository has %@, so history was not rewritten." = "The backup at %@ has %@ commits and the repository has %@, so history was not rewritten.";

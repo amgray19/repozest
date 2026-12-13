@@ -619,6 +619,7 @@
 "Testing…" = "Δοκιμή…";
 "That much over Wi-Fi can take a long time." = "Τόσα δεδομένα μέσω Wi-Fi μπορεί να χρειαστούν πολύ χρόνο.";
 "The %@ profile, used by %@, has no Git identity. Set it in Settings > Profiles." = "Το προφίλ %@, που χρησιμοποιείται από %@, δεν έχει ταυτότητα Git. Ορίστε την στις Ρυθμίσεις > Προφίλ.";
+"The backup %@ didn't pass git fsck (%@), so nothing was restored." = "Το αντίγραφο ασφαλείας %@ δεν πέρασε τον έλεγχο git fsck (%@), επομένως δεν έγινε καμία επαναφορά.";
 "The backup at %@ didn't pass git fsck (%@), so history was not rewritten." = "Το αντίγραφο ασφαλείας στη θέση %@ δεν πέρασε το git fsck (%@), οπότε το ιστορικό δεν ξαναγράφτηκε.";
 "The backup at %@ doesn't have the same branches and tags as the repository, so history was not rewritten." = "Το αντίγραφο ασφαλείας στο %@ δεν έχει τους ίδιους κλάδους και τις ίδιες ετικέτες με το αποθετήριο, οπότε το ιστορικό δεν ξαναγράφτηκε.";
 "The backup at %@ has %@ commits and the repository has %@, so history was not rewritten." = "Το αντίγραφο ασφαλείας στη θέση %@ έχει %@ commit και το αποθετήριο έχει %@, οπότε το ιστορικό δεν ξαναγράφτηκε.";

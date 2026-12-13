@@ -61,9 +61,12 @@ public sealed partial class MainWindow : Window
         _recheck.Tick += async (_, _) =>
         {
             // A scheduled job under an open dialog would keep what the dialog approves from starting.
-            if (!Vm.IsIdle || DialogOpen) return;
+            // Blocked now: look again in a minute, not a whole interval later.
+            if (!Vm.IsIdle || DialogOpen) { _recheck.Interval = TimeSpan.FromMinutes(1); return; }
+            _recheck.Interval = TimeSpan.FromHours(_recheckHours);
             if (await Vm.AutoCleanAsync() is { } done && _notify) _tray?.Notify("RepoZest", done);
-            if (Vm.IsIdle && !DialogOpen) OnCheckAll(this, new RoutedEventArgs());
+            if (Vm.IsIdle && !DialogOpen) await CheckAndNotify();
+            else _recheck.Interval = TimeSpan.FromMinutes(1);
         };
         SetRecheck(LoadRecheckHours());
         _notify = ReadChoice("notify") == "1";
@@ -364,6 +367,7 @@ public sealed partial class MainWindow : Window
     void SetRecheck(int hours)
     {
         _recheckHours = hours;
+        Vm.RecheckOn = hours != 0;
         _recheck.Stop();
         if (hours == 0) return;
         _recheck.Interval = TimeSpan.FromHours(hours);
@@ -380,7 +384,11 @@ public sealed partial class MainWindow : Window
 
     TrayIcon? _tray;
     bool _quitting, _notify;
-    int _needed;
+
+    async Task CheckAndNotify()
+    {
+        if (await Vm.CheckAgainAsync() is { } news && _notify) _tray?.Notify(news.Title, news.Body);
+    }
 
     void SetTray(bool on)
     {
@@ -409,7 +417,7 @@ public sealed partial class MainWindow : Window
         if (needing.Count > 10) items.Add(($"    and {needing.Count - 10} more", null));
         items.Add(($"Last checked {_lastChecked:t}", null));
         items.Add(("", null));
-        items.Add(("Check Now", () => OnCheckAll(this, new RoutedEventArgs())));
+        items.Add(("Check Now", () => _ = CheckAndNotify()));
         items.Add(("Open RepoZest", ShowFromTray));
         items.Add(("Quit RepoZest", Quit));
         return items;
@@ -437,9 +445,6 @@ public sealed partial class MainWindow : Window
     {
         var needed = Vm.NeedingCleaning;
         _tray?.SetTip(needed == 0 ? "RepoZest: everything is clean" : needed == 1 ? "RepoZest: 1 repository needs cleaning" : $"RepoZest: {needed} repositories need cleaning");
-        if (needed > _needed && _notify && Vm.IsIdle)
-            _tray?.Notify("RepoZest", needed == 1 ? "1 repository needs cleaning." : $"{needed} repositories need cleaning.");
-        _needed = needed;
     }
 
     /// With the icon on, closing the window keeps RepoZest running; Exit and Quit end it.
@@ -497,9 +502,10 @@ public sealed partial class MainWindow : Window
     {
         var list = new ListView { SelectionMode = ListViewSelectionMode.None, MaxHeight = 360, ItemsSource = Vm.RunResults.Select(r => r.Line).ToList() };
         AutomationProperties.SetName(list, "Run results");
+        var format = new ComboBox { Header = "Report format", ItemsSource = new[] { "Markdown (.md), readable", "CSV (.csv), for a spreadsheet" }, SelectedIndex = 0, MinWidth = 300 };
         var dialog = new ContentDialog
         {
-            XamlRoot = Content.XamlRoot, Title = "Last Run Results", Content = list,
+            XamlRoot = Content.XamlRoot, Title = "Last Run Results", Content = new StackPanel { Spacing = 12, Children = { list, format } },
             PrimaryButtonText = "Export Run Report...", SecondaryButtonText = Vm.RunPushedRewrite ? "Copy Note for Collaborators" : "",
             CloseButtonText = "Done", DefaultButton = ContentDialogButton.Close,
         };
@@ -513,7 +519,8 @@ public sealed partial class MainWindow : Window
         if (folder is null) return;
         try
         {
-            File.WriteAllText(Path.Combine(folder, $"RepoZest run report {DateTime.Now:yyyy-MM-dd HHmmss}.txt"), Vm.RunReport());
+            var csv = format.SelectedIndex == 1;
+            File.WriteAllText(Path.Combine(folder, $"RepoZest run report {DateTime.Now:yyyy-MM-dd HHmmss}.{(csv ? "csv" : "md")}"), Vm.RunReport(csv));
         }
         catch (Exception x) when (x is IOException or UnauthorizedAccessException)
         {
@@ -931,7 +938,18 @@ public sealed partial class MainWindow : Window
         var explorer = new ToggleSwitch { Header = "Show Clean with RepoZest in File Explorer", IsOn = ExplorerMenu.IsOn(), Visibility = ExplorerMenu.Available ? Visibility.Visible : Visibility.Collapsed };
         var inTray = new ToggleSwitch { Header = "Show RepoZest in the notification area", IsOn = _tray is not null };
         var notify = new ToggleSwitch { Header = "Notify me when a run finishes or a repository needs cleaning again", IsOn = _notify };
-        var general = new StackPanel { Spacing = 10, Padding = new Thickness(0, 8, 0, 0), Children = { inTray, explorer, recheck, notify, new TextBlock { Text = "Notifications come from the notification area icon.", Opacity = 0.7, FontSize = 12 } } };
+        TextBlock Note(string text) => new() { Text = text, Opacity = 0.7, FontSize = 12, TextWrapping = TextWrapping.WrapWholeWords, MaxWidth = 440 };
+        // Only the Store's package puts repozest on PATH and updates itself; ExplorerMenu is the unpackaged build's.
+        var packaged = !ExplorerMenu.Available;
+        var general = new StackPanel { Spacing = 10, Padding = new Thickness(0, 8, 0, 0), Children = { inTray, explorer, recheck, notify, Note("Notifications come from the notification area icon.") } };
+        general.Children.Add(new TextBlock { Text = "Command-line tool" });
+        general.Children.Add(Note((packaged ? "Type repozest in any terminal." : "repozest.exe is in RepoZest's folder.")
+            + " repozest status, preview, clean, undo, secrets, hook, and share use the same engine and profiles as this app. Run repozest --help."));
+        if (packaged)
+        {
+            general.Children.Add(new TextBlock { Text = "Updates" });
+            general.Children.Add(Note("The Microsoft Store keeps RepoZest up to date."));
+        }
         var stored = await Vm.GetProfilesAsync();
         if (stored is null) return;
         var profiles = new ProfilesEditor(stored, () => Win32FolderPicker.Pick(WindowNative.GetWindowHandle(this), "Choose a Folder"),
@@ -959,16 +977,6 @@ public sealed partial class MainWindow : Window
                 chosen = await ShowAsync(dialog);
             }
             if (chosen != ContentDialogResult.Primary) break;
-            SaveRecheck(RecheckChoices[Math.Max(0, recheck.SelectedIndex)].Hours);
-            _notify = notify.IsOn;
-            WriteChoice("notify", _notify ? "1" : "0");
-            WriteChoice("tray", inTray.IsOn ? "1" : "0");
-            SetTray(inTray.IsOn);
-            if (explorer.IsOn != ExplorerMenu.IsOn() && Environment.ProcessPath is { } exe)
-            {
-                try { ExplorerMenu.Set(explorer.IsOn, exe); }
-                catch (Exception x) when (x is UnauthorizedAccessException or System.Security.SecurityException) { await ShowMessageAsync("Couldn't change File Explorer's menu", x.Message); }
-            }
             var patterns = extraAI.Text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             var cleaningChanged = !patterns.SequenceEqual(current.ExtraAI ?? []) || (hidden.IsChecked == true) != current.ScanHidden || published.IsOn != current.UseRemoteAI;
             if (await Vm.SaveDialogAsync(
@@ -976,7 +984,21 @@ public sealed partial class MainWindow : Window
                 cleaningChanged ? (patterns, hidden.IsChecked == true, published.IsOn) : null,
                 hookAll.IsOn != current.HookAll ? hookAll.IsOn : null,
                 autoAll.IsOn != current.AutoCleanAll ? autoAll.IsOn : null,
-                profiles.Result())) break;
+                profiles.Result()))
+            {
+                // This window's own settings, applied only once the rest is saved.
+                SaveRecheck(RecheckChoices[Math.Max(0, recheck.SelectedIndex)].Hours);
+                _notify = notify.IsOn;
+                WriteChoice("notify", _notify ? "1" : "0");
+                WriteChoice("tray", inTray.IsOn ? "1" : "0");
+                SetTray(inTray.IsOn);
+                if (explorer.IsOn != ExplorerMenu.IsOn() && Environment.ProcessPath is { } exe)
+                {
+                    try { ExplorerMenu.Set(explorer.IsOn, exe); }
+                    catch (Exception x) when (x is UnauthorizedAccessException or System.Security.SecurityException) { await ShowMessageAsync("Couldn't change File Explorer's menu", x.Message); }
+                }
+                break;
+            }
             refused.Text = Vm.ErrorMessage ?? "Your changes weren't saved.";
             refused.Visibility = Visibility.Visible;
             // Some parts may have saved: compare the next Save with what is stored now.

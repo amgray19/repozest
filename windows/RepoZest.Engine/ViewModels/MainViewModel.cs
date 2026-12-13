@@ -511,12 +511,22 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     /// Settings' Save: each changed part in turn, stopping at the first refusal (the window then keeps the dialog's edits).
     /// Null leaves a part alone.
     public async Task<bool> SaveDialogAsync(BackupSettings backups, (IReadOnlyList<string> ExtraAI, bool ScanHidden, bool UseRemoteAI)? cleaning,
-        bool? hookAll, bool? autoCleanAll, (IReadOnlyList<Profile> Profiles, string DefaultId)? profiles) =>
-        await SaveSettingsAsync(backups)
-        && (cleaning is not { } c || await SaveCleaningAsync(c.ExtraAI, c.ScanHidden, c.UseRemoteAI))
-        && (hookAll is not { } hooks || await ApplyHooksAsync(hooks))
-        && (autoCleanAll is not { } auto || await SetAutoCleanAllAsync(auto))
-        && (profiles is not { } p || await SaveProfilesAsync(p.Profiles, p.DefaultId));
+        bool? hookAll, bool? autoCleanAll, (IReadOnlyList<Profile> Profiles, string DefaultId)? profiles)
+    {
+        // A refusal keeps what was already saved, so it says which parts those are.
+        var saved = new List<string>();
+        async Task<bool> Part(string name, Task<bool> save)
+        {
+            if (await save) { saved.Add(name); return true; }
+            if (saved.Count > 0) ErrorMessage += $"\nAlready saved: {string.Join(", ", saved)}. The rest, General included, wasn't.";
+            return false;
+        }
+        return await Part("Backups", SaveSettingsAsync(backups))
+            && (cleaning is not { } c || await Part("Cleaning", SaveCleaningAsync(c.ExtraAI, c.ScanHidden, c.UseRemoteAI)))
+            && (hookAll is not { } hooks || await Part("commit hooks", ApplyHooksAsync(hooks)))
+            && (autoCleanAll is not { } auto || await Part("scheduled cleaning", SetAutoCleanAllAsync(auto)))
+            && (profiles is not { } p || await Part("Profiles", SaveProfilesAsync(p.Profiles, p.DefaultId)));
+    }
 
     /// "This Is Me" on the Authors card.
     public Task<bool> ClaimAsync(string email, RepoItemViewModel? target = null)
@@ -597,6 +607,18 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             foreach (var repo in Repos) repo.ForgetLastResult();
             ApplyList(entries);
         });
+
+    /// The scheduled check: names what was clean before it and isn't now, in the Mac's words, or null.
+    public async Task<(string Title, string Body)?> CheckAgainAsync()
+    {
+        var clean = Repos.Where(r => !r.NotYours && r.OlderThan is null && r.Inspection is { IsClean: true }).ToList();
+        if (!await CheckAllAsync()) return null;
+        var newly = clean.Where(r => Repos.Contains(r) && r.Inspection is { IsClean: false }).Select(r => r.Name).ToList();
+        if (newly.Count == 0) return null;
+        var names = string.Join(", ", newly.Take(4)) + (newly.Count > 4 ? " and more" : "");
+        return (newly.Count == 1 ? "1 repository needs cleaning again" : $"{newly.Count} repositories need cleaning again",
+            $"New AI co-author lines or commits to claim in {names}.");
+    }
 
     public async Task<bool> AddAsync(IEnumerable<string> paths)
     {
@@ -699,12 +721,13 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         return await Run(push ? "Cleaning and pushing" : "Cleaning", async ct =>
         {
             repo.ForgetLastResult();
+            var (before, secrets, started) = (repo.Inspection, TickedSecrets(repo), DateTimeOffset.Now);
             try
             {
-                var result = await Client.CleanAsync(repo.Path, push, true, ct, TickedSecrets(repo));
+                var result = await Client.CleanAsync(repo.Path, push, true, ct, secrets);
                 ClearRunResults();
                 Cleaned(repo, result);
-                Record(repo, repo.Outcome!);
+                Record(repo, repo.Outcome!, before, result.Cleaned, secrets.Count, started);
             }
             catch (EngineException e) when (IsPushCode(e.Code))
             {
@@ -783,11 +806,18 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 if (_stopAfterThis) break;
                 repo.ForgetLastResult();
                 Working(repo, done++, list.Count);
+                var (before, secrets, started) = (repo.Inspection, TickedSecrets(repo), DateTimeOffset.Now);
                 try
                 {
+                    var cleaned = false;
                     if (pushOnly) Pushed(repo, await Client.PushAsync(repo.Path, ct));
-                    else Cleaned(repo, await Client.CleanAsync(repo.Path, push && repo.HasRemote, true, ct, TickedSecrets(repo)));
-                    Record(repo, repo.Outcome!);
+                    else
+                    {
+                        var result = await Client.CleanAsync(repo.Path, push && repo.HasRemote, true, ct, secrets);
+                        Cleaned(repo, result);
+                        cleaned = result.Cleaned;
+                    }
+                    Record(repo, repo.Outcome!, before, cleaned, cleaned ? secrets.Count : 0, started);
                 }
                 catch (EngineException e) when (e is not EngineExitedException)
                 {
@@ -800,7 +830,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                         repo.Update((await Client.InspectAsync(repo.Path, ct)).Inspection, null);
                         repo.SetPushProblem(e.Code!, e.Message);
                     }
-                    Record(repo, e.Message);
+                    // A push that failed comes after the clean itself worked.
+                    var ran = !pushOnly && IsPushCode(e.Code);
+                    Record(repo, e.Message, before, ran, ran ? secrets.Count : 0, started);
                 }
             }
             Finished();

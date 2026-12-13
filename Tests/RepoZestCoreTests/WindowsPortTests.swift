@@ -106,7 +106,8 @@ final class Locked {
 
 @Test func windowsHookQuotesTheInterpreterPath() {
     let hook = Rules.windowsHook("#!/usr/bin/env python3\nprint(1)\n", python: #"C:\Users\it's me\python.exe"#)
-    #expect(hook == "#!/bin/sh\n\(Engine.hookMarker): runs the Python below.\nexec 'C:/Users/it'\\''s me/python.exe' -I - \"$@\" <<'REPOZEST_HOOK'\nprint(1)\nREPOZEST_HOOK\n")
+    #expect(hook.hasPrefix("#!/bin/sh\n\(Engine.hookMarker): runs the Python below.\nfor py in 'C:/Users/it'\\''s me/python.exe' py python3 python; do\n"))
+    #expect(hook.contains("exec \"$py\" -I - \"$@\" <<'REPOZEST_HOOK'\nprint(1)\nREPOZEST_HOOK\ndone\n"))
 }
 
 /// The hook's Python reads its script from stdin, which would import modules from the current folder: the work tree.

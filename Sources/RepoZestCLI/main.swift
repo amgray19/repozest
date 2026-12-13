@@ -94,7 +94,7 @@ do {
         for p in paths {
             // Not root(): one saved repository on a disconnected drive must not stop the rest from being reported.
             let full = URL(fileURLWithPath: p).standardizedFileURL.path
-            guard let r = await engine(for: full).0.root(of: full) else { say("\(p): not available"); continue }
+            guard let r = try? await ws.root(full, log: errorLog) else { say("\(p): not available"); continue }
             let (e, _) = await engine(for: r)
             say(describe(r, try await e.inspect(r)))
         }

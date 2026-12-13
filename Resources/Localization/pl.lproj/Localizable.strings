@@ -619,6 +619,7 @@
 "Testing…" = "Testowanie…";
 "That much over Wi-Fi can take a long time." = "Przesłanie takiej ilości przez Wi-Fi może trwać długo.";
 "The %@ profile, used by %@, has no Git identity. Set it in Settings > Profiles." = "Profil %@, używany przez %@, nie ma tożsamości Git. Ustaw ją w Ustawienia > Profile.";
+"The backup %@ didn't pass git fsck (%@), so nothing was restored." = "Kopia zapasowa %@ nie przeszła kontroli git fsck (%@), więc niczego nie przywrócono.";
 "The backup at %@ didn't pass git fsck (%@), so history was not rewritten." = "Kopia zapasowa w %@ nie przeszła git fsck (%@), więc historii nie przepisano.";
 "The backup at %@ doesn't have the same branches and tags as the repository, so history was not rewritten." = "Kopia zapasowa w %@ nie ma tych samych gałęzi i tagów co repozytorium, więc historii nie przepisano.";
 "The backup at %@ has %@ commits and the repository has %@, so history was not rewritten." = "Liczba commitów w kopii zapasowej w %@: %@, a w repozytorium: %@, więc historii nie przepisano.";

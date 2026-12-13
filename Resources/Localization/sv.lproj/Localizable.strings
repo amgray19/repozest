@@ -619,6 +619,7 @@
 "Testing…" = "Testar…";
 "That much over Wi-Fi can take a long time." = "Så mycket data via Wi-Fi kan ta lång tid.";
 "The %@ profile, used by %@, has no Git identity. Set it in Settings > Profiles." = "Profilen %@, som används av %@, har ingen Git-identitet. Ställ in den i Inställningar > Profiler.";
+"The backup %@ didn't pass git fsck (%@), so nothing was restored." = "Säkerhetskopian %@ klarade inte git fsck (%@), så ingenting återställdes.";
 "The backup at %@ didn't pass git fsck (%@), so history was not rewritten." = "Säkerhetskopian på %@ klarade inte git fsck (%@), så historiken skrevs inte om.";
 "The backup at %@ doesn't have the same branches and tags as the repository, so history was not rewritten." = "Säkerhetskopian i %@ har inte samma grenar och taggar som repot, så historiken skrevs inte om.";
 "The backup at %@ has %@ commits and the repository has %@, so history was not rewritten." = "Säkerhetskopian på %@ har %@ commits och repot har %@, så historiken skrevs inte om.";

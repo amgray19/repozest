@@ -220,6 +220,17 @@ public actor Server {
         return r
     }
 
+    /// `chosen`, and also a listed folder Git can no longer read: its backups must stay reachable.
+    private func restorable(_ path: String, _ ws: Workspace, _ log: @escaping Log) async throws -> (root: String, readable: Bool) {
+        let full = URL(fileURLWithPath: path).standardizedFileURL.path
+        // The listed folder first: what Git answers for it may be another repository, or nothing.
+        if let saved = ws.repos.first(where: { $0.path == path || $0.path == full }) {
+            if (try? await ws.root(saved.path, log: log)) == saved.path { return (saved.path, true) }
+            if FileManager.default.fileExists(atPath: "\(saved.path)/.git") { return (saved.path, false) }
+        }
+        return (try await chosen(path, ws, log), true)
+    }
+
     /// Changes a clean set aside and never put back come back first; one run at a time, so none is live.
     private func recoverAside(_ r: String, _ ws: Workspace, _ log: @escaping Log) async throws {
         // Its own task: a stop must not kill git halfway through putting the changes back.
@@ -249,10 +260,12 @@ public actor Server {
             return HelloJSON(protocol: 1, version: version, platform: platform,
                              setup: setup.map { SetupJSON(id: $0.id, kind: "\($0.kind)", title: $0.title, detail: $0.detail, ok: $0.ok) })
         case "list":
+            // An empty list would read as "you have no repositories".
+            if let problem = ws.reposProblem { throw Failure(problem) }
             var out: [RepoJSON] = []
             for saved in ws.repos {
                 let full = URL(fileURLWithPath: saved.path).standardizedFileURL.path
-                guard let r = await ws.engine(for: full, log: { _ in }).0.root(of: full) else {
+                guard let r = try? await ws.root(full, log: { _ in }) else {
                     out.append(RepoJSON(path: saved.path, inspection: Null(nil), error: Null("not available"), choices: ChoicesJSON(saved))); continue
                 }
                 do { out.append(RepoJSON(path: saved.path, inspection: Null(InspectionJSON(try await ws.engine(for: r, log: { _ in }).0.inspect(r))), error: Null(nil), choices: ChoicesJSON(saved))) }
@@ -339,7 +352,8 @@ public actor Server {
             try? workspace.setInclude(r, nil)
             return ["path": AnyResult(value: o.path), "inspection": AnyResult(value: InspectionJSON(o.inspection)), "pushed": AnyResult(value: o.pushed)]
         case "safety.get", "hook.set":
-            let r = try await chosen(try need(p.path, "a path", method), ws, log)
+            let path = try need(p.path, "a path", method)
+            let r = method == "hook.set" ? try await chosen(path, ws, log) : try await restorable(path, ws, log).root
             let e = await ws.engine(for: r, log: log).0
             if method == "hook.set" {
                 guard let on = p.on else { throw Failure("hook.set needs on.") }
@@ -347,17 +361,19 @@ public actor Server {
                 try workspace.setHookChoice(r, on)
             }
             var hook = "none", reason: String?
-            switch await e.hookState(r) {
+            // In a folder Git can't read, it would answer for whatever repository is around it.
+            let readable = (try? await ws.root(r, log: log)) != nil
+            switch readable ? await e.hookState(r) : .none {
             case .none: break
             case .installed: hook = "installed"
             case .blocked(let why): hook = "blocked"; reason = why
             }
-            let branches = (try? await e.git(r, ["for-each-ref", "--format=%(refname:short)", "refs/heads"]))?.split(separator: "\n").map(String.init) ?? []
+            let branches = readable ? (try? await e.git(r, ["for-each-ref", "--format=%(refname:short)", "refs/heads"]))?.split(separator: "\n").map(String.init) ?? [] : []
             return ["path": AnyResult(value: r), "hook": AnyResult(value: hook), "hookReason": AnyResult(value: Null(reason)),
                     "branches": AnyResult(value: branches),
                     "backups": AnyResult(value: e.backups(r).map { BackupJSON(name: $0.name, path: $0.path, date: Null($0.date)) })]
         case "restore":
-            let r = try await chosen(try need(p.path, "a path", method), ws, log)
+            let (r, readable) = try await restorable(try need(p.path, "a path", method), ws, log)
             let e = await ws.engine(for: r, log: log).0
             let wanted = try need(p.folder, "a backup", method)
             // Only a backup the engine itself lists for this repository: never an arbitrary folder.
@@ -367,6 +383,7 @@ public actor Server {
             // A backup taken while changes were set aside holds them under the aside ref. The restore has already happened,
             // so a problem putting them back is reported in the log, not as a failed restore.
             do { try await recoverAside(r, ws, log) } catch { log("\(Workspace.message(error))\n") }
+            if !readable { log("The replaced folder couldn't be read by Git, so it was restored over as it was.\n") }
             return ["path": AnyResult(value: r), "replaced": AnyResult(value: Null(replaced?.path)),
                     "inspection": AnyResult(value: InspectionJSON(try await e.inspect(r)))]
         case "secrets.scan":
@@ -453,6 +470,9 @@ public actor Server {
             try needBackupFolder(p, ws)
             let o = try await ws.autoCleanUnpushed(backups: p.backup ?? true, log: log, events: events)
             return ["cleaned": AnyResult(value: o.cleaned.map { AutoJSON(path: $0.path, commits: $0.commits) }), "failed": AnyResult(value: o.failed)]
+        case "recycle.check":
+            let r = try await chosen(try need(p.path, "a path", method), ws, log)
+            return ["path": AnyResult(value: r), "reason": AnyResult(value: Null(try await ws.engine(for: r, log: log).0.onlyHere(r)))]
         case "worktrees.list", "worktrees.remove":
             let r = try await chosen(try need(p.path, "a path", method), ws, log)
             let e = await ws.engine(for: r, log: log).0

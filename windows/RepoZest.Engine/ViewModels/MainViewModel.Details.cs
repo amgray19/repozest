@@ -126,6 +126,9 @@ public sealed partial class MainViewModel
         {
             ClearDetails();
             ErrorMessage = e.Message;
+            // A damaged repository can't be inspected, but its backups must stay within reach.
+            try { await LoadSafetyAsync(repo); }
+            catch (EngineException) { }
         }
     }
 

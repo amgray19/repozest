@@ -619,6 +619,7 @@
 "Testing…" = "Testen…";
 "That much over Wi-Fi can take a long time." = "Zoveel via wifi kan lang duren.";
 "The %@ profile, used by %@, has no Git identity. Set it in Settings > Profiles." = "Het profiel %@, gebruikt door %@, heeft geen Git-identiteit. Stel die in via Instellingen > Profielen.";
+"The backup %@ didn't pass git fsck (%@), so nothing was restored." = "De reservekopie %@ is niet door git fsck gekomen (%@), dus er is niets teruggezet.";
 "The backup at %@ didn't pass git fsck (%@), so history was not rewritten." = "De reservekopie op %@ is niet door git fsck gekomen (%@), dus de geschiedenis is niet herschreven.";
 "The backup at %@ doesn't have the same branches and tags as the repository, so history was not rewritten." = "De reservekopie op %@ heeft niet dezelfde branches en tags als de repository, dus de geschiedenis is niet herschreven.";
 "The backup at %@ has %@ commits and the repository has %@, so history was not rewritten." = "De reservekopie op %@ heeft %@ commits en de repository heeft er %@, dus de geschiedenis is niet herschreven.";

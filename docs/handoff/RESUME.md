@@ -30,6 +30,16 @@ Copy this to the top of "Blocks" and fill it in. Get the HEAD line from `git log
 
 ## Blocks
 
+## RESUME HERE (Windows 2026-12-13, audit re-check fixed)
+- **Agent:** claude · claude-sonnet-5-5
+- **HEAD:** the commit holding this block · windows-handoff (pushed)
+- **In flight:** the owner's hands-on pass; audit stage 3 (state, failure)
+- **Done this block:** fixed the findings of the re-check of stages 1 and 2 and of its review. Highlights: a damaged repository inside another never reaches the outer one; a clone is recycled only when everything in it is on the remote; backups of a damaged repository can be listed and restored.
+- **Verified:** `checked:` 360 Swift and 83 .NET tests pass on Windows; Release build clean. `reported only:` none. Mac not compiled or tested; new strings in the locale files have no native-speaker review.
+- **Next move:** _needs you_ (Mac session): build and test on the Mac, run `scripts/strings.py --check`, and make `AppModel` add use `Workspace.root` so a damaged nested folder can't add the outer repository.
+- **Do not stage:** `dist/`
+- **Watch out:** `windows/package.ps1` changed and was only syntax-checked. An outdated commit hook is rewritten at the next add or hook setting change, not at launch.
+
 ## RESUME HERE (Windows 2026-12-13, combine-then-clean loop fixed)
 - **Agent:** claude · claude-sonnet-5-5
 - **HEAD:** the commit holding this block · windows-handoff (pushed)

@@ -1,6 +1,7 @@
 namespace RepoZest.Engine.ViewModels;
 
-public sealed record RunResultRow(string Name, string Outcome, DateTimeOffset At)
+public sealed record RunResultRow(string Name, string Outcome, DateTimeOffset At, string Path, int Trailers, int Footers, int Claimed,
+    int Kept, int SecretsRemoved, string? Backup, DateTimeOffset Started)
 {
     public string Line => $"{Name}: {Outcome}";
 }
@@ -23,15 +24,42 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(HasRunResults));
     }
 
-    void Record(RepoItemViewModel repo, string outcome)
+    /// `before` is what the repository held going in; its counts are reported only when it was cleaned.
+    void Record(RepoItemViewModel repo, string outcome, Inspection? before, bool cleaned, int secretsRemoved, DateTimeOffset started)
     {
-        _runResults.Add(new RunResultRow(repo.Name, outcome, DateTimeOffset.Now));
+        var was = cleaned ? before?.Analysis : null;
+        var backup = cleaned && repo.Inspection?.LatestBackup is { } latest && latest != before?.LatestBackup ? latest : null;
+        _runResults.Add(new RunResultRow(repo.Name, outcome, DateTimeOffset.Now, repo.Path, was?.Trailers ?? 0, was?.Footers ?? 0, was?.ToClaim ?? 0,
+            before?.KeptContributors ?? 0, secretsRemoved, backup, started));
         _ranSomething = true;
         OnPropertyChanged(nameof(HasRunResults));
     }
 
-    public string RunReport() =>
-        "RepoZest run report\r\n" + string.Join("\r\n", _runResults.Select(r => $"{r.At:yyyy-MM-dd HH:mm}  {r.Line}")) + "\r\n";
+    /// The Mac's report: Markdown to read, or CSV for a spreadsheet.
+    public string RunReport(bool csv = false)
+    {
+        var lines = new List<string>();
+        if (csv)
+        {
+            static string Q(string s) => "\"" + s.Replace("\"", "\"\"") + "\"";
+            static string Iso(DateTimeOffset t) => t.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
+            lines.Add("repository,path,outcome,ai_trailers_removed,ai_footers_removed,commits_credited,others_kept,secrets_removed,backup,started,finished");
+            lines.AddRange(_runResults.Select(r => string.Join(",", Q(r.Name), Q(r.Path), Q(r.Outcome), r.Trailers, r.Footers, r.Claimed, r.Kept,
+                r.SecretsRemoved, Q(r.Backup ?? ""), Iso(r.Started), Iso(r.At))));
+        }
+        else
+        {
+            var now = DateTime.Now.ToString("MMMM d, yyyy 'at' h:mm tt", System.Globalization.CultureInfo.GetCultureInfo("en-US"));
+            var count = _runResults.Count == 1 ? "1 repository" : $"{_runResults.Count} repositories";
+            lines.AddRange(["# RepoZest run report", "", $"{now}, {count}.", "",
+                "| Repository | Outcome | AI trailers removed | AI footers removed | Commits credited to you | Others kept | Secrets removed | Backup |",
+                "|---|---|---|---|---|---|---|---|"]);
+            // A refusal's message can hold line breaks and pipes, which would break the table.
+            static string Cell(string s) => s.ReplaceLineEndings(" ").Replace("|", "\\|");
+            lines.AddRange(_runResults.Select(r => $"| {Cell(r.Name)} | {Cell(r.Outcome)} | {r.Trailers} | {r.Footers} | {r.Claimed} | {r.Kept} | {r.SecretsRemoved} | {r.Backup ?? "none"} |"));
+        }
+        return string.Join("\r\n", lines) + "\r\n";
+    }
 
     /// The engine marks each author that looks like you; this only gathers them across the list.
     public async Task<IReadOnlyList<AddressRow>?> FindAddressesAsync()

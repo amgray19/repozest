@@ -619,6 +619,7 @@
 "Testing…" = "กำลังทดสอบ…";
 "That much over Wi-Fi can take a long time." = "ข้อมูลมากขนาดนี้ผ่าน Wi-Fi อาจใช้เวลานาน";
 "The %@ profile, used by %@, has no Git identity. Set it in Settings > Profiles." = "โปรไฟล์ %@ ซึ่งใช้โดย %@ ไม่มีตัวตน Git ให้ตั้งค่าในการตั้งค่า > โปรไฟล์";
+"The backup %@ didn't pass git fsck (%@), so nothing was restored." = "ข้อมูลสำรอง %@ ไม่ผ่าน git fsck (%@) จึงไม่มีการกู้คืนใดๆ";
 "The backup at %@ didn't pass git fsck (%@), so history was not rewritten." = "ข้อมูลสำรองที่ %@ ไม่ผ่าน git fsck (%@) จึงไม่ได้เขียนประวัติใหม่";
 "The backup at %@ doesn't have the same branches and tags as the repository, so history was not rewritten." = "ข้อมูลสำรองที่ %@ มี branch และแท็กไม่ตรงกับรีโพซิทอรี จึงยังไม่ได้เขียนประวัติใหม่";
 "The backup at %@ has %@ commits and the repository has %@, so history was not rewritten." = "ข้อมูลสำรองที่ %@ มี %@ commit แต่รีโพซิทอรีมี %@ จึงไม่ได้เขียนประวัติใหม่";

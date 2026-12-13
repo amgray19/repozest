@@ -81,6 +81,9 @@ public sealed class ServeClient : IAsyncDisposable
     public Task<ProfilesResult> ProfilesClaimAsync(string path, string email, CancellationToken ct = default) =>
         CallAsync<ProfilesResult>("profiles.claim", new { path, email }, ct);
 
+    public Task<RecycleCheck> RecycleCheckAsync(string path, CancellationToken ct = default) =>
+        CallAsync<RecycleCheck>("recycle.check", new { path }, ct);
+
     public Task<CleanResult> PushAsync(string path, CancellationToken ct = default) => CallAsync<CleanResult>("push", new { path }, ct);
 
     public Task<GitHubAccount> GitHubStatusAsync(CancellationToken ct = default) => CallAsync<GitHubAccount>("github.status", null, ct);

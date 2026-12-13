@@ -619,6 +619,7 @@
 "Testing…" = "परीक्षण हो रहा है…";
 "That much over Wi-Fi can take a long time." = "Wi-Fi पर इतना डेटा भेजने में काफ़ी समय लग सकता है।";
 "The %@ profile, used by %@, has no Git identity. Set it in Settings > Profiles." = "%2$@ की इस्तेमाल की गई %1$@ प्रोफ़ाइल में कोई Git पहचान नहीं है। इसे सेटिंग्ज़ > प्रोफ़ाइल में सेट करें।";
+"The backup %@ didn't pass git fsck (%@), so nothing was restored." = "बैकअप %@ git fsck में पास नहीं हुआ (%@), इसलिए कुछ भी रीस्टोर नहीं किया गया।";
 "The backup at %@ didn't pass git fsck (%@), so history was not rewritten." = "%@ का बैकअप git fsck में पास नहीं हुआ (%@), इसलिए हिस्ट्री री-राइट नहीं हुई।";
 "The backup at %@ doesn't have the same branches and tags as the repository, so history was not rewritten." = "%@ पर बैकअप में रिपॉज़िटरी जैसी ब्रांच और टैग नहीं हैं, इसलिए हिस्ट्री री-राइट नहीं हुई।";
 "The backup at %@ has %@ commits and the repository has %@, so history was not rewritten." = "%@ के बैकअप में %@ कमिट हैं और रिपॉज़िटरी में %@, इसलिए हिस्ट्री री-राइट नहीं हुई।";

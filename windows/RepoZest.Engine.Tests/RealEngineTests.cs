@@ -345,7 +345,7 @@ public class RealEngineTests
         Assert.False(vm.HasRunResults);
 
         Assert.True(await vm.RunAsync(), vm.ErrorMessage);
-        Assert.Contains("project: Cleaned, not pushed", vm.RunReport());
+        Assert.Contains("| project | Cleaned, not pushed |", vm.RunReport());
         Assert.True(await vm.SaveCleaningAsync(["robot-helper"], true), vm.ErrorMessage);
         var settings = (await vm.LoadSettingsAsync())!;
         Assert.Equal(["robot-helper"], settings.ExtraAI!);
@@ -385,7 +385,7 @@ public class RealEngineTests
 
         Assert.True(await vm.RunAsync(push: true), vm.ErrorMessage);
         Assert.Null(vm.ErrorMessage);
-        Assert.Contains("project: Pushed", vm.RunReport());
+        Assert.Contains("| project | Pushed |", vm.RunReport());
         Assert.Contains("I rewrote the history of project to fix commit authors.", vm.CollaboratorNote);
     }
 

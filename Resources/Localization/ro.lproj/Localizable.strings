@@ -619,6 +619,7 @@
 "Testing…" = "Se testează…";
 "That much over Wi-Fi can take a long time." = "Atât de mult prin Wi-Fi poate dura mult.";
 "The %@ profile, used by %@, has no Git identity. Set it in Settings > Profiles." = "Profilul %@, folosit de %@, nu are identitate Git. Seteaz-o în Configurări > Profiluri.";
+"The backup %@ didn't pass git fsck (%@), so nothing was restored." = "Copia de siguranță %@ nu a trecut git fsck (%@), așa că nu s-a restaurat nimic.";
 "The backup at %@ didn't pass git fsck (%@), so history was not rewritten." = "Copia de rezervă de la %@ nu a trecut git fsck (%@), așa că istoricul nu a fost rescris.";
 "The backup at %@ doesn't have the same branches and tags as the repository, so history was not rewritten." = "Copia de rezervă din %@ nu are aceleași ramuri și etichete ca depozitul, așa că istoricul nu a fost rescris.";
 "The backup at %@ has %@ commits and the repository has %@, so history was not rewritten." = "Numărul de commituri al copiei de rezervă de la %@ este %@, iar al depozitului este %@, așa că istoricul nu a fost rescris.";

@@ -619,6 +619,7 @@
 "Testing…" = "Проверка на копии…";
 "That much over Wi-Fi can take a long time." = "Передача такого объема по Wi-Fi может занять много времени.";
 "The %@ profile, used by %@, has no Git identity. Set it in Settings > Profiles." = "В профиле %@, который использует %@, не заданы данные пользователя Git. Задайте их в разделе «Настройки > Профили».";
+"The backup %@ didn't pass git fsck (%@), so nothing was restored." = "Резервная копия %@ не прошла проверку git fsck (%@), поэтому ничего не восстановлено.";
 "The backup at %@ didn't pass git fsck (%@), so history was not rewritten." = "Резервная копия в %@ не прошла git fsck (%@), поэтому история не переписана.";
 "The backup at %@ doesn't have the same branches and tags as the repository, so history was not rewritten." = "Резервная копия в %@ не содержит тех же веток и тегов, что и репозиторий, поэтому история не была переписана.";
 "The backup at %@ has %@ commits and the repository has %@, so history was not rewritten." = "В резервной копии в %@ коммитов: %@, а в репозитории: %@, поэтому история не переписана.";

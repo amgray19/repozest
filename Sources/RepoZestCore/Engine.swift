@@ -449,6 +449,9 @@ public struct Engine: Sendable {
             let mounted = (FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil) ?? []).contains { $0.path == volume }
             if !mounted { return String(localized: "\(parts[1]) is not connected. Connect it in Finder (Go > Connect to Server), then try again.") }
         }
+        #if os(Windows)
+        if let root = Self.missingRoot(of: base) { return "\(root) is not connected. Connect it, then try again." }
+        #endif
         return nil
     }
 
@@ -837,7 +840,8 @@ public struct Engine: Sendable {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         for (b, gap) in gaps.sorted(by: { $0.key < $1.key }) {
             if b == current {
-                guard try await git(repo, ["--no-optional-locks", "status", "--porcelain"]).isEmpty else {
+                // Untracked files are safe: merge and reset --keep refuse to overwrite one.
+                guard try await git(repo, Self.trackedChanges).isEmpty else {
                     throw Failure(String(localized: "Uncommitted changes, so \(b) was not updated. Commit or stash them first."))
                 }
                 try await must("git", gap == .behind ? ["merge", "--ff-only", "refs/remotes/origin/\(b)"] : ["reset", "--keep", "refs/remotes/origin/\(b)"], in: repo)

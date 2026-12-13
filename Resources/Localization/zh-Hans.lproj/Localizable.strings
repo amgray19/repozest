@@ -619,6 +619,7 @@
 "Testing…" = "正在测试…";
 "That much over Wi-Fi can take a long time." = "通过 Wi-Fi 传输这么多数据可能需要很长时间。";
 "The %@ profile, used by %@, has no Git identity. Set it in Settings > Profiles." = "%2$@ 使用的 %1$@ 身份配置没有 Git 身份。请在“设置 > 身份配置”中设置。";
+"The backup %@ didn't pass git fsck (%@), so nothing was restored." = "备份 %@ 未通过 git fsck（%@），因此未恢复任何内容。";
 "The backup at %@ didn't pass git fsck (%@), so history was not rewritten." = "位于 %@ 的备份未通过 git fsck（%@），因此未重写历史。";
 "The backup at %@ doesn't have the same branches and tags as the repository, so history was not rewritten." = "位于 %@ 的备份与仓库的分支和标签不一致，因此没有重写历史。";
 "The backup at %@ has %@ commits and the repository has %@, so history was not rewritten." = "位于 %@ 的备份有 %@ 个提交，而仓库有 %@ 个，因此未重写历史。";

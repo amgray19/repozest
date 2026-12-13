@@ -311,3 +311,62 @@ func createExclusive(_ path: String, mode: UInt16) throws -> FileHandle {
     #endif
     return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
 }
+
+extension Engine {
+    /// Why this folder holds something the remote doesn't, or nil when deleting it loses nothing.
+    /// The undo point's bundle is left out on purpose: it is the history a clean removed.
+    public func onlyHere(_ repo: String) async throws -> String? {
+        if try await !git(repo, ["--no-optional-locks", "status", "--porcelain", "--untracked-files=all", "--ignored"]).isEmpty {
+            return "it has uncommitted, untracked, or ignored files"
+        }
+        let common = try await git(repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
+        if FileManager.default.fileExists(atPath: "\(common)/modules") { return "it has submodules" }
+        let kept = (try? FileManager.default.contentsOfDirectory(atPath: try await undoFolder(repo))) ?? []
+        if kept.contains(where: { $0.hasPrefix("keep-") }) { return "it holds a saved copy of an edited file from an earlier clean" }
+        // Status says nothing about edits to a file marked assume-unchanged (a lowercase tag) or skip-worktree (S).
+        if try await git(repo, ["ls-files", "-v"]).split(separator: "\n").contains(where: { $0.first.map { $0.isLowercase || $0 == "S" } == true }) {
+            return "it has files marked assume-unchanged or skip-worktree, whose edits Git doesn't show"
+        }
+        // A repository committed inside this one, with or without .gitmodules: its commits are not on this remote.
+        if try await git(repo, ["ls-files", "-s"]).split(separator: "\n").contains(where: { $0.hasPrefix("160000 ") }) { return "it has submodules" }
+        if try await git(repo, ["worktree", "list", "--porcelain"]).components(separatedBy: "\n").filter({ $0.hasPrefix("worktree ") }).count > 1 {
+            return "it has extra worktrees"
+        }
+        // Asked of the remote itself: tracking refs can be stale.
+        guard let listing = try? await git(repo, ["ls-remote", "--heads", "--tags", "--refs", "origin"]) else { return "the remote couldn't be reached" }
+        var remote: [String: String] = [:]
+        for line in listing.split(separator: "\n") {
+            let f = line.split(separator: "\t")
+            if f.count == 2 { remote[String(f[1])] = String(f[0]) }
+        }
+        var tips = ["HEAD"]
+        for line in try await git(repo, ["for-each-ref", "--format=%(objectname) %(refname)"]).split(separator: "\n") {
+            let f = line.split(separator: " ", maxSplits: 1).map(String.init)
+            guard f.count == 2, !f[1].hasPrefix("refs/remotes/") else { continue }
+            if f[1].hasPrefix("refs/tags/") {
+                if remote[f[1]] != f[0] { return "the tag \(f[1].dropFirst("refs/tags/".count)) isn't on the remote" }
+            } else { tips.append(f[1]) }
+        }
+        var known: [String] = []
+        for sha in Set(remote.values) where (try? await git(repo, ["cat-file", "-e", "\(sha)^{commit}"])) != nil { known.append(sha) }
+        for tip in tips {
+            var only = true
+            // One at a time keeps the command line short however many refs the remote has.
+            if let sha = try? await git(repo, ["rev-parse", "--verify", "--quiet", "\(tip)^{commit}"]) {
+                only = !known.contains(sha)
+                for r in known where only { only = (try? await git(repo, ["merge-base", "--is-ancestor", sha, r])) == nil }
+            }
+            if only { return "\(tip) has commits that aren't on the remote" }
+        }
+        // A commit reset away or left on a deleted branch lives only in a reflog. Only your own refs' reflogs: a tracking
+        // ref's still names what the remote held before a clean was pushed. On stdin, since there can be many.
+        let past = try await git(repo, ["log", "-g", "--format=%H"] + tips + ["--"]).split(separator: "\n").map(String.init)
+        if !past.isEmpty {
+            let left = try await Tool.run("git", Tool.gitHardening + ["rev-list", "--max-count=1", "--stdin"], in: repo,
+                                          input: Data((past + known.map { "^\($0)" }).map { $0 + "\n" }.joined().utf8))
+            if left.code != 0 { return "its reflog couldn't be checked" }
+            if !left.out.isEmpty { return "its reflog has commits that aren't on the remote" }
+        }
+        return nil
+    }
+}

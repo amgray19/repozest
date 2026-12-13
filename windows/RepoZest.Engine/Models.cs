@@ -170,6 +170,9 @@ public sealed record CloneResult(IReadOnlyList<string> Paths, IReadOnlyList<stri
 public sealed record CleanedTexts(int Cleaned);
 public sealed record ProtectionWarnings(IReadOnlyList<string> Warnings);
 
+/// `Reason` says what only this folder holds, or null when the remote has it all.
+public sealed record RecycleCheck(string Path, string? Reason);
+
 public sealed record AutoCleaned(string Path, int Commits);
 public sealed record AutoCleanResult(IReadOnlyList<AutoCleaned> Cleaned, IReadOnlyList<string> Failed);
 

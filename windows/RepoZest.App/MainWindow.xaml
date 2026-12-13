@@ -445,7 +445,8 @@
                                     </DropDownButton>
                                     <CheckBox Content="Include tags" IsChecked="{x:Bind Vm.IncludeTags, Mode=OneWay}" Click="OnTags" IsEnabled="{x:Bind Vm.CanChooseMethod, Mode=OneWay}" ToolTipService.ToolTip="Leave tags out to keep release tags pointing at the history they were made from" />
                                 </StackPanel>
-                                <ToggleSwitch Header="Clean unpushed commits on a schedule" IsOn="{x:Bind Vm.SelectedAutoClean, Mode=OneWay}" Toggled="OnAutoClean" Visibility="{x:Bind Vm.IsRewrite, Mode=OneWay}" />
+                                <ToggleSwitch Header="Clean unpushed commits on a schedule" IsOn="{x:Bind Vm.SelectedAutoClean, Mode=OneWay}" Toggled="OnAutoClean" IsEnabled="{x:Bind Vm.CanSchedule, Mode=OneWay}" Visibility="{x:Bind Vm.IsRewrite, Mode=OneWay}" />
+                                <TextBlock Text="{x:Bind Vm.ScheduleNote, Mode=OneWay}" Style="{StaticResource Text}" FontSize="13" Foreground="{ThemeResource SecondaryBrush}" Visibility="{x:Bind Vm.IsRewrite, Mode=OneWay}" />
                             </StackPanel>
                         </Border>
 

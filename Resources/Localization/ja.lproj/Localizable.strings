@@ -619,6 +619,7 @@
 "Testing…" = "テスト中…";
 "That much over Wi-Fi can take a long time." = "この量をWi-Fiで転送すると、長時間かかることがあります。";
 "The %@ profile, used by %@, has no Git identity. Set it in Settings > Profiles." = "%2$@が使用する%1$@プロファイルにはGitのIDがありません。設定 > プロファイルで設定してください。";
+"The backup %@ didn't pass git fsck (%@), so nothing was restored." = "バックアップ %@ は git fsck に合格しなかったため（%@）、何も復元されませんでした。";
 "The backup at %@ didn't pass git fsck (%@), so history was not rewritten." = "%@のバックアップが git fsck に合格しなかった（%@）ため、履歴は書き換えられませんでした。";
 "The backup at %@ doesn't have the same branches and tags as the repository, so history was not rewritten." = "%@のバックアップには、リポジトリと同じブランチとタグがないため、履歴は書き換えられませんでした。";
 "The backup at %@ has %@ commits and the repository has %@, so history was not rewritten." = "%@のバックアップには%@件、リポジトリには%@件のコミットがあるため、履歴は書き換えられませんでした。";

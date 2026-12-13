@@ -34,8 +34,15 @@ Get-ChildItem $built -Include *.xbf, *.pri -Recurse | ForEach-Object {
 
 # The engine sits beside the app as repozest.exe, so "repozest" also works from a terminal in that folder.
 Copy-Item "$bin\RepoZestCLI.exe" "$app\repozest.exe"
-# The Swift runtime the engine was built with: the folder of the first swiftCore.dll on PATH.
-$runtime = Split-Path (Get-Command swiftCore.dll -ErrorAction Stop).Source
+# The Swift runtime the engine was built with, not just the first swiftCore.dll on PATH: a PC can hold several.
+if ((swift --version | Out-String) -notmatch "Swift version (\d+(\.\d+)+)") { throw "The Swift version couldn't be read." }
+$swift = $Matches[1]
+if ((Get-Content "$PSScriptRoot\licenses\SOURCES.txt" -Raw) -notmatch "swift-$([regex]::Escape($swift))-RELEASE") {
+    throw "windows\licenses is not for Swift $swift. Refresh it (see SOURCES.txt), then package again."
+}
+$runtime = Get-Command swiftCore.dll -All -ErrorAction Stop | ForEach-Object { Split-Path $_.Source } |
+    Where-Object { $_ -like "*\Runtimes\$swift\*" } | Select-Object -First 1
+if (-not $runtime) { throw "The Swift $swift runtime is not on PATH." }
 Copy-Item "$runtime\*.dll" $app
 # The engine looks for filter-repo in Resources, one level above its own folder.
 Copy-Item "$repo\Resources\git-filter-repo" "$out\Resources"
@@ -94,7 +101,10 @@ if ($Msix) {
     }
     [IO.File]::WriteAllText("$out\AppxManifest.xml", $manifest)
 
-    $tools = Get-ChildItem "$env:USERPROFILE\.nuget\packages\microsoft.windows.sdk.buildtools\*\bin\*\x64\makeappx.exe" | Sort-Object FullName | Select-Object -Last 1
+    # The version the app pins, from the cache this build restored into.
+    [xml]$project = Get-Content "$PSScriptRoot\RepoZest.App\RepoZest.App.csproj"
+    $pinned = ($project.Project.ItemGroup.PackageReference | Where-Object Include -EQ "Microsoft.Windows.SDK.BuildTools").Version
+    $tools = Get-ChildItem (Join-Path $cache "microsoft.windows.sdk.buildtools\$pinned\bin\*\x64\makeappx.exe") | Select-Object -First 1
     if (-not $tools) { throw "makeappx.exe was not found in the Windows SDK build tools package." }
     $package = "$repo\dist\windows\RepoZest.msix"
     & $tools.FullName pack /d $out /p $package /o | Select-Object -Last 1

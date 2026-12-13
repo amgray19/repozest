@@ -619,6 +619,7 @@
 "Testing…" = "Testataan…";
 "That much over Wi-Fi can take a long time." = "Näin suuri määrä Wi-Fin yli voi kestää kauan.";
 "The %@ profile, used by %@, has no Git identity. Set it in Settings > Profiles." = "Profiililla %@, jota %@ käyttää, ei ole Git-identiteettiä. Aseta se kohdassa Asetukset > Profiilit.";
+"The backup %@ didn't pass git fsck (%@), so nothing was restored." = "Varmuuskopio %@ ei läpäissyt git fsck -tarkistusta (%@), joten mitään ei palautettu.";
 "The backup at %@ didn't pass git fsck (%@), so history was not rewritten." = "Sijainnissa %@ oleva varmuuskopio ei läpäissyt git fsck -tarkistusta (%@), joten historiaa ei kirjoitettu uudelleen.";
 "The backup at %@ doesn't have the same branches and tags as the repository, so history was not rewritten." = "Kohteen %@ varmuuskopiossa ei ole samoja haaroja ja tageja kuin repossa, joten historiaa ei kirjoitettu uudelleen.";
 "The backup at %@ has %@ commits and the repository has %@, so history was not rewritten." = "Sijainnissa %@ olevassa varmuuskopiossa on %@ commitia ja repossa %@, joten historiaa ei kirjoitettu uudelleen.";

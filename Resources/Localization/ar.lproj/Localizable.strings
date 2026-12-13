@@ -619,6 +619,7 @@
 "Testing…" = "جارٍ الاختبار…";
 "That much over Wi-Fi can take a long time." = "قد يستغرق نقل هذا الحجم عبر Wi-Fi وقتًا طويلاً.";
 "The %@ profile, used by %@, has no Git identity. Set it in Settings > Profiles." = "ملف التعريف %@، الذي يستخدمه %@، ليست له هوية Git. عيّنها في الإعدادات > ملفات التعريف.";
+"The backup %@ didn't pass git fsck (%@), so nothing was restored." = "لم تجتز النسخة الاحتياطية %@ فحص git fsck (%@)، لذلك لم تتم استعادة أي شيء.";
 "The backup at %@ didn't pass git fsck (%@), so history was not rewritten." = "لم تجتز النسخة الاحتياطية في %@ فحص git fsck (%@)، لذا لم تُعد كتابة التاريخ.";
 "The backup at %@ doesn't have the same branches and tags as the repository, so history was not rewritten." = "النسخة الاحتياطية في %@ لا تحتوي على الفروع والوسوم نفسها الموجودة في المستودع، لذا لم تُعَد كتابة التاريخ.";
 "The backup at %@ has %@ commits and the repository has %@, so history was not rewritten." = "عدد الإيداعات في النسخة الاحتياطية في %@ هو %@ وفي المستودع %@، لذا لم تُعد كتابة التاريخ.";

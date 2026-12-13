@@ -619,6 +619,7 @@
 "Testing…" = "Tesztelés…";
 "That much over Wi-Fi can take a long time." = "Ennyi adat Wi-Fi-n sokáig tarthat.";
 "The %@ profile, used by %@, has no Git identity. Set it in Settings > Profiles." = "A(z) %@ profilnak (használja: %@) nincs Git-identitása. Állítsa be a Beállítások > Profilok részben.";
+"The backup %@ didn't pass git fsck (%@), so nothing was restored." = "A(z) %@ biztonsági mentés nem ment át a git fsck ellenőrzésen (%@), ezért semmi sem lett visszaállítva.";
 "The backup at %@ didn't pass git fsck (%@), so history was not rewritten." = "Az itt lévő mentés: %@ nem ment át a git fsck ellenőrzésen (%@), ezért az előzmények nem lettek átírva.";
 "The backup at %@ doesn't have the same branches and tags as the repository, so history was not rewritten." = "A(z) %@ helyen lévő mentés ágai és címkéi nem egyeznek a tárolóéval, ezért az előzmények nem lettek átírva.";
 "The backup at %@ has %@ commits and the repository has %@, so history was not rewritten." = "Az itt lévő mentésben: %@ a commitok száma %@, a tárolóban pedig %@, ezért az előzmények nem lettek átírva.";

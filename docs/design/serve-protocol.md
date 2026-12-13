@@ -180,7 +180,7 @@ Params `{"paths": ["..."]}`. Both return `{"paths": [...]}`, the whole list afte
 
 "Chosen" means added through `add`: `clean`, `undo`, `combine`, and `repo.set` work only on repositories in this list. The Windows app is responsible for adding only what the user picked; `serve` cannot tell a picked folder from any other. The file is shared with the Mac app: the app and `serve` must not both be writing it at the same time (the last writer wins, and an entry written by the other in between is lost). `serve` writes it with mode 0600 on the Mac.
 
-`add` saves each path as its repository root (a subfolder is accepted), skips ones already saved, and writes new entries as `{"path": ..., "dirtyAction": "skip"}`, the form the Mac app reads. If any path is not a Git repository the request fails with `<path> is not a Git repository` and nothing is saved. `remove` takes the path as it was saved, or any path inside the same repository. Entries the Mac app wrote keep every field they had, and entries this version cannot read are kept. If `repos.json` itself is unreadable, both fail with `<file> is unreadable, so the list was not changed.` and write nothing.
+`add` saves each path as its repository root (a subfolder is accepted), skips ones already saved, and writes new entries as `{"path": ..., "dirtyAction": "skip"}`, the form the Mac app reads. If any path is not a Git repository the request fails with `<path> is not a Git repository` and nothing is saved. `remove` takes the path as it was saved, or any path inside the same repository. Entries the Mac app wrote keep every field they had, and entries this version cannot read are kept. While `repos.json` is unreadable, `list` fails with a message naming it, never an empty list. If `repos.json` itself is unreadable, both fail with `<file> is unreadable, so the list was not changed.` and write nothing.
 
 ### `scan`
 
@@ -261,6 +261,10 @@ Others come from the engine unchanged, for example the remote having commits you
 
 Params `{"path": "..."}`. Puts branches and tags back as they were before the last clean (local only; a pushed clean stays on the remote). Returns `{"inspection": {...}, "path": "..."}`. Fails with `No undo point from the last 7 days.` or, when work was done after the clean, the engine's `Undo would lose work done since the clean, so nothing was undone: ...`. Sends `log` events. Needs a repository added through `add`.
 
+### `recycle.check`
+
+Params `{"path": "..."}`. Returns `{"path": "...", "reason": null}`, or in `reason` what only this folder holds: uncommitted, untracked, or ignored files, commits or tags the remote lacks, submodules, extra worktrees, a saved copy from a clean, or a remote that can't be reached. A client moves a clone to the Recycle Bin only when `reason` is null. It asks the remote. Needs a repository added through `add`.
+
 ### `combine`
 
 Params `{"path": "...", "backup": true}`. Takes the same safety copy as a clean (backup when backups are on, then an undo point), then combines branches that changed both here and on the remote. Returns `{"branches": [...], "inspection": {...}, "path": "..."}`; `branches` is empty when nothing needed combining. Refuses a repository whose remote refuses your pushes. Needs a repository added through `add`, and `backup: false` is refused while backups are on, as in `clean`. Uncommitted changes are set aside for the replay and put back (the engine does that; there is no pre-check). Sends `log`, `status`, and `progress` events. A stop is honored until the replay is about to start (see Order and cancel).
@@ -286,7 +290,7 @@ A profile may also carry `"sign": true|false` (sign credited commits); it is abs
 
 ### `profiles.set`
 
-Params `{"profiles": [...], "defaultID": "<id>"}`, the whole list in the shape `profiles.get` returns. Each profile needs a name and an email address, and `defaultID` must be one of them. Returns what `profiles.get` returns. An unreadable `profiles.json` is never overwritten, and while it is unreadable `clean`, `autoClean`, and `run.plan` fail with a message naming it. Keys in the file that this build does not know are kept.
+Params `{"profiles": [...], "defaultID": "<id>"}`, the whole list in the shape `profiles.get` returns. Each profile needs a name and an email address, and `defaultID` must be one of them. Returns what `profiles.get` returns. An unreadable `profiles.json` is never overwritten, and while it is unreadable `clean`, `combine`, `autoClean`, and `run.plan` fail with a message naming it. Keys in the file that this build does not know are kept.
 
 ### `profiles.claim`
 
@@ -352,7 +356,7 @@ Params `{"path": "..."}`, plus `"on": true|false` for `hook.set`. Return `path`,
 
 ### `restore`
 
-Params `{"path": "...", "folder": "<a backup's path>"}`. Only a backup `safety.get` lists for this repository is accepted. The current folder moves aside (`replaced` names where it went on Windows), and the backup takes its place.
+Params `{"path": "...", "folder": "<a backup's path>"}`. Only a backup `safety.get` lists for this repository is accepted. `safety.get` and `restore` also work on a listed folder Git can no longer read, so a damaged repository can be restored. A backup that fails `git fsck` is refused and the current folder stays. The current folder moves aside (`replaced` names where it went on Windows), and the backup takes its place.
 
 Changes that a clean had set aside inside that backup are put back after the restore; if they cannot be, the log says so and the restore still succeeds.
 

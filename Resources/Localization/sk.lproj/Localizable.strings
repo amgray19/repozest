@@ -619,6 +619,7 @@
 "Testing…" = "Testuje sa…";
 "That much over Wi-Fi can take a long time." = "Toľko dát môže cez Wi-Fi trvať dlho.";
 "The %@ profile, used by %@, has no Git identity. Set it in Settings > Profiles." = "Profil %@, ktorý používa %@, nemá identitu Gitu. Nastavte ju v Nastavenia > Profily.";
+"The backup %@ didn't pass git fsck (%@), so nothing was restored." = "Záloha %@ neprešla kontrolou git fsck (%@), takže sa nič neobnovilo.";
 "The backup at %@ didn't pass git fsck (%@), so history was not rewritten." = "Záloha na mieste %@ neprešla kontrolou git fsck (%@), takže história nebola prepísaná.";
 "The backup at %@ doesn't have the same branches and tags as the repository, so history was not rewritten." = "Záloha v %@ nemá rovnaké vetvy a tagy ako repozitár, takže história nebola prepísaná.";
 "The backup at %@ has %@ commits and the repository has %@, so history was not rewritten." = "Záloha na mieste %@ má %@ commitov a repozitár ich má %@, takže história nebola prepísaná.";

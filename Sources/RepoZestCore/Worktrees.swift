@@ -42,6 +42,18 @@ extension Engine {
         }
     }
 
+    #if os(Windows)
+    /// The drive ("E:/") or share ("//server/share") of a path when it isn't there: unplugged or unreachable.
+    static func missingRoot(of path: String) -> String? {
+        let p = path.replacingOccurrences(of: "\\", with: "/")
+        let root: String
+        if p.hasPrefix("//") { root = "//" + p.split(separator: "/").prefix(2).joined(separator: "/") }
+        else if p.dropFirst().first == ":" { root = String(p.prefix(2)) + "/" }
+        else { return nil }
+        return FileManager.default.fileExists(atPath: root) ? nil : root
+    }
+    #endif
+
     private func keepReason(_ repo: String, common: String, path: String, head: String?, locked: String?, detached: Bool) async -> String? {
         if let locked { return locked.isEmpty ? String(localized: "locked") : String(localized: "locked: \(locked)") }
         if detached {
@@ -57,9 +69,7 @@ extension Engine {
                 return String(localized: "on a drive that isn't connected")
             }
             #if os(Windows)
-            // "E:/" or "//server/share": an unplugged drive or an unreachable share has no root either.
-            let root = path.hasPrefix("//") ? "//" + parts.prefix(2).joined(separator: "/") : String(path.prefix(3))
-            if !FileManager.default.fileExists(atPath: root) { return String(localized: "on a drive that isn't connected") }
+            if Self.missingRoot(of: path) != nil { return String(localized: "on a drive that isn't connected") }
             #endif
             return nil
         }

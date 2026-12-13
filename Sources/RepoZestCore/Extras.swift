@@ -440,14 +440,33 @@ extension Engine {
         if case .blocked(let why) = await hookState(repo) { throw Failure(why) }
         let path = try await hookPath(repo)
         try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try writeHook(try hookText(), to: path)
+        log("Commit hook installed: \(path)\n")
+    }
+
+    private func hookText() throws -> String {
         #if os(Windows)
-        let script = Rules.windowsHook(rules.hookScript, python: try Tool.path("python3"))
+        Rules.windowsHook(rules.hookScript, python: try Tool.path("python3"))
         #else
-        let script = rules.hookScript
+        rules.hookScript
         #endif
+    }
+
+    private func writeHook(_ script: String, to path: String) throws {
         try Tool.exclusive { try script.write(toFile: path, atomically: true, encoding: .utf8) }
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
-        log("Commit hook installed: \(path)\n")
+    }
+
+    /// Rewrites an out-of-date hook RepoZest wrote: its marker is the line after the shebang, not merely somewhere in the file.
+    func refreshHook(_ repo: String) async throws {
+        let path = try await hookPath(repo)
+        guard !Self.isLink(path), let text = try? String(contentsOfFile: path, encoding: .utf8) else { return }
+        let lines = text.split(separator: "\n", maxSplits: 2, omittingEmptySubsequences: false)
+        guard lines.count > 1, lines[1].hasPrefix(Self.hookMarker) || lines[1].hasPrefix(Self.legacyHookMarker) else { return }
+        let script = try hookText()
+        guard text != script else { return }
+        try writeHook(script, to: path)
+        log("Commit hook updated: \(path)\n")
     }
 
     public func removeHook(_ repo: String) async throws {
@@ -460,9 +479,9 @@ extension Engine {
 extension Rules {
     /// The commit-msg hook: the same trailer and footer rules as the rewrite, with this profile's addresses baked in.
     var hookScript: String {
-        let config: [String: Any] = ["mine": Array(mine), "ai": Self.aiPattern, "literals": literals,
+        let config: [String: Any] = ["mine": mine.sorted(), "ai": Self.aiPattern, "literals": literals,
                                      "footer": Self.footerPattern.replacingOccurrences(of: #"\x{1F916}"#, with: "\u{1F916}")]
-        let b64 = (try! JSONSerialization.data(withJSONObject: config)).base64EncodedString()
+        let b64 = (try! JSONSerialization.data(withJSONObject: config, options: .sortedKeys)).base64EncodedString()
         return """
         #!/usr/bin/env python3
         \(Engine.hookMarker). Removes AI co-author trailers and "Generated with" footer lines as you commit.
@@ -499,6 +518,17 @@ extension Rules {
     static func windowsHook(_ script: String, python: String) -> String {
         let body = script.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).dropFirst().joined()   // drop the shebang
         let exe = python.replacingOccurrences(of: "\\", with: "/").replacingOccurrences(of: "'", with: #"'\''"#)
-        return "#!/bin/sh\n\(Engine.hookMarker): runs the Python below.\nexec '\(exe)' -I - \"$@\" <<'REPOZEST_HOOK'\n\(body)REPOZEST_HOOK\n"
+        // The interpreter found at install can be uninstalled or upgraded away, so others on PATH are tried after it.
+        return """
+        #!/bin/sh
+        \(Engine.hookMarker): runs the Python below.
+        for py in '\(exe)' py python3 python; do
+          "$py" -I -c 'import sys; sys.exit(sys.version_info[0] < 3)' </dev/null >/dev/null 2>&1 && exec "$py" -I - "$@" <<'REPOZEST_HOOK'
+        \(body)REPOZEST_HOOK
+        done
+        echo "RepoZest commit hook: Python 3 wasn't found. Install it from python.org, or turn the hook off in RepoZest." >&2
+        exit 1
+
+        """
     }
 }

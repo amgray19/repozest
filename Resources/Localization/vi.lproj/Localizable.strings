@@ -619,6 +619,7 @@
 "Testing…" = "Đang kiểm thử…";
 "That much over Wi-Fi can take a long time." = "Chép lượng đó qua Wi-Fi có thể mất nhiều thời gian.";
 "The %@ profile, used by %@, has no Git identity. Set it in Settings > Profiles." = "Hồ sơ %@, được %@ dùng, không có danh tính Git. Hãy đặt trong Cài đặt > Hồ sơ.";
+"The backup %@ didn't pass git fsck (%@), so nothing was restored." = "Bản sao lưu %@ không vượt qua git fsck (%@), nên không có gì được khôi phục.";
 "The backup at %@ didn't pass git fsck (%@), so history was not rewritten." = "Bản sao lưu tại %@ không đạt kiểm tra git fsck (%@), nên lịch sử không được viết lại.";
 "The backup at %@ doesn't have the same branches and tags as the repository, so history was not rewritten." = "Bản sao lưu tại %@ không có cùng các nhánh và thẻ với kho chứa, nên lịch sử chưa bị viết lại.";
 "The backup at %@ has %@ commits and the repository has %@, so history was not rewritten." = "Bản sao lưu tại %@ có %@ commit còn kho chứa có %@, nên lịch sử không được viết lại.";
