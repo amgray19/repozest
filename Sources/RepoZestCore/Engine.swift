@@ -684,10 +684,12 @@ public struct Engine: Sendable {
             }
             return m
         }
-        var points: [(heads: [String: String], after: [String: String])] = []   // newest first
+        var points: [(heads: [String: String], after: [String: String], has: Set<String>)] = []   // newest first
         for point in await proofPoints(repo) {
             guard let list = try? await git(repo, ["bundle", "list-heads", point.path]) else { continue }
-            points.append((parse(list), parse(try? String(contentsOfFile: point.path + ".tips", encoding: .utf8))))
+            let has = (try? String(contentsOfFile: point.path + ".has", encoding: .utf8)) ?? ""
+            points.append((parse(list), parse(try? String(contentsOfFile: point.path + ".tips", encoding: .utf8)),
+                           Set(has.split(separator: "\n").map(String.init))))
         }
         func isAncestor(_ a: String, _ d: String) async throws -> Bool {
             if a == d { return true }   // equal tips need no objects: a later clean deletes the earlier result's commits
@@ -700,6 +702,7 @@ public struct Engine: Sendable {
             var i = 0, proved = false
             walk: while i < points.count {
                 guard let before = points[i].heads[ref] else { proved = true; break }
+                if points[i].has.contains("\(tip) \(ref)") { proved = true; break }
                 if try await isAncestor(tip, before) { proved = true; break }
                 // This point began from an earlier clean's result if that point's finished record leads to this branch tip.
                 for j in (i + 1)..<max(points.count, i + 1) {

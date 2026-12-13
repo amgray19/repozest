@@ -30,6 +30,16 @@ Copy this to the top of "Blocks" and fill it in. Get the HEAD line from `git log
 
 ## Blocks
 
+## RESUME HERE (Windows 2026-12-13, combine-then-clean loop fixed)
+- **Agent:** claude · claude-sonnet-5-5
+- **HEAD:** the commit holding this block · windows-handoff (pushed)
+- **In flight:** the owner's hands-on pass
+- **Done this block:** fixed the loop where a repository with unpushed commits, once cleaned, was told to combine with the remote again and again. Undo points now record which remote tips each branch held (`.has` file beside the bundle), because the rewrite deletes the old commits.
+- **Verified:** `checked:` 345 Swift tests pass on Windows; the new test fails without the fix; reviewer approved. `reported only:` none. Mac not compiled or tested.
+- **Next move:** _needs you_ (Mac session): build and test on the Mac; this bug is in the shared engine, so the Mac app needs this commit before its next release.
+- **Do not stage:** `dist/`
+- **Watch out:** a repository already stuck from a clean made before this commit stays stuck (its undo points have no `.has` record).
+
 ## RESUME HERE (Windows 2026-12-13, audit stages 1 and 2 fixed)
 - **Agent:** claude · claude-sonnet-5-5
 - **HEAD:** the commit holding this block · windows-handoff (pushed)

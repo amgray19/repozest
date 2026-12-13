@@ -68,7 +68,25 @@ extension Engine {
             try? FileManager.default.removeItem(atPath: path)
             throw Failure(String(localized: "The undo point could not be verified, so history was not rewritten."))
         }
+        await recordContained(repo, path)
         return path
+    }
+
+    /// Notes, beside an undo point, which remote tips each branch held ("sha ref" lines). `ownRewrites` needs that after the
+    /// rewrite has deleted the branch's old commits, when git can no longer answer it.
+    private func recordContained(_ repo: String, _ point: String) async {
+        let remote = (try? await git(repo, ["for-each-ref", "--format=%(refname:lstrip=3) %(objectname)", "refs/remotes/origin"])) ?? ""
+        var pairs = Set(((try? await seenTips(repo)) ?? [:]).map { "\($0.key) \($0.value)" })
+        pairs.formUnion(remote.split(separator: "\n").map(String.init))
+        var lines: [String] = []
+        for pair in pairs {
+            let f = pair.split(separator: " ").map(String.init)
+            guard f.count == 2, f[0] != "HEAD", !f[0].hasPrefix("refs/"),
+                  (try? await Tool.run("git", Tool.gitHardening + ["merge-base", "--is-ancestor", f[1], "refs/heads/\(f[0])"], in: repo))?.code == 0 else { continue }
+            lines.append("\(f[1]) refs/heads/\(f[0])")
+        }
+        // A missing record only means a later push refuses, so a failed write is not an error.
+        try? Tool.exclusive { try lines.joined(separator: "\n").write(toFile: point + ".has", atomically: true, encoding: .utf8) }
     }
 
     /// Deletes undo points past their time: after `undoDays`, unless the clean they hold is still unpushed (then up to `proofDays`).
@@ -78,8 +96,8 @@ extension Engine {
         let keep = await retainedUndoPoints(repo, in: dir)
         for name in (try? fm.contentsOfDirectory(atPath: dir)) ?? [] where name.hasPrefix("undo-") {
             let p = "\(dir)/\(name)"
-            let bundle = name.hasSuffix(".tips") ? String(p.dropLast(5)) : name.hasSuffix(".pushed") ? String(p.dropLast(7)) : p
-            // A bundle's .tips record goes with it, by the bundle's age.
+            let bundle = name.hasSuffix(".tips") ? String(p.dropLast(5)) : name.hasSuffix(".has") ? String(p.dropLast(4)) : name.hasSuffix(".pushed") ? String(p.dropLast(7)) : p
+            // A bundle's .tips and .has records go with it, by the bundle's age.
             if bundle != p, !fm.fileExists(atPath: bundle) { try? fm.removeItem(atPath: p); continue }   // its bundle is gone
             guard let d = (try? fm.attributesOfItem(atPath: bundle))?[.modificationDate] as? Date else { continue }
             if Self.undoPointExpired(d), !keep.contains(bundle) { try? fm.removeItem(atPath: p) }
@@ -320,6 +338,7 @@ extension Engine {
         try await must("git", ["reset", "--hard", "--quiet", "HEAD"], in: repo)
         try FileManager.default.removeItem(atPath: point.path)
         try? FileManager.default.removeItem(atPath: point.path + ".tips")
+        try? FileManager.default.removeItem(atPath: point.path + ".has")
         log("Undone: branches and tags are back where they were before the clean.\n")
     }
 

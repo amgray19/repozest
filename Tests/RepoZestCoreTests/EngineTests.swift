@@ -452,6 +452,23 @@ func setOwner(_ repo: String) async throws {
     try await e.checkRemoteNotAhead(f.repo)
 }
 
+@Test func cleaningUnpushedAndCombinedWorkStillCountsAsThisAppsOwnRewrite() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try await setOwner(f.repo)
+    let other = "\(f.tmp)/other"
+    try await Fixture.git(["clone", "-q", f.bare, other], in: f.tmp)
+    try await f.commit("Teammate", "mate@example.com", "remote work", in: other)
+    try await Fixture.git(["push", "-q", "origin", "main"], in: other)
+    try await f.commit("Sole Owner", "owner@example.com", "local work")
+    let e = f.engine()
+    try await e.combineWithRemote(f.repo)
+    try await e.checkRemoteNotAhead(f.repo)
+    _ = try await e.saveUndo(f.repo)   // as a clean does
+    try await e.rewrite(f.repo)   // the combined commits, the only proof origin's tip was included, are pruned here
+    try await e.checkRemoteNotAhead(f.repo)
+    _ = try await e.checkForcePushSafe(f.repo)
+}
+
 @Test func combineConflictOnUnrelatedHistoriesNamesTheRebaseNotAMerge() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
     try await setOwner(f.repo)
