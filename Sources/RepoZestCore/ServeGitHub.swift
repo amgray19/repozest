@@ -2,13 +2,13 @@ import Foundation
 
 /// The `github.*` methods. The token never appears in a reply.
 extension Server {
-    struct AccountJSON: Encodable { let signedIn: Bool, login: String?, source: String?, rejected: Bool }
+    struct AccountJSON: Encodable { let signedIn: Bool, login: Null<String>, source: Null<String>, rejected: Bool }
     struct DeviceJSON: Encodable { let userCode: String, verificationUri: String }
-    struct RepoInfoJSON: Encodable { let path: String, fullName: String, `private`: Bool, forks: Int, parent: String?, canPush: Bool?, admin: Bool? }
+    struct RepoInfoJSON: Encodable { let path: String, fullName: String, `private`: Bool, forks: Int, parent: Null<String>, canPush: Null<Bool>, admin: Null<Bool> }
     struct ListedJSON: Encodable { let fullName: String, `private`: Bool, fork: Bool }
-    struct TextJSON: Encodable { let id: String, label: String, number: Int?, title: String }
+    struct TextJSON: Encodable { let id: String, label: String, number: Null<Int>, title: String }
     struct TextsJSON: Encodable { let total: Int, changes: [TextJSON] }
-    struct GraphJSON: Encodable { let fork: Bool, yours: Int, branch: String, email: String, verified: Bool?, known: Bool }
+    struct GraphJSON: Encodable { let fork: Bool, yours: Int, branch: String, email: String, verified: Null<Bool>, known: Bool }
     struct LocalJSON: Encodable { let fullName: String, paths: [String] }
     struct ClonedJSON: Encodable { let paths: [String], failed: [String] }
 
@@ -18,12 +18,12 @@ extension Server {
     }
 
     func account() async -> AccountJSON {
-        guard !signedOut, let found = await GitHub.findToken() else { return AccountJSON(signedIn: false, login: nil, source: nil, rejected: false) }
-        do { return AccountJSON(signedIn: true, login: try await GitHub(token: found.token).login(), source: found.source, rejected: false) }
+        guard !signedOut, let found = await GitHub.findToken() else { return AccountJSON(signedIn: false, login: Null(nil), source: Null(nil), rejected: false) }
+        do { return AccountJSON(signedIn: true, login: Null(try await GitHub(token: found.token).login()), source: Null(found.source), rejected: false) }
         catch {
             // Offline or a GitHub outage keeps the sign-in; a refused token does not.
             let rejected = Workspace.message(error).hasPrefix(GitHub.rejectedPrefix)
-            return AccountJSON(signedIn: !rejected, login: nil, source: rejected ? nil : found.source, rejected: rejected)
+            return AccountJSON(signedIn: !rejected, login: Null(nil), source: Null(rejected ? nil : found.source), rejected: rejected)
         }
     }
 
@@ -32,7 +32,7 @@ extension Server {
         let login = try await GitHub(token: token).login()
         try GitHub.saveToken(token)
         signedOut = false
-        return AccountJSON(signedIn: true, login: login, source: "RepoZest", rejected: false)
+        return AccountJSON(signedIn: true, login: Null(login), source: Null("RepoZest"), rejected: false)
     }
 
     func startDevice() async throws -> DeviceJSON {
@@ -50,7 +50,7 @@ extension Server {
     func signOut() throws -> AccountJSON {
         try GitHub.saveToken(nil)
         signedOut = true   // the GitHub CLI's sign-in is left alone, but not used again until you sign in
-        return AccountJSON(signedIn: false, login: nil, source: nil, rejected: false)
+        return AccountJSON(signedIn: false, login: Null(nil), source: Null(nil), rejected: false)
     }
 
     func repoInfo(_ paths: [String], _ ws: Workspace) async throws -> [RepoInfoJSON] {
@@ -60,7 +60,7 @@ extension Server {
             guard let slug = GitHub.slug(await ws.engine(for: path, log: { _ in }).0.origin(path)),
                   let info = try? await gh.repo(slug.owner, slug.name) else { continue }
             out.append(RepoInfoJSON(path: path, fullName: info.fullName, private: info.private, forks: info.forksCount,
-                                    parent: info.parent?.fullName, canPush: info.permissions?.push, admin: info.permissions?.admin))
+                                    parent: Null(info.parent?.fullName), canPush: Null(info.permissions?.push), admin: Null(info.permissions?.admin)))
         }
         return out
     }
@@ -86,11 +86,11 @@ extension Server {
         guard let slug = GitHub.slug(await e.origin(r)) else { throw Failure("This repository isn't on GitHub.") }
         let info = try await gh.repo(slug.owner, slug.name)
         let email = profile.identity.email.lowercased()
-        if info.parent != nil { return GraphJSON(fork: true, yours: 0, branch: info.defaultBranch, email: email, verified: nil, known: false) }
+        if info.parent != nil { return GraphJSON(fork: true, yours: 0, branch: info.defaultBranch, email: email, verified: Null(nil), known: false) }
         let yours = (try? await e.graphCount(r, branch: info.defaultBranch))?.yours ?? 0
         let account = try await gh.accountEmails()
         let verified = account.emails.contains(email)
-        return GraphJSON(fork: false, yours: yours, branch: info.defaultBranch, email: email, verified: verified, known: verified || account.complete)
+        return GraphJSON(fork: false, yours: yours, branch: info.defaultBranch, email: email, verified: Null(verified), known: verified || account.complete)
     }
 
     func listRepos(_ ws: Workspace) async throws -> [ListedJSON] {
@@ -111,7 +111,7 @@ extension Server {
         let found = try await ws.githubTexts(r, try await gitHub(), log: log)
         pendingTexts[r] = found.changes
         return TextsJSON(total: found.total, changes: found.changes.map {
-            TextJSON(id: $0.text.id, label: $0.text.kind.label, number: $0.text.kind == .pull || $0.text.kind == .issue ? $0.text.number : nil, title: $0.text.title)
+            TextJSON(id: $0.text.id, label: $0.text.kind.label, number: Null($0.text.kind == .pull || $0.text.kind == .issue ? $0.text.number : nil), title: $0.text.title)
         })
     }
 
@@ -120,11 +120,19 @@ extension Server {
         guard let changes = pendingTexts[r], !changes.isEmpty else { throw Failure("Read your text on GitHub again.") }
         let gh = try await gitHub()
         guard let slug = GitHub.slug(await ws.engine(for: r, log: log).0.origin(r)) else { throw Failure("This repository isn't on GitHub.") }
+        var edited = 0
         for change in changes {
+            // Edited on GitHub since it was shown: writing the cached body would throw that edit away.
+            guard try await gh.text(slug.owner, slug.name, change.text) == change.text.body else {
+                edited += 1
+                log("Left alone, edited on GitHub since it was read: \(change.text.title)\n")
+                continue
+            }
             try await gh.setText(slug.owner, slug.name, change.text, change.cleaned)
             log("Cleaned \(change.text.kind.rawValue.lowercased()): \(change.text.title)\n")
         }
         pendingTexts[r] = nil
+        if edited > 0 { throw Failure("Edited on GitHub since it was read, so left as it is: \(edited). The rest were cleaned. Read your text on GitHub again.") }
         return changes.count
     }
 }

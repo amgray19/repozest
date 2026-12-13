@@ -189,7 +189,7 @@ private func shas(_ f: Fixture) async throws -> String {
 
 @Test func protectionBodyKeepsEverySettingButForcePush() throws {
     let get = """
-    {"required_status_checks":{"strict":true,"contexts":["ci"],"checks":[{"context":"ci","app_id":null}]},
+    {"required_status_checks":{"strict":true,"contexts":["ci"],"checks":[{"context":"ci","app_id":null},{"context":"lint","app_id":15368}]},
      "enforce_admins":{"enabled":true},"required_pull_request_reviews":{"dismiss_stale_reviews":true,"required_approving_review_count":1,
      "dismissal_restrictions":{"users":[{"login":"pat"}],"teams":[],"apps":[]}},
      "restrictions":{"users":[],"teams":[{"slug":"core"}],"apps":[]},"allow_force_pushes":{"enabled":false},"lock_branch":{"enabled":false}}
@@ -199,6 +199,8 @@ private func shas(_ f: Fixture) async throws -> String {
     #expect(put["allow_force_pushes"] as? Bool == true && back["allow_force_pushes"] as? Bool == false)
     #expect(back["enforce_admins"] as? Bool == true)
     #expect(((back["required_status_checks"] as? [String: Any])?["checks"] as? [[String: Any]])?.first?["context"] as? String == "ci")
+    let checks = (back["required_status_checks"] as? [String: Any])?["checks"] as? [[String: Any]]
+    #expect(checks?.compactMap { $0["app_id"] as? Int } == [-1, 15368], "any source stays any source")
     #expect(((back["required_pull_request_reviews"] as? [String: Any])?["dismissal_restrictions"] as? [String: Any])?["users"] as? [String] == ["pat"])
     #expect((back["restrictions"] as? [String: Any])?["teams"] as? [String] == ["core"])
     #expect(GitHub.slug("git@github.com:Owner/Repo.git")! == ("owner", "repo"))

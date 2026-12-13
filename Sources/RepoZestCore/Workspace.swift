@@ -69,6 +69,8 @@ public struct Workspace: @unchecked Sendable {
     let warn: Log
     public private(set) var profiles: StoredProfiles?
     public private(set) var repos: [StoredRepo] = []
+    /// Set while profiles.json exists but can't be read.
+    public private(set) var profilesProblem: String?
     public var progressInterval = Duration.seconds(1)
     /// Test seam: runs after the backup and before the undo point, where a cancel can be made to land deterministically.
     var afterBackupForTests: (@Sendable () async -> Void)?
@@ -90,9 +92,10 @@ public struct Workspace: @unchecked Sendable {
     var reposURL: URL { dataFolder.appendingPathComponent("repos.json") }
 
     public mutating func reload() {
-        profiles = nil; repos = []
+        profiles = nil; repos = []; profilesProblem = nil
         if let data = try? Data(contentsOf: profilesURL) {
             do { profiles = try JSONDecoder().decode(StoredProfiles.self, from: data) } catch {
+                profilesProblem = "\(profilesURL.path) is unreadable, so nothing was cleaned: your commits would be credited to the global Git identity. Fix the file, or move it away and set up your profiles again."
                 warnOnce("Warning: \(profilesURL.path) is unreadable, so the global Git identity is used instead of your profiles.\n")
             }
         }
@@ -320,13 +323,30 @@ public struct Workspace: @unchecked Sendable {
             }
             if let bad = p.aliases.first(where: { !Rules.isAddress($0) }) { throw Failure("\(bad) is not an email address.") }
         }
-        let data = try JSONEncoder().encode(StoredProfiles(profiles: new, defaultID: defaultID))
+        let data = try mergedProfiles(StoredProfiles(profiles: new, defaultID: defaultID))
         try FileManager.default.createDirectory(at: dataFolder, withIntermediateDirectories: true)
         try Tool.exclusive { try data.write(to: profilesURL, options: .atomic) }
         #if !os(Windows)
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: profilesURL.path)
         #endif
         reload()
+    }
+
+    /// The new list laid over the file's own JSON, profile by id, so keys a later build added survive an older one saving.
+    private func mergedProfiles(_ new: StoredProfiles) throws -> Data {
+        let typed = try JSONEncoder().encode(new)
+        guard let old = (try? Data(contentsOf: profilesURL)).flatMap({ try? JSONSerialization.jsonObject(with: $0) }) as? [String: Any],
+              var out = try JSONSerialization.jsonObject(with: typed) as? [String: Any], let list = out["profiles"] as? [[String: Any]] else { return typed }
+        func id(_ p: [String: Any]) -> String { (p["id"] as? String ?? "").uppercased() }
+        let kept = Dictionary((old["profiles"] as? [[String: Any]] ?? []).map { (id($0), $0) }) { first, _ in first }
+        out["profiles"] = list.map { p -> [String: Any] in
+            guard var was = kept[id(p)] else { return p }
+            was["sign"] = nil   // the one optional key: left out means off, not "as before"
+            var merged = was.merging(p) { $1 }
+            if let a = was["identity"] as? [String: Any], let b = p["identity"] as? [String: Any] { merged["identity"] = a.merging(b) { $1 } }
+            return merged
+        }
+        return try JSONSerialization.data(withJSONObject: old.merging(out) { $1 })
     }
 
     /// "This Is Me": the address joins the profile this repository uses.
@@ -580,7 +600,10 @@ public struct Workspace: @unchecked Sendable {
                 guard try await !e.inspect(r).dirty, try await e.cleanUnpushed(r, dryRun: true) > 0 else { continue }
                 events.say("===== \((r as NSString).lastPathComponent): cleaning new commits =====")
                 try await safetyCopy(r, e, events)
-                cleaned.append((r, try await e.cleanUnpushed(r)))
+                try Task.checkCancellation()
+                await afterPointForTests?()
+                // Its own task: a stop must not kill filter-repo halfway through. It still ends the run before the next repository.
+                cleaned.append((r, try await Task { try await e.cleanUnpushed(r) }.value))
             } catch is CancellationError { throw CancellationError() } catch {
                 log("\(saved.path): new commits not cleaned: \(Self.message(error))\n")
                 failed.append(saved.path)

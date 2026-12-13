@@ -13,6 +13,9 @@ sealed class TrayIcon : IDisposable
     readonly Action _open;
     readonly Func<IReadOnlyList<(string Text, Action? Run)>> _menu;
     bool _gone;
+    // Broadcast when File Explorer restarts: the new taskbar has no icon until it is added again.
+    readonly uint _taskbarCreated = RegisterWindowMessage("TaskbarCreated");
+    string _tip = "RepoZest";
 
     public TrayIcon(IntPtr window, string iconPath, Action open, Func<IReadOnlyList<(string Text, Action? Run)>> menu)
     {
@@ -20,15 +23,20 @@ sealed class TrayIcon : IDisposable
         _icon = LoadImage(IntPtr.Zero, iconPath, 1, 16, 16, 0x10);
         _proc = OnMessage;
         SetWindowSubclass(window, _proc, 1, IntPtr.Zero);
+        AddIcon();
+    }
+
+    void AddIcon()
+    {
         var data = Data(FlagMessage | FlagIcon | FlagTip);
-        data.Tip = "RepoZest";
+        data.Tip = _tip;
         Shell_NotifyIcon(Add, ref data);
     }
 
     public void SetTip(string tip)
     {
         var data = Data(FlagTip);
-        data.Tip = Cut(tip, 127);
+        data.Tip = _tip = Cut(tip, 127);
         Shell_NotifyIcon(Modify, ref data);
     }
 
@@ -57,6 +65,7 @@ sealed class TrayIcon : IDisposable
             else if (what == WmRightUp) ShowMenu();
             return IntPtr.Zero;
         }
+        if (message == _taskbarCreated && !_gone) AddIcon();
         return DefSubclassProc(window, message, w, l);
     }
 
@@ -118,4 +127,5 @@ sealed class TrayIcon : IDisposable
     [DllImport("user32.dll")] static extern bool DestroyMenu(IntPtr menu);
     [DllImport("user32.dll")] static extern bool GetCursorPos(out Point point);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "RegisterWindowMessageW")] static extern uint RegisterWindowMessage(string name);
 }

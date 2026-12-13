@@ -6,13 +6,13 @@ A WinUI 3 app that drives the Swift engine through `repozest serve` (JSON over s
 
 | Folder | What it is |
 |---|---|
-| `RepoZest.Engine` | .NET 8 library, no UI: `ServeClient` (process, correlation, events, cancel), typed models, and the view models that hold all window logic. |
+| `RepoZest.Engine` | .NET 10 library, no UI: `ServeClient` (process, correlation, events, cancel), typed models, and the view models that hold all window logic. |
 | `RepoZest.Engine.Tests` | xUnit. Unit tests on an in-memory fake engine; integration tests against the real engine when `REPOZEST_ENGINE` is set (skipped with a reason otherwise). |
 | `RepoZest.App` | The WinUI 3 window (unpackaged, self-contained Windows App SDK, x64). XAML and click handlers only. |
 
 ## Build and run
 
-Requirements: Windows 10 1809 or later (Windows 11 for Mica), the .NET 8 SDK or newer, Git for Windows, and Python from python.org (the engine's own requirements). Visual Studio 2022 needs the ".NET desktop development" workload.
+Requirements: Windows 10 1809 or later (Windows 11 for Mica), the .NET 10 SDK or newer, Git for Windows, and Python from python.org (the engine's own requirements). Visual Studio 2022 needs the ".NET desktop development" workload.
 
 Visual Studio: open `windows/RepoZest.sln`, choose `x64`, set `RepoZest.App` as the startup project, press F5.
 
@@ -38,7 +38,7 @@ To use an engine you built from the Swift package (`swift build --product RepoZe
 set REPOZEST_ENGINE=C:\path\to\repozest\.build\debug\RepoZestCLI.exe
 ```
 
-The same variable switches on the integration tests. The app uses the engine's default data folder (`%APPDATA%\RepoZest`).
+The same variable switches on the integration tests. The app uses the engine's default data folder (`%APPDATA%\RepoZest`). In the MSIX package, Windows keeps that folder private to the package and deletes it on uninstall (the unpackaged build doesn't see it), so the packaged app refuses a backup folder under AppData. Say so in the Store listing.
 
 ## A build that runs without the development tools
 
@@ -46,7 +46,7 @@ The same variable switches on the integration tests. The app uses the engine's d
 powershell -ExecutionPolicy Bypass -File windows/package.ps1
 ```
 
-It builds `dist\windows\RepoZest` with the app, the engine (as `repozest.exe`), the Swift runtime, and git-filter-repo. The PC it runs on still needs Git for Windows and Python from python.org. It is unsigned.
+It builds `dist\windows\RepoZest` with the app, the engine (as `repozest.exe`), the Swift runtime, and git-filter-repo, with third-party license notices in `Resources\Licenses` (those for the Swift runtime and C#/WinRT are kept in `windows/licenses`). The PC it runs on still needs Git for Windows and Python from python.org. It is unsigned.
 
 Add `-Msix` to also build `dist\windows\RepoZest.msix`. For the Store, pass `-IdentityName`, `-Publisher`, and `-PublisherDisplayName` exactly as Partner Center shows them; the defaults are for local trials only. To try the package on a PC with Developer Mode on:
 

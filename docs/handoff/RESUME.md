@@ -30,6 +30,16 @@ Copy this to the top of "Blocks" and fill it in. Get the HEAD line from `git log
 
 ## Blocks
 
+## RESUME HERE (Windows 2026-12-13, audit stages 1 and 2 fixed)
+- **Agent:** claude · claude-sonnet-5-5
+- **HEAD:** the commit holding this block · windows-handoff (pushed)
+- **In flight:** the owner's hands-on pass on the .NET 10 build
+- **Done this block:** fixed the confirmed findings of the feature-gap, dependency, data-migration, and round-trip audits. Windows now targets .NET 10 and Windows App SDK 2.7.2, and ships third-party license notices.
+- **Verified:** `checked:` 344 Swift and 75 .NET tests pass on Windows; Release build clean; the app launches. `reported only:` none. Mac not compiled or tested (engine changes apply there). One .NET test run hung once, cause unknown; use `--blame-hang --blame-hang-timeout 120s` if it recurs.
+- **Next move:** _needs you_ (Mac session): build and test on the Mac; move the "edited on GitHub since it was read" check into `GitHub` so the Mac app uses it too.
+- **Do not stage:** `dist/`
+- **Watch out:** open minor items: `repozest clean` does not refuse on an unreadable `profiles.json`; two doc comments in `MainViewModel.cs` sit on the wrong methods; two texts in `windows/licenses/SOURCES.txt` come from a branch, not a tag; recycle on a drive with no Recycle Bin is untested.
+
 ## RESUME HERE (Windows 2026-12-12, missing Mac features added)
 - **Agent:** claude · claude-sonnet-5-5
 - **HEAD:** the commit holding this block · windows-handoff (pushed)

@@ -269,6 +269,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         OnPropertyChanged(nameof(ShowNoSelection));
         OnPropertyChanged(nameof(CanActOnSelection));
         OnPropertyChanged(nameof(CanUndo));
+        OnPropertyChanged(nameof(CanChooseMethod));
         RaiseDirtyState();
         OnPropertyChanged(nameof(CanCleanSelected));
         OnPropertyChanged(nameof(CanPushSelected));
@@ -427,8 +428,15 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     }
 
     /// Saves every backup setting at once and updates the Setup bar to match.
+    /// Folders handed over while something else runs (a second "Clean with RepoZest") wait for it, however long it takes.
+    public async Task AddWhenIdleAsync(IReadOnlyList<string> folders, int pollMilliseconds = 500)
+    {
+        while (IsBusy) await Task.Delay(pollMilliseconds);
+        await AddAsync(folders);
+    }
+
     public Task<bool> SaveSettingsAsync(BackupSettings s) =>
-        Run("Saving settings", async ct =>
+        RefuseBackupFolder(s.BackupFolder ?? "") ? Task.FromResult(false) : Run("Saving settings", async ct =>
         {
             var saved = await Client.SettingsSetAsync(s.BackupFolder ?? "", s.BackupsEnabled, s.BackupMode, s.KeepBackups, ct);
             var has = !string.IsNullOrEmpty(saved.BackupFolder);
@@ -438,8 +446,19 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         });
 
     /// Saves `folder` as the backup folder. The engine refuses a path that is not a full path; its message is shown.
+    /// The folders Windows keeps private to an MSIX package and deletes with it. Empty when not packaged.
+    public IReadOnlyList<string> RemovedOnUninstall { get; set; } = [];
+
+    bool RefuseBackupFolder(string folder)
+    {
+        var key = PathText.Key(folder) + "/";
+        if (!RemovedOnUninstall.Any(r => key.StartsWith(PathText.Key(r) + "/", StringComparison.Ordinal))) return false;
+        ErrorMessage = "Windows deletes what's in AppData when RepoZest is uninstalled. Choose a backup folder outside it.";
+        return true;
+    }
+
     public Task<bool> SetBackupFolderAsync(string folder) =>
-        Run("Saving the backup folder", async ct =>
+        RefuseBackupFolder(folder) ? Task.FromResult(false) : Run("Saving the backup folder", async ct =>
         {
             var saved = await Client.SettingsSetAsync(backupFolder: folder, ct: ct);
             BackupFolder = saved.BackupFolder ?? folder;
@@ -488,6 +507,16 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             ShowProfile(await Client.ProfilesSetAsync(profiles, defaultId, ct));
             ApplyList((await Client.ListAsync(ct)).Repos);
         });
+
+    /// Settings' Save: each changed part in turn, stopping at the first refusal (the window then keeps the dialog's edits).
+    /// Null leaves a part alone.
+    public async Task<bool> SaveDialogAsync(BackupSettings backups, (IReadOnlyList<string> ExtraAI, bool ScanHidden, bool UseRemoteAI)? cleaning,
+        bool? hookAll, bool? autoCleanAll, (IReadOnlyList<Profile> Profiles, string DefaultId)? profiles) =>
+        await SaveSettingsAsync(backups)
+        && (cleaning is not { } c || await SaveCleaningAsync(c.ExtraAI, c.ScanHidden, c.UseRemoteAI))
+        && (hookAll is not { } hooks || await ApplyHooksAsync(hooks))
+        && (autoCleanAll is not { } auto || await SetAutoCleanAllAsync(auto))
+        && (profiles is not { } p || await SaveProfilesAsync(p.Profiles, p.DefaultId));
 
     /// "This Is Me" on the Authors card.
     public Task<bool> ClaimAsync(string email, RepoItemViewModel? target = null)

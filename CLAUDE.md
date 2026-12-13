@@ -59,7 +59,7 @@ swift test
 
 On a Windows PC with more than one Swift install, `swift test` can fail to start with "platform 'android' already registered". Use `swift test --build-system native`.
 
-Windows app, from the repository root (needs .NET 8 SDK, Git for Windows, and Python from python.org; the Store's Python does not work):
+Windows app, from the repository root (needs .NET 10 SDK, Git for Windows, and Python from python.org; the Store's Python does not work):
 
 ```
 $env:REPOZEST_ENGINE = "<full path to the built RepoZestCLI.exe>"   # PowerShell

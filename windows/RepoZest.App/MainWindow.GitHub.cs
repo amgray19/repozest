@@ -170,6 +170,17 @@ public sealed partial class MainWindow
                 var open = new Button { Content = "Copy Code and Open GitHub", Visibility = Visibility.Collapsed };
                 var token = new PasswordBox { Header = "Personal access token", PlaceholderText = "github_pat_… or ghp_…" };
                 var signIn = new Button { Content = "Sign In" };
+                // Wired once: a second try only replaces the code this button copies.
+                DeviceSignIn? device = null;
+                open.Click += async (_, _) =>
+                {
+                    if (device is null) return;
+                    var data = new DataPackage();
+                    data.SetText(device.UserCode);
+                    Clipboard.SetContent(data);
+                    if (Uri.TryCreate(device.VerificationUri, UriKind.Absolute, out var url) && url is { Scheme: "https", Host: "github.com" })
+                        await Windows.System.Launcher.LaunchUriAsync(url);
+                };
                 browser.Click += async (_, _) =>
                 {
                     browser.IsEnabled = false;
@@ -177,18 +188,10 @@ public sealed partial class MainWindow
                     var source = flow = new CancellationTokenSource();
                     try
                     {
-                        var device = await Vm.StartDeviceSignInAsync(source.Token);
+                        device = await Vm.StartDeviceSignInAsync(source.Token);
                         code.Text = device.UserCode;
                         code.Visibility = open.Visibility = Visibility.Visible;
                         error.Text = "Copy the code, paste it on the GitHub page that opens, and approve RepoZest. This window signs you in on its own after that.";
-                        open.Click += async (_, _) =>
-                        {
-                            var data = new DataPackage();
-                            data.SetText(device.UserCode);
-                            Clipboard.SetContent(data);
-                            if (Uri.TryCreate(device.VerificationUri, UriKind.Absolute, out var url) && url is { Scheme: "https", Host: "github.com" })
-                                await Windows.System.Launcher.LaunchUriAsync(url);
-                        };
                         await Vm.FinishDeviceSignInAsync(source.Token);
                         error.Text = "";
                         Fill();

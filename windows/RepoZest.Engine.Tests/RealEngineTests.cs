@@ -7,7 +7,8 @@ namespace RepoZest.Engine.Tests;
 /// Runs only when REPOZEST_ENGINE names a built engine; otherwise it is skipped with this reason.
 public sealed class RealEngineFactAttribute : FactAttribute
 {
-    public RealEngineFactAttribute()
+    public RealEngineFactAttribute([System.Runtime.CompilerServices.CallerFilePath] string? sourceFilePath = null,
+        [System.Runtime.CompilerServices.CallerLineNumber] int sourceLineNumber = -1) : base(sourceFilePath, sourceLineNumber)
     {
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(EngineLocator.EnvironmentVariable)))
             Skip = $"Set {EngineLocator.EnvironmentVariable} to a built repozest engine (repozest.exe or RepoZestCLI.exe) to run the integration tests.";

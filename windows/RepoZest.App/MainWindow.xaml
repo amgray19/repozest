@@ -436,14 +436,14 @@
                         <Border Style="{StaticResource Card}">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="How to Clean" Style="{StaticResource Text}" FontWeight="SemiBold" />
-                                <RadioButton GroupName="Method" Content="Rewrite history" Tag="rewrite" IsChecked="{x:Bind Vm.IsRewrite, Mode=OneWay}" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" Click="OnMethod" />
-                                <RadioButton GroupName="Method" Content="Add a .mailmap (no force-push)" Tag="mailmap" IsChecked="{x:Bind Vm.IsMailmap, Mode=OneWay}" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" Click="OnMethod" />
+                                <RadioButton GroupName="Method" Content="Rewrite history" Tag="rewrite" IsChecked="{x:Bind Vm.IsRewrite, Mode=OneWay}" IsEnabled="{x:Bind Vm.CanChooseMethod, Mode=OneWay}" Click="OnMethod" />
+                                <RadioButton GroupName="Method" Content="Add a .mailmap (no force-push)" Tag="mailmap" IsChecked="{x:Bind Vm.IsMailmap, Mode=OneWay}" IsEnabled="{x:Bind Vm.CanChooseMethod, Mode=OneWay}" Click="OnMethod" />
                                 <TextBlock Text="{x:Bind Vm.MethodExplanation, Mode=OneWay}" Style="{StaticResource Text}" FontSize="13" Foreground="{ThemeResource SecondaryBrush}" />
                                 <StackPanel Orientation="Horizontal" Spacing="12" Visibility="{x:Bind Vm.IsRewrite, Mode=OneWay}">
-                                    <DropDownButton Content="{x:Bind Vm.BranchesLabel, Mode=OneWay}" AutomationProperties.Name="Branches to clean">
+                                    <DropDownButton Content="{x:Bind Vm.BranchesLabel, Mode=OneWay}" IsEnabled="{x:Bind Vm.CanChooseMethod, Mode=OneWay}" AutomationProperties.Name="Branches to clean">
                                         <DropDownButton.Flyout><MenuFlyout Opening="OnBranchesOpening" /></DropDownButton.Flyout>
                                     </DropDownButton>
-                                    <CheckBox Content="Include tags" IsChecked="{x:Bind Vm.IncludeTags, Mode=OneWay}" Click="OnTags" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" ToolTipService.ToolTip="Leave tags out to keep release tags pointing at the history they were made from" />
+                                    <CheckBox Content="Include tags" IsChecked="{x:Bind Vm.IncludeTags, Mode=OneWay}" Click="OnTags" IsEnabled="{x:Bind Vm.CanChooseMethod, Mode=OneWay}" ToolTipService.ToolTip="Leave tags out to keep release tags pointing at the history they were made from" />
                                 </StackPanel>
                                 <ToggleSwitch Header="Clean unpushed commits on a schedule" IsOn="{x:Bind Vm.SelectedAutoClean, Mode=OneWay}" Toggled="OnAutoClean" Visibility="{x:Bind Vm.IsRewrite, Mode=OneWay}" />
                             </StackPanel>

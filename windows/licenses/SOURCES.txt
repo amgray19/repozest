@@ -1,0 +1,15 @@
+License texts for what package.ps1 ships that carries none of its own: the Swift runtime, what is linked into it, and C#/WinRT.
+Copied unchanged from these addresses (versions: utils/update_checkout for swift-6.4.3-RELEASE). Refresh them when the Swift toolchain changes.
+
+swift-LICENSE.txt  https://raw.githubusercontent.com/swiftlang/swift/swift-6.4.3-RELEASE/LICENSE.txt
+swift-corelibs-foundation-LICENSE.txt  https://raw.githubusercontent.com/swiftlang/swift-corelibs-foundation/swift-6.4.3-RELEASE/LICENSE
+swift-foundation-LICENSE.md  https://raw.githubusercontent.com/swiftlang/swift-foundation/swift-6.4.3-RELEASE/LICENSE.md
+swift-foundation-icu-LICENSE.md  https://raw.githubusercontent.com/swiftlang/swift-foundation-icu/swift-6.4.3-RELEASE/LICENSE.md
+swift-corelibs-libdispatch-LICENSE.txt  https://raw.githubusercontent.com/swiftlang/swift-corelibs-libdispatch/swift-6.4.3-RELEASE/LICENSE
+swift-collections-LICENSE.txt  https://raw.githubusercontent.com/apple/swift-collections/1.1.6/LICENSE.txt
+ICU-LICENSE.txt  https://raw.githubusercontent.com/unicode-org/icu/main/LICENSE
+curl-COPYING.txt  https://raw.githubusercontent.com/curl/curl/curl-8_9_1/COPYING
+libxml2-Copyright.txt  https://raw.githubusercontent.com/GNOME/libxml2/v2.11.5/Copyright
+zlib-LICENSE.txt  https://raw.githubusercontent.com/madler/zlib/v1.3.1/LICENSE
+brotli-LICENSE.txt  https://raw.githubusercontent.com/google/brotli/v1.2.0/LICENSE
+CsWinRT-LICENSE.txt  https://raw.githubusercontent.com/microsoft/CsWinRT/master/LICENSE

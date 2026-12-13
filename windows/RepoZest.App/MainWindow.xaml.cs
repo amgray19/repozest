@@ -18,6 +18,9 @@ public sealed partial class MainWindow : Window
     public MainWindow(IReadOnlyList<string>? folders = null)
     {
         Vm = new MainViewModel(() => ServeClient.Start(), action => DispatcherQueue.TryEnqueue(() => action()));
+        // Inside an MSIX package (where the Explorer switch is hidden too), AppData goes away with the app.
+        if (!ExplorerMenu.Available)
+            Vm.RemovedOnUninstall = [Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)];
         InitializeComponent();
         Title = "RepoZest";
         // For screenshots of both themes without changing the PC's: REPOZEST_THEME=Light or Dark.
@@ -333,8 +336,7 @@ public sealed partial class MainWindow : Window
         ShowFromTray();
         if (folders.Count == 0) return;
         await _started;
-        for (var i = 0; i < 120 && !Vm.IsIdle; i++) await Task.Delay(500);
-        await Vm.AddAsync(folders);
+        await Vm.AddWhenIdleAsync(folders);
     }
 
     static string? AppFile(string name) =>
@@ -937,41 +939,50 @@ public sealed partial class MainWindow : Window
         var (gitHubView, closeGitHub) = GitHubTab();
         static ScrollViewer Scrolling(UIElement tab) => new() { Content = tab, MaxHeight = 420, Padding = new Thickness(0, 0, 14, 0) };
         var tabs = new Pivot { Width = 520, Items = { new PivotItem { Header = "Profiles", Content = Scrolling(profiles.View) }, new PivotItem { Header = "Backups", Content = Scrolling(backups) }, new PivotItem { Header = "Cleaning", Content = Scrolling(cleaning) }, new PivotItem { Header = "GitHub", Content = gitHubView }, new PivotItem { Header = "General", Content = Scrolling(general) } } };
+        var refused = new TextBlock { TextWrapping = TextWrapping.WrapWholeWords, Visibility = Visibility.Collapsed, Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCriticalBrush"] };
         var dialog = new ContentDialog
         {
-            XamlRoot = Content.XamlRoot, Title = "Settings", Content = tabs,
+            XamlRoot = Content.XamlRoot, Title = "Settings", Content = new StackPanel { Spacing = 8, Children = { refused, tabs } },
             PrimaryButtonText = "Save", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary,
         };
         // Five tabs need more than a dialog's usual width, and smaller headers than a page's.
         dialog.Resources["ContentDialogMaxWidth"] = 640.0;
         tabs.Resources["PivotHeaderItemFontSize"] = 16.0;
-        var chosen = await ShowAsync(dialog);
-        // Something started behind the dialog (Check Now in the notification area): keep the edits and ask again.
-        while (chosen == ContentDialogResult.Primary && !Vm.IsIdle)
+        // A refused save brings the dialog back with everything typed still in it.
+        while (true)
         {
-            await ShowMessageAsync("RepoZest is busy", "Another task is running, so your changes aren't saved yet. Choose Save again when it finishes.");
-            chosen = await ShowAsync(dialog);
+            var chosen = await ShowAsync(dialog);
+            // Something started behind the dialog (Check Now in the notification area): keep the edits and ask again.
+            while (chosen == ContentDialogResult.Primary && !Vm.IsIdle)
+            {
+                await ShowMessageAsync("RepoZest is busy", "Another task is running, so your changes aren't saved yet. Choose Save again when it finishes.");
+                chosen = await ShowAsync(dialog);
+            }
+            if (chosen != ContentDialogResult.Primary) break;
+            SaveRecheck(RecheckChoices[Math.Max(0, recheck.SelectedIndex)].Hours);
+            _notify = notify.IsOn;
+            WriteChoice("notify", _notify ? "1" : "0");
+            WriteChoice("tray", inTray.IsOn ? "1" : "0");
+            SetTray(inTray.IsOn);
+            if (explorer.IsOn != ExplorerMenu.IsOn() && Environment.ProcessPath is { } exe)
+            {
+                try { ExplorerMenu.Set(explorer.IsOn, exe); }
+                catch (Exception x) when (x is UnauthorizedAccessException or System.Security.SecurityException) { await ShowMessageAsync("Couldn't change File Explorer's menu", x.Message); }
+            }
+            var patterns = extraAI.Text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var cleaningChanged = !patterns.SequenceEqual(current.ExtraAI ?? []) || (hidden.IsChecked == true) != current.ScanHidden || published.IsOn != current.UseRemoteAI;
+            if (await Vm.SaveDialogAsync(
+                new BackupSettings(folder.Text.Length == 0 ? null : folder.Text, mode.SelectedIndex == 1 ? "files" : "archive", enabled.IsOn, (int)(double.IsNaN(keep.Value) ? 0 : keep.Value)),
+                cleaningChanged ? (patterns, hidden.IsChecked == true, published.IsOn) : null,
+                hookAll.IsOn != current.HookAll ? hookAll.IsOn : null,
+                autoAll.IsOn != current.AutoCleanAll ? autoAll.IsOn : null,
+                profiles.Result())) break;
+            refused.Text = Vm.ErrorMessage ?? "Your changes weren't saved.";
+            refused.Visibility = Visibility.Visible;
+            // Some parts may have saved: compare the next Save with what is stored now.
+            current = await Vm.LoadSettingsAsync() ?? current;
         }
         closeGitHub();
-        if (chosen != ContentDialogResult.Primary) return;
-        var edited = profiles.Result();
-        SaveRecheck(RecheckChoices[Math.Max(0, recheck.SelectedIndex)].Hours);
-        _notify = notify.IsOn;
-        WriteChoice("notify", _notify ? "1" : "0");
-        WriteChoice("tray", inTray.IsOn ? "1" : "0");
-        SetTray(inTray.IsOn);
-        if (explorer.IsOn != ExplorerMenu.IsOn() && Environment.ProcessPath is { } exe)
-        {
-            try { ExplorerMenu.Set(explorer.IsOn, exe); }
-            catch (Exception x) when (x is UnauthorizedAccessException or System.Security.SecurityException) { await ShowMessageAsync("Couldn't change File Explorer's menu", x.Message); }
-        }
-        var saved = await Vm.SaveSettingsAsync(new BackupSettings(folder.Text.Length == 0 ? null : folder.Text, mode.SelectedIndex == 1 ? "files" : "archive", enabled.IsOn, (int)(double.IsNaN(keep.Value) ? 0 : keep.Value)));
-        var patterns = extraAI.Text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (saved && (!patterns.SequenceEqual(current.ExtraAI ?? []) || (hidden.IsChecked == true) != current.ScanHidden || published.IsOn != current.UseRemoteAI))
-            saved = await Vm.SaveCleaningAsync(patterns, hidden.IsChecked == true, published.IsOn);
-        if (saved && hookAll.IsOn != current.HookAll) saved = await Vm.ApplyHooksAsync(hookAll.IsOn);
-        if (saved && autoAll.IsOn != current.AutoCleanAll) await Vm.SetAutoCleanAllAsync(autoAll.IsOn);
-        if (saved && edited is { } list) await Vm.SaveProfilesAsync(list.Profiles, list.DefaultId);
     }
 
     async void OnClaim(object sender, RoutedEventArgs e)

@@ -23,9 +23,18 @@ public struct Profile: Codable, Identifiable, Sendable, Equatable {
 
     /// Length of the longest folder of this profile containing `path`, or nil when none does.
     func match(_ path: String) -> Int? {
-        folders.map { ($0 as NSString).standardizingPath }
+        folders.filter { !$0.isEmpty }.map(Self.comparable)
             .filter { path == $0 || path.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }
             .map(\.count).max()
+    }
+
+    /// One spelling for folder matching. Windows paths ignore case and are typed with backslashes.
+    private static func comparable(_ path: String) -> String {
+        #if os(Windows)
+        Tool.canonicalPath(path)
+        #else
+        (path as NSString).standardizingPath
+        #endif
     }
 
     /// Keeps the user's edits but picks up aliases claimed elsewhere while an editor was open.
@@ -40,7 +49,7 @@ public struct Profile: Codable, Identifiable, Sendable, Equatable {
     /// The override if it still exists, else the closest folder match, else the default profile.
     public static func resolve(_ path: String, in profiles: [Profile], defaultID: UUID?, override: UUID? = nil) -> Profile? {
         if let o = override, let p = profiles.first(where: { $0.id == o }) { return p }
-        let path = (path as NSString).standardizingPath
+        let path = comparable(path)
         let best = profiles.compactMap { p in p.match(path).map { (p, $0) } }.max { $0.1 < $1.1 }?.0
         return best ?? profiles.first { $0.id == defaultID } ?? profiles.first
     }

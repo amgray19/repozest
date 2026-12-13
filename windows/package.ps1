@@ -25,7 +25,7 @@ try {
 } finally { Pop-Location }
 
 # WinUI's publish step leaves its compiled XAML and resource index behind.
-$built = Join-Path $repo "windows\RepoZest.App\bin\x64\Release\net8.0-windows10.0.19041.0\win-x64"
+$built = Join-Path $repo "windows\RepoZest.App\bin\x64\Release\net10.0-windows10.0.19041.0\win-x64"
 Get-ChildItem $built -Include *.xbf, *.pri -Recurse | ForEach-Object {
     $target = Join-Path $app $_.FullName.Substring($built.Length + 1)
     New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
@@ -41,6 +41,22 @@ Copy-Item "$runtime\*.dll" $app
 Copy-Item "$repo\Resources\git-filter-repo" "$out\Resources"
 Copy-Item "$repo\Resources\Licenses\*" "$out\Resources\Licenses" -Recurse
 Copy-Item "$repo\LICENSE" $out
+
+# Third-party notices. The Swift runtime and C#/WinRT carry none, so theirs are in windows\licenses; every NuGet package and
+# the .NET runtime bring their own, taken from the versions this publish used.
+$licenses = "$out\Resources\Licenses"
+Copy-Item "$PSScriptRoot\licenses\*" $licenses
+$cache = (dotnet nuget locals global-packages --list) -replace "^global-packages: "
+$deps = Get-Content "$app\RepoZest.App.deps.json" -Raw | ConvertFrom-Json
+foreach ($library in $deps.libraries.PSObject.Properties) {
+    if ($library.Value.type -notin "package", "runtimepack") { continue }
+    $name, $version = ($library.Name -replace "^runtimepack\.").Split("/")
+    if ($name -eq "Microsoft.Windows.SDK.NET.Ref") { continue }   # C#/WinRT, above, and the Windows SDK's own projection
+    $texts = Get-ChildItem (Join-Path $cache "$name\$version") -File | Where-Object Name -Match "^(license|notice|third-?party-?notices)"
+    if (-not $texts) { throw "No license text was found for $name $version." }
+    New-Item -ItemType Directory -Force "$licenses\$name" | Out-Null
+    $texts | Copy-Item -Destination "$licenses\$name"
+}
 
 "Built $out"
 

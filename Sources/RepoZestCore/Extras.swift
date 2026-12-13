@@ -64,13 +64,18 @@ extension Engine {
     /// Raw `git cat-file --batch` output for one batch. The blocking read and waitUntilExit run on a GCD thread, never on
     /// the caller's executor: from an async context (main actor included) waitUntilExit could hang (2026-12-07, parallel tests).
     static func catFileBatch(_ repo: String, _ request: Data) async throws -> Data {
+        try await catFile(repo, ["--batch"], request)
+    }
+
+    /// `git cat-file` with its output as bytes: `Tool.run` decodes text.
+    private static func catFile(_ repo: String, _ args: [String], _ request: Data = Data()) async throws -> Data {
         let exe = try Tool.path("git")
         return try await withCheckedThrowingContinuation { done in
             DispatchQueue.global(qos: .userInitiated).async {
                 done.resume(with: Result {
                     let p = Process(), out = Pipe(), inp = Pipe()
                     p.executableURL = URL(fileURLWithPath: exe)
-                    p.arguments = Tool.gitHardening + ["cat-file", "--batch"]
+                    p.arguments = Tool.gitHardening + ["cat-file"] + args
                     p.currentDirectoryURL = URL(fileURLWithPath: repo)
                     p.standardInput = inp; p.standardOutput = out; p.standardError = FileHandle.nullDevice
                     try Tool.exclusive { try p.run() }
@@ -162,7 +167,11 @@ extension Engine {
             guard header.count == 3, header[1] == "blob", let size = Int(header[2]),
                   data.distance(from: data.index(after: nl), to: data.endIndex) >= size else { continue }
             let entry = (try? await git(repo, ["ls-tree", String(spec.split(separator: ":", maxSplits: 1)[0]), "--", path])) ?? ""
-            return (data[data.index(after: nl)..<data.index(data.index(after: nl), offsetBy: size)], entry.hasPrefix("100755"), entry.hasPrefix("120000"))
+            var bytes = data[data.index(after: nl)..<data.index(data.index(after: nl), offsetBy: size)]
+            // The blob is what Git stores (LF, an LFS pointer, ciphertext); the file on disk is that through the checkout
+            // filters. A filter that fails leaves the stored bytes, which still hold the edit.
+            if !entry.hasPrefix("120000"), let filtered = try? await Self.catFile(repo, ["--filters", spec]) { bytes = filtered }
+            return (bytes, entry.hasPrefix("100755"), entry.hasPrefix("120000"))
         }
         return nil
     }

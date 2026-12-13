@@ -14,6 +14,15 @@ public static class PathText
         return cut < 0 ? trimmed : trimmed[(cut + 1)..];
     }
 
+    /// `name` in `folder`, numbered "name (2).ext" when something is already there, so an export never overwrites one.
+    public static string Unused(string folder, string name)
+    {
+        var path = Path.Combine(folder, name);
+        for (var n = 2; File.Exists(path) || Directory.Exists(path); n++)
+            path = Path.Combine(folder, $"{System.IO.Path.GetFileNameWithoutExtension(name)} ({n}){System.IO.Path.GetExtension(name)}");
+        return path;
+    }
+
     /// One spelling for comparing paths from the engine, the folder picker, and the saved list.
     public static string Key(string path) => path.Replace('\\', '/').TrimEnd('/').ToUpperInvariant();
 

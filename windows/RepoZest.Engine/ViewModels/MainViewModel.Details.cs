@@ -34,6 +34,16 @@ public sealed partial class MainViewModel
 
     public bool CanUndo => IsIdle && UndoPoint is not null;
 
+    /// False until `inspect` answers: until then the How to Clean card holds defaults, and saving would overwrite the real choice.
+    bool _detailsLoaded;
+    public bool CanChooseMethod => IsIdle && _detailsLoaded;
+
+    void SetDetailsLoaded(bool loaded)
+    {
+        _detailsLoaded = loaded;
+        OnPropertyChanged(nameof(CanChooseMethod));
+    }
+
     public bool IsDirtySelected => SelectedRepo is { PushOnly: false, PushFailed: false, Inspection: { Dirty: true, IsClean: false } };
     public bool IsDirtySkip => SelectedRepo?.DirtyAction == "skip";
     public bool IsDirtyStash => SelectedRepo?.DirtyAction == "stash";
@@ -74,6 +84,7 @@ public sealed partial class MainViewModel
 
     void ClearDetails()
     {
+        SetDetailsLoaded(false);
         Authors = [];
         MoreAuthors = "";
         CleanMethod = "rewrite";
@@ -107,6 +118,7 @@ public sealed partial class MainViewModel
             IncludeTags = result.Choices?.Scope?.Tags ?? true;
             Branches = result.Choices?.Scope?.Branches;
             UndoPoint = result.UndoPoint;
+            SetDetailsLoaded(true);
             await LoadSafetyAsync(repo);
             await LoadMoreAsync(repo, result.Choices?.Profile);
         }
@@ -121,7 +133,7 @@ public sealed partial class MainViewModel
     public async Task SetMethodAsync(string method, bool tags, bool allBranches = false)
     {
         var repo = SelectedRepo;
-        if (repo is null || IsBusy) return;
+        if (repo is null || !CanChooseMethod) return;
         var branches = allBranches ? null : Branches;
         if (method == CleanMethod && tags == IncludeTags && ReferenceEquals(branches, Branches)) return;
         if (await Run("Saving how to clean", async ct => await Client.RepoSetAsync(repo.Path, method, new RepoScope(branches, tags), ct)))

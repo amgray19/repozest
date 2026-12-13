@@ -323,10 +323,12 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(SelectedAutoClean));
     }
 
-    public async Task SetAutoCleanAllAsync(bool on)
+    public async Task<bool> SetAutoCleanAllAsync(bool on)
     {
-        if (await Run("Saving", async ct => await Client.AutoCleanAllAsync(on, ct))) _autoCleanAll = on;
+        var saved = await Run("Saving", async ct => await Client.AutoCleanAllAsync(on, ct));
+        if (saved) _autoCleanAll = on;
         OnPropertyChanged(nameof(SelectedAutoClean));
+        return saved;
     }
 
     /// The scheduled run: commits not yet pushed, on this PC only. Returns what to announce, or null.

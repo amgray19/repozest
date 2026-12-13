@@ -62,7 +62,7 @@ public sealed partial class MainWindow
         if (Win32FolderPicker.Pick(WindowNative.GetWindowHandle(this), "Save the Diagnostics In") is not { } folder) return;
         var version = typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "unknown";
         var text = $"RepoZest {version}\nEngine {Vm.EngineVersion}\n{Environment.OSVersion}\n\n{Vm.DiskLog?.Read() ?? Vm.LogText}";
-        try { File.WriteAllText(Path.Combine(folder, "RepoZest Diagnostics.txt"), text); }
+        try { File.WriteAllText(RepoZest.Engine.ViewModels.PathText.Unused(folder, "RepoZest Diagnostics.txt"), text); }
         catch (Exception x) when (x is IOException or UnauthorizedAccessException) { await ShowMessageAsync("Couldn't save the diagnostics", x.Message); }
     }
 
@@ -208,7 +208,7 @@ public sealed partial class MainWindow
     {
         if (Vm.Share is not { } share || Vm.SelectedRepo is not { } repo) return;
         if (Win32FolderPicker.Pick(WindowNative.GetWindowHandle(this), "Save the Image In") is not { } folder) return;
-        try { File.WriteAllBytes(Path.Combine(folder, $"{repo.Name} AI share.png"), await ShareImageAsync(share, repo.Name)); }
+        try { File.WriteAllBytes(RepoZest.Engine.ViewModels.PathText.Unused(folder, $"{repo.Name} AI share.png"), await ShareImageAsync(share, repo.Name)); }
         catch (Exception x) when (x is IOException or UnauthorizedAccessException) { await ShowMessageAsync("Couldn't save the image", x.Message); }
     }
 

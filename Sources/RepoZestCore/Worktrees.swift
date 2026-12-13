@@ -56,6 +56,11 @@ extension Engine {
             if path.hasPrefix("/Volumes/"), parts.count > 1, !FileManager.default.fileExists(atPath: "/Volumes/\(parts[1])") {
                 return String(localized: "on a drive that isn't connected")
             }
+            #if os(Windows)
+            // "E:/" or "//server/share": an unplugged drive or an unreachable share has no root either.
+            let root = path.hasPrefix("//") ? "//" + parts.prefix(2).joined(separator: "/") : String(path.prefix(3))
+            if !FileManager.default.fileExists(atPath: root) { return String(localized: "on a drive that isn't connected") }
+            #endif
             return nil
         }
         // The path comes from a file inside .git, which a damaged or hostile repository controls, and the folder may have been

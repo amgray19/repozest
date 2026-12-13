@@ -429,30 +429,44 @@ extension Engine {
         // FileManager.trashItem is unimplemented on Windows, and the Recycle Bin gives no reliable way back: the current folder
         // moves aside to a sibling, which comes back if the restore fails and goes to the Recycle Bin once it succeeds.
         if backup.isArchive { try Self.checkArchivable(repo) }   // before anything moves
-        var aside = original.deletingLastPathComponent().appendingPathComponent("\(original.lastPathComponent) (replaced \(Self.stamp()))")
-        while fm.fileExists(atPath: aside.path) { aside = URL(fileURLWithPath: aside.path + "-1") }
-        do { try fm.moveItem(at: original, to: aside); trashed = aside as NSURL }
-        catch { throw Failure("Couldn't move the current folder aside, so nothing was restored: \(error.localizedDescription)") }
+        // The backup unpacks beside the repository and the two swap only once it is all there, so a killed engine or a
+        // power cut leaves the current folder where it was. shortcut: a cut between the two renames still needs a hand.
+        let staging = original.deletingLastPathComponent().appendingPathComponent(".rz-restore-\(Self.stamp())")   // short, for long paths inside
+        try fm.createDirectory(at: staging, withIntermediateDirectories: false)
+        defer { try? fm.removeItem(at: staging) }
+        let unpacked = staging.appendingPathComponent(original.lastPathComponent)
         #else
         do { try fm.trashItem(at: original, resultingItemURL: &trashed) }
         catch { throw Failure(String(localized: "Couldn't move the current folder to the Trash, so nothing was restored: \(error.localizedDescription)")) }
+        let staging = original.deletingLastPathComponent(), unpacked = original
         #endif
         do {
             if backup.isArchive {
-                try await extract(backup.path, "./\(Self.tarLiteral(original.lastPathComponent))", into: original.deletingLastPathComponent().path,
+                try await extract(backup.path, "./\(Self.tarLiteral(original.lastPathComponent))", into: staging.path,
                                   shown: "tar -x \(backup.name)")
             } else {
-                try fm.createDirectory(at: original, withIntermediateDirectories: false)
+                try fm.createDirectory(at: unpacked, withIntermediateDirectories: false)
                 #if os(Windows)
                 log("$ copy \(backup.name)\n")
-                try Self.copyFolder(backup.path, to: repo)
+                try Self.copyFolder(backup.path, to: unpacked.path)
                 #else
                 try await must("rsync", ["-a", backup.path + "/", repo + "/"], shown: "rsync \(backup.name)")
                 #endif
             }
-            guard fm.fileExists(atPath: "\(repo)/.git") else { throw Failure(String(localized: "The backup didn't contain \(original.lastPathComponent)/.git.")) }
+            guard fm.fileExists(atPath: "\(unpacked.path)/.git") else { throw Failure(String(localized: "The backup didn't contain \(original.lastPathComponent)/.git.")) }
+            #if os(Windows)
+            var aside = original.deletingLastPathComponent().appendingPathComponent("\(original.lastPathComponent) (replaced \(Self.stamp()))")
+            while fm.fileExists(atPath: aside.path) { aside = URL(fileURLWithPath: aside.path + "-1") }
+            do { try fm.moveItem(at: original, to: aside); trashed = aside as NSURL }
+            catch { throw Failure("Couldn't move the current folder aside, so nothing was restored: \(error.localizedDescription)") }
+            try fm.moveItem(at: unpacked, to: original)
+            #endif
         } catch {
+            #if os(Windows)
+            if trashed != nil { try? fm.removeItem(at: original) }   // otherwise the current folder never moved
+            #else
             try? fm.removeItem(at: original)
+            #endif
             if let t = trashed as URL? {
                 do { try fm.moveItem(at: t, to: original) }
                 catch let back {

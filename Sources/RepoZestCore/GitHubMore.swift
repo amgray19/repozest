@@ -103,14 +103,24 @@ extension GitHub {
         return out
     }
 
-    public func setText(_ owner: String, _ name: String, _ t: GitHubText, _ body: String) async throws {
-        let path = switch t.kind {
+    private static func textPath(_ owner: String, _ name: String, _ t: GitHubText) -> String {
+        switch t.kind {
         case .pull: "/repos/\(owner)/\(name)/pulls/\(t.number)"
         case .issue: "/repos/\(owner)/\(name)/issues/\(t.number)"
         case .comment: "/repos/\(owner)/\(name)/issues/comments/\(t.number)"
         case .review: "/repos/\(owner)/\(name)/pulls/comments/\(t.number)"
         }
-        let (data, code) = try await send("PATCH", path, body: ["body": body])
+    }
+
+    /// The body as GitHub has it now.
+    func text(_ owner: String, _ name: String, _ t: GitHubText) async throws -> String {
+        struct R: Decodable { let body: String? }
+        let now: R = try await get(Self.textPath(owner, name, t))
+        return now.body ?? ""
+    }
+
+    public func setText(_ owner: String, _ name: String, _ t: GitHubText, _ body: String) async throws {
+        let (data, code) = try await send("PATCH", Self.textPath(owner, name, t), body: ["body": body])
         guard code == 200 else { throw Self.failure(code, data) }
     }
 

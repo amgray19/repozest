@@ -286,7 +286,7 @@ A profile may also carry `"sign": true|false` (sign credited commits); it is abs
 
 ### `profiles.set`
 
-Params `{"profiles": [...], "defaultID": "<id>"}`, the whole list in the shape `profiles.get` returns. Each profile needs a name and an email address, and `defaultID` must be one of them. Returns what `profiles.get` returns. An unreadable `profiles.json` is never overwritten.
+Params `{"profiles": [...], "defaultID": "<id>"}`, the whole list in the shape `profiles.get` returns. Each profile needs a name and an email address, and `defaultID` must be one of them. Returns what `profiles.get` returns. An unreadable `profiles.json` is never overwritten, and while it is unreadable `clean`, `autoClean`, and `run.plan` fail with a message naming it. Keys in the file that this build does not know are kept.
 
 ### `profiles.claim`
 
@@ -328,7 +328,7 @@ The token is found as the Mac app finds it (the saved one, then the GitHub CLI's
 | `github.graph` | `path` | `fork`, `yours`, `branch`, `email`, `verified`, `known` |
 | `backup.usage` | | `repos`: `name`, `count`, `bytes` |
 | `github.clone` | `repos` (names from the last listing), `folder` | `paths` cloned and added, `failed` |
-| `github.texts`, then `github.cleanTexts` | `path` | `total` and the `changes` to approve; then exactly those are written |
+| `github.texts`, then `github.cleanTexts` | `path` | `total` and the `changes` to approve; then exactly those are written, except any edited on GitHub since it was read, which is left alone and fails the request after the others are written |
 | `github.pushProtected` | `path` | like `push`, lifting only what blocks a force push and putting it back |
 | `github.restoreProtection` | | `warnings` for protection an interrupted push left off |
 
@@ -338,7 +338,7 @@ A debug build talks to a stand-in server on `127.0.0.1` when `REPOZEST_GITHUB_AP
 
 `takeRemote` with `path` fast-forwards a copy that is behind, or moves an older copy to the remote's cleaned history after a safety copy. A push or clean refused for those reasons carries the code `behind` or `rewritten`.
 
-`autoClean` cleans unpushed commits in every repository set to do that (`repo.set` `autoClean`, or the `autoCleanAll` setting) and returns `cleaned` (`path`, `commits`) and `failed`. It never pushes.
+`autoClean` cleans unpushed commits in every repository set to do that (`repo.set` `autoClean`, or the `autoCleanAll` setting) and returns `cleaned` (`path`, `commits`) and `failed`. It never pushes. A stop lets the repository being rewritten finish and ends the run before the next one.
 
 ### `access.check` and `copies.check`
 
@@ -353,6 +353,8 @@ Params `{"path": "..."}`, plus `"on": true|false` for `hook.set`. Return `path`,
 ### `restore`
 
 Params `{"path": "...", "folder": "<a backup's path>"}`. Only a backup `safety.get` lists for this repository is accepted. The current folder moves aside (`replaced` names where it went on Windows), and the backup takes its place.
+
+Changes that a clean had set aside inside that backup are put back after the restore; if they cannot be, the log says so and the restore still succeeds.
 
 ### `secrets.scan`
 

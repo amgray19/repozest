@@ -71,9 +71,9 @@ public sealed partial class MainViewModel
 
     public async Task SetBranchAsync(string? branch)
     {
-        Branches = branch is null ? Branches : [branch];
         var repo = SelectedRepo;
-        if (repo is null || IsBusy) return;
+        if (repo is null || !CanChooseMethod) return;
+        Branches = branch is null ? Branches : [branch];
         var scope = new RepoScope(branch is null ? null : [branch], IncludeTags);
         await Run("Saving how to clean", async ct => await Client.RepoSetAsync(repo.Path, CleanMethod, scope, ct));
         await LoadDetailsAsync();

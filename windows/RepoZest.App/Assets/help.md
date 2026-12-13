@@ -134,6 +134,8 @@ The backup location shows at the bottom left of the main window; choose **Change
 
 **Keep** decides how many backups each repository keeps. Older backups are deleted only after a new one checks out. **Measure Space Used** shows how much room they take.
 
+**Installed as a package.** Uninstalling RepoZest also removes its profiles, repository list, and settings, and anything else it kept in AppData, so a backup folder there is refused.
+
 ## How long backups take
 
 Each backup measures how fast it wrote to your backup folder. Before a run, the confirm screen shows how much the backups copy and how long that should take at the last measured speed, and whether a network folder is reached over Wi-Fi or Ethernet.

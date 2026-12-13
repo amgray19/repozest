@@ -93,6 +93,8 @@ public sealed partial class MainViewModel
             repo.ForgetLastResult();
             ForgetScan(repo);
             repo.Update(result.Inspection, null);
+            if (result.Replaced is { } left)
+                ErrorMessage = $"Restored, but the replaced folder couldn't go to the Recycle Bin. It is still at {left.Replace('/', '\\')}. Delete it when you no longer need it.";
         }, repo, StopMode.None);
     }
 

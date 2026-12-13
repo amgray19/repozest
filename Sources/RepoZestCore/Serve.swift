@@ -236,6 +236,8 @@ public actor Server {
     private func dispatch(_ method: String, _ p: Params, _ log: @escaping Log, _ events: CleanEvents) async throws -> any Encodable {
         workspace.reload()
         let ws = workspace
+        // These write or promise commits in your name; the fallback identity is not the one you set up.
+        if let problem = ws.profilesProblem, ["clean", "autoClean", "run.plan"].contains(method) { throw Failure(problem) }
         switch method {
         case "hello":
             let setup = await ws.engine(for: "", log: { _ in }).0.setup()
@@ -362,6 +364,9 @@ public actor Server {
             guard let backup = e.backups(r).first(where: { $0.path == wanted }) else { throw Failure("That backup isn't one of this repository's.") }
             try events.pointOfNoReturn()   // a restore killed halfway leaves no folder in place
             let replaced = try await e.restore(r, from: backup)
+            // A backup taken while changes were set aside holds them under the aside ref. The restore has already happened,
+            // so a problem putting them back is reported in the log, not as a failed restore.
+            do { try await recoverAside(r, ws, log) } catch { log("\(Workspace.message(error))\n") }
             return ["path": AnyResult(value: r), "replaced": AnyResult(value: Null(replaced?.path)),
                     "inspection": AnyResult(value: InspectionJSON(try await e.inspect(r)))]
         case "secrets.scan":

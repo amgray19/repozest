@@ -14,6 +14,8 @@ sealed class FakeGitHub : IDisposable
     public string Url { get; }
     public string CloneUrl { get; set; } = "";
     public List<string> Writes { get; } = [];
+    /// Pull request 3 as GitHub has it when asked for alone.
+    public string PullBody { get; set; } = "Notes.\n\nCo-Authored-By: Claude <noreply@anthropic.com>";
 
     public FakeGitHub()
     {
@@ -57,6 +59,7 @@ sealed class FakeGitHub : IDisposable
             ("GET", "/repos/sam/project/pulls") => (200, """[{"number":3,"title":"Add notes","body":"Notes.\n\nCo-Authored-By: Claude <noreply@anthropic.com>","user":{"login":"sam"},"html_url":"https://github.com/sam/project/pull/3"}]"""),
             ("GET", "/repos/sam/project/issues") => (200, """[{"number":4,"title":"A bug","body":"Nothing to change.","user":{"login":"sam"},"pull_request":null}]"""),
             ("GET", "/repos/sam/project/issues/comments" or "/repos/sam/project/pulls/comments") => (200, "[]"),
+            ("GET", "/repos/sam/project/pulls/3") => (200, System.Text.Json.JsonSerializer.Serialize(new { body = PullBody })),
             ("PATCH", "/repos/sam/project/pulls/3") => (200, "{}"),
             ("GET", "/repos/sam/project/branches/main/protection") => (200, """{"allow_force_pushes":{"enabled":false},"enforce_admins":{"enabled":true}}"""),
             ("PUT", "/repos/sam/project/branches/main/protection") => (200, "{}"),
@@ -126,6 +129,14 @@ public class GitHubTests
             var texts = await client.GitHubTextsAsync(path);
             Assert.Equal(2, texts.Total);
             Assert.Equal(3, Assert.Single(texts.Changes).Number);
+            // Edited on GitHub after it was shown: left alone.
+            var shown = github.PullBody;
+            github.PullBody = "Rewritten in the browser.";
+            var refused = await Assert.ThrowsAsync<EngineException>(() => client.GitHubCleanTextsAsync(path));
+            Assert.Contains("Edited on GitHub", refused.Message);
+            Assert.DoesNotContain(github.Writes, w => w.StartsWith("PATCH "));
+            github.PullBody = shown;
+            await client.GitHubTextsAsync(path);
             Assert.Equal(1, (await client.GitHubCleanTextsAsync(path)).Cleaned);
             Assert.Contains(github.Writes, w => w.StartsWith("PATCH /repos/sam/project/pulls/3") && !w.Contains("Claude"));
 

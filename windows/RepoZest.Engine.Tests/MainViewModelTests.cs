@@ -10,7 +10,7 @@ public class MainViewModelTests
     const string Zeta = "C:/work/zeta";
 
     /// Alpha is clean, zeta needs cleaning; every method the window uses has an answer.
-    static (MainViewModel Vm, FakeTransport Fake) Make(Action<Dictionary<string, Func<JsonElement, string[]>>>? change = null)
+    internal static (MainViewModel Vm, FakeTransport Fake) Make(Action<Dictionary<string, Func<JsonElement, string[]>>>? change = null)
     {
         var handlers = new Dictionary<string, Func<JsonElement, string[]>>
         {

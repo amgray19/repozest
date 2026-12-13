@@ -313,7 +313,8 @@ public struct GitHub: Sendable {
         if let s = g["required_status_checks"] as? [String: Any] {
             let checks = (s["checks"] as? [[String: Any]]) ?? (s["contexts"] as? [String] ?? []).map { ["context": $0] }
             b["required_status_checks"] = ["strict": s["strict"] as? Bool ?? false,
-                                           "checks": checks.map { c in c.filter { ["context", "app_id"].contains($0.key) && !($0.value is NSNull) } }]
+                                           // A null app_id is "any source". Left out, PUT would pick the app that last reported; -1 means any.
+                                           "checks": checks.map { c in c.filter { ["context", "app_id"].contains($0.key) }.mapValues { $0 is NSNull ? -1 : $0 } }]
         } else { b["required_status_checks"] = NSNull() }
         if let r = g["required_pull_request_reviews"] as? [String: Any] {
             var reviews: [String: Any] = [:]
