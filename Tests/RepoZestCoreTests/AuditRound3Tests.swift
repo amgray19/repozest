@@ -246,4 +246,7 @@ private func nested(_ f: Fixture) async throws -> (server: Server, ws: Workspace
     try Tool.exclusive { try theirs.write(toFile: path, atomically: true, encoding: .utf8) }
     _ = await ws.applyHooks(everywhere: true, log: { _ in })
     #expect(try String(contentsOfFile: path, encoding: .utf8) == theirs)
+    #expect(await e.hookState(root) != .installed)
+    try await e.removeHook(root)
+    #expect(try String(contentsOfFile: path, encoding: .utf8) == theirs)
 }

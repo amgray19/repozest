@@ -133,3 +133,11 @@ private func breakConfig(_ repo: String) throws {
     #expect((kept?.first?["keep"] as? String)?.contains("Recycle Bin") == true, "\(done)")
 }
 #endif
+
+@Test func anAuthorNameThatLooksLikeAnOptionIsStillCreditedByMailmap() async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    try await Fixture.git(["commit", "--allow-empty", "-m", "x", "--author", "--bogus-option <old@example.com>"], in: f.repo)
+    let rules = Rules(identity: Identity(name: "Sam Owner", email: "sam@example.com"), aliases: ["old@example.com"])
+    let e = Engine(backupBase: "\(f.tmp)/backups", filterRepo: Fixture.filterRepo, rules: rules, retryDelay: .zero) { _ in }
+    #expect(try await e.mailmapLines(f.repo).contains { $0.contains("old@example.com") })
+}

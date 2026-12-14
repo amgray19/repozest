@@ -418,7 +418,7 @@ extension Engine {
         }
         var lines: [String] = []
         for chunk in stride(from: 0, to: people.count, by: 50).map({ Array(people[$0..<min($0 + 50, people.count)]) }) {
-            let mapped = try await git(repo, ["check-mailmap"] + chunk).split(separator: "\n").map(String.init)
+            let mapped = try await git(repo, ["check-mailmap", "--"] + chunk).split(separator: "\n").map(String.init)
             for (who, now) in zip(chunk, mapped) where now != rules.identity.line {
                 lines.append("\(rules.identity.line) \(who)")
             }
@@ -479,7 +479,13 @@ extension Engine {
         #endif
         guard let path = try? await hookPath(repo), FileManager.default.fileExists(atPath: path) else { return .none }
         let text = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
-        return text.contains(Self.hookMarker) || text.contains(Self.legacyHookMarker) ? .installed : .blocked(String(localized: "This repository already has its own commit-msg hook."))
+        return Self.isOurHook(text) ? .installed : .blocked(String(localized: "This repository already has its own commit-msg hook."))
+    }
+
+    /// A hook is RepoZest's only when its marker is the line after the shebang, not merely somewhere in the file.
+    private static func isOurHook(_ text: String) -> Bool {
+        let lines = text.split(separator: "\n", maxSplits: 2, omittingEmptySubsequences: false)
+        return lines.count > 1 && (lines[1].hasPrefix(hookMarker) || lines[1].hasPrefix(legacyHookMarker))
     }
 
     /// A commit-msg hook that removes AI co-author trailers and "Generated with" footers as you commit, with this profile's rules.
@@ -508,8 +514,7 @@ extension Engine {
     func refreshHook(_ repo: String) async throws {
         let path = try await hookPath(repo)
         guard !Self.isLink(path), let text = try? String(contentsOfFile: path, encoding: .utf8) else { return }
-        let lines = text.split(separator: "\n", maxSplits: 2, omittingEmptySubsequences: false)
-        guard lines.count > 1, lines[1].hasPrefix(Self.hookMarker) || lines[1].hasPrefix(Self.legacyHookMarker) else { return }
+        guard Self.isOurHook(text) else { return }
         let script = try hookText()
         guard text != script else { return }
         try writeHook(script, to: path)
