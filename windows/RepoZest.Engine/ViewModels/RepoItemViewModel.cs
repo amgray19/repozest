@@ -4,6 +4,15 @@ namespace RepoZest.Engine.ViewModels;
 
 public enum RepoStatus { Checking, Clean, NeedsCleaning, Problem }
 
+/// Windows' own programs by full path: a bare name can also be found in the working folder, which is the repository.
+public static class SystemPrograms
+{
+    public static string PowerShell => Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+    public static string Explorer => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+    /// The Store's app execution alias; absent when Windows Terminal isn't installed.
+    public static string WindowsTerminal => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps", "wt.exe");
+}
+
 public static class PathText
 {
     /// The folder's own name, whichever slash the engine used.

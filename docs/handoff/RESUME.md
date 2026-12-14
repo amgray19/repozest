@@ -30,6 +30,16 @@ Copy this to the top of "Blocks" and fill it in. Get the HEAD line from `git log
 
 ## Blocks
 
+## RESUME HERE (Windows 2026-12-13, audit stage 4 fixed)
+- **Agent:** claude · claude-sonnet-5-5
+- **HEAD:** the commit holding this block · windows-handoff (pushed)
+- **In flight:** the owner's hands-on pass
+- **Done this block:** fixed the confirmed security and network findings: UTF-16 key scanning and removal at every path, unattended write probes open no sign-in window and skip Windows file shares, full paths for launched programs, no build paths in the Windows package.
+- **Verified:** `checked:` 390 Swift and 95 .NET tests pass on Windows; packaging passes. `reported only:` none. Mac not compiled or tested. The 30 Mac help translations were written by the agent.
+- **Next move:** _needs you_: review `PRIVACY.md` (untracked on the Windows PC, linked from About), then commit it; then build and test on the Mac.
+- **Do not stage:** `dist/`, `PRIVACY.md` until reviewed
+- **Watch out:** commits on this branch before 2026-12-13 afternoon carry a personal author email; the owner decides on a rewrite before merging. Audit stages 5 to 7 have not run.
+
 ## RESUME HERE (Windows 2026-12-13, audit stage 3 fixed)
 - **Agent:** claude · claude-sonnet-5-5
 - **HEAD:** the commit holding this block · windows-handoff (pushed)

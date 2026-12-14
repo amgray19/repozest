@@ -314,7 +314,7 @@ A push that fails, here or in `clean`, answers with `code` `tooLarge`, `protecte
 
 ### `ai.refresh` and `backup.estimate`
 
-`ai.refresh` reads the published AI list at most once a day (`"force": true` reads it now), only when `useRemoteAI` is on, and returns the settings, which carry `useRemoteAI` and `remoteAI`. It is the one method that uses the network outside Git.
+`ai.refresh` reads the published AI list at most once a day (`"force": true` reads it now), only when `useRemoteAI` is on, and returns the settings, which carry `useRemoteAI` and `remoteAI`. Besides Git, only it and the `github.*` methods use the network.
 
 `backup.estimate` takes `paths` and returns `bytes` the backups would copy, `bytesPerSecond` last measured for this backup folder (or null), and whether the folder is `remote`.
 
@@ -327,7 +327,7 @@ The token is found as the Mac app finds it (the saved one, then the GitHub CLI's
 | `github.status` | | `signedIn`, `login` (null when GitHub can't be reached), `source`, `rejected` |
 | `github.signIn` | `token` | the same, after GitHub accepted the token and it was saved |
 | `github.deviceStart`, then `github.deviceWait` | | `userCode` and `verificationUri`; then the status once approved. `cancel` stops the wait |
-| `github.signOut` | | the status; the GitHub CLI stays signed in but isn't used until you sign in again |
+| `github.signOut` | | the status; the GitHub CLI stays signed in, and its token isn't used again until you sign in or RepoZest restarts |
 | `github.info` | `paths` (added repositories) | `repos`: `path`, `fullName`, `private`, `forks`, `parent`, `canPush`, `admin` |
 | `github.repos` | | your repositories that aren't in the list |
 | `github.local` | `folder` (default: the home folder) | `repos`: `fullName` and the `paths` of copies already there |
@@ -348,7 +348,7 @@ A debug build talks to a stand-in server on `127.0.0.1` when `REPOZEST_GITHUB_AP
 
 ### `access.check` and `copies.check`
 
-`access.check` with `path` asks the remote, by a dry-run push, whether you may push: `notYours` when it refuses, `known` false when it couldn't be decided. `copies.check` returns `older`, a map from each added copy that is behind to the up-to-date copy of the same remote.
+`access.check` with `path` asks the remote, by a dry-run push, whether you may push: `notYours` when it refuses, `known` false when it couldn't be decided. `copies.check` returns `older`, a map from each added copy that is behind to the up-to-date copy of the same remote. On Windows neither contacts a remote on a file share (`\\host\share`): `access.check` answers `known` false, and `copies.check` compares local refs only.
 
 `scan` also returns `candidates` for the `needing` paths: `kept` contributors, `trailers`, `toClaim`, `backedUp`, and `olderThan` (the up-to-date copy of the same remote, or null).
 

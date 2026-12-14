@@ -17,10 +17,12 @@ New-Item -ItemType Directory -Force "$out\Resources\Licenses" | Out-Null
 
 Push-Location $repo
 try {
-    swift build -c release --build-system native --product RepoZestCLI
+    # No debug files and no build paths in what ships: they carry the builder's account name.
+    swift build -c release --build-system native --product RepoZestCLI -debug-info-format none -Xswiftc -file-prefix-map -Xswiftc "$repo=."
     if ($LASTEXITCODE) { throw "The engine did not build." }
     $bin = (swift build -c release --build-system native --show-bin-path).Trim()
-    dotnet publish windows\RepoZest.App\RepoZest.App.csproj -c Release -p:Platform=x64 --self-contained -o $app
+    dotnet publish windows\RepoZest.App\RepoZest.App.csproj -c Release -p:Platform=x64 --self-contained -o $app `
+        -p:DebugType=none -p:DebugSymbols=false "-p:PathMap=$repo=C:\src"
     if ($LASTEXITCODE) { throw "The app did not build." }
 } finally { Pop-Location }
 
@@ -65,8 +67,6 @@ foreach ($library in $deps.libraries.PSObject.Properties) {
     $texts | Copy-Item -Destination "$licenses\$name"
 }
 
-"Built $out"
-
 if ($Msix) {
     # The File Explorer menu entry is a small native library; it needs the Visual Studio C++ tools, as Swift does.
     $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
@@ -75,7 +75,18 @@ if ($Msix) {
     New-Item -ItemType Directory -Force $objects | Out-Null
     cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && cl /nologo /LD /O2 /MT /EHsc /W4 /DUNICODE /D_UNICODE /Fo`"$objects\\`" `"$PSScriptRoot\shell\RepoZestMenu.cpp`" /link /OUT:`"$app\RepoZestMenu.dll`" /IMPLIB:`"$objects\RepoZestMenu.lib`" /EXPORT:DllGetClassObject,PRIVATE /EXPORT:DllCanUnloadNow,PRIVATE runtimeobject.lib ole32.lib shell32.lib shlwapi.lib"
     if ($LASTEXITCODE) { throw "The File Explorer menu library did not build." }
+}
 
+# Fails the build rather than shipping the builder's folders, as UTF-8 or UTF-16. Latin-1 reads every byte as one character.
+$latin1 = [Text.Encoding]::GetEncoding(28591)
+$private = (@($repo, $env:USERPROFILE) | ForEach-Object { $_; $_.Replace('\', '/') } |
+    ForEach-Object { [regex]::Escape($_); [regex]::Escape($latin1.GetString([Text.Encoding]::Unicode.GetBytes($_))) }) -join "|"
+$leaks = Get-ChildItem $out -File -Recurse | Where-Object { [regex]::IsMatch([IO.File]::ReadAllText($_.FullName, $latin1), $private, "IgnoreCase") }
+if ($leaks) { throw "Build paths are in: $($leaks.Name -join ', ')" }
+
+"Built $out"
+
+if ($Msix) {
     Add-Type -AssemblyName System.Drawing
     New-Item -ItemType Directory -Force "$out\Images" | Out-Null
     $icon = [Drawing.Image]::FromFile("$repo\Resources\AppIcon-1024.png")

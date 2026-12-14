@@ -77,6 +77,7 @@ extension Engine {
                     p.executableURL = URL(fileURLWithPath: exe)
                     p.arguments = Tool.gitHardening + ["cat-file"] + args
                     p.currentDirectoryURL = URL(fileURLWithPath: repo)
+                    p.environment = Tool.environment()
                     p.standardInput = inp; p.standardOutput = out; p.standardError = FileHandle.nullDevice
                     try Tool.exclusive { try p.run() }
                     // Written from another thread: a large request would otherwise block while the output pipe fills.
@@ -105,9 +106,20 @@ extension Engine {
             if f.count == 2, paths[String(f[0])] == nil { paths[String(f[0])] = String(f[1]) }
         }
         // rev-list names each blob and folder once, so a copy or rename is missed: take file names from every commit too.
-        let named = try await git(repo, ["log"] + scope.revisions + ["-m", "--root", "--no-renames", "--format=", "--name-only", "-z"])
+        var named: [String] = [], history: [String: Set<String>] = [:]   // every name; blob → every path it ever had
+        var blob: Substring?
+        for field in try await git(repo, ["log"] + scope.revisions + ["-m", "--root", "--no-renames", "--no-abbrev", "--format=", "--raw", "-z"]).split(separator: "\0") {
+            // Pairs: ":oldmode newmode oldblob newblob status" (after a newline from the empty format), then the path.
+            let entry = field.drop(while: \.isNewline)
+            if let id = blob {
+                named.append(String(field)); history[String(id), default: []].insert(String(field)); blob = nil
+            } else if entry.hasPrefix(":") {
+                let parts = entry.split(separator: " ")
+                if parts.count >= 4 { blob = parts[3] }
+            }
+        }
         var seenFiles = Set<String>()
-        for path in Set(paths.values).union(named.split(separator: "\0").map(String.init)).sorted() {
+        for path in Set(paths.values).union(named).sorted() {
             if let label = Self.secretFile(path), seenFiles.insert(path).inserted {
                 findings.append(SecretFinding(kind: .file, label: label, path: path, preview: "whole file", value: nil))
             }
@@ -140,13 +152,22 @@ extension Engine {
                 let end = data.index(start, offsetBy: size)
                 let blob = data[start..<end]
                 i = end < data.endIndex ? data.index(after: end) : end   // the newline after each object
-                guard !blob.prefix(8000).contains(0) else { continue }
-                let text = String(decoding: blob, as: UTF8.self), range = NSRange(text.startIndex..., in: text)
+                // UTF-16 text (PowerShell 5's Out-File) is full of zero bytes but isn't binary.
+                let utf16 = blob.starts(with: [0xFF, 0xFE]) || blob.starts(with: [0xFE, 0xFF])
+                guard utf16 || !blob.prefix(8000).contains(0) else { continue }
+                let text = utf16 ? String(data: Data(blob), encoding: .utf16) ?? "" : String(decoding: blob, as: UTF8.self)
+                let range = NSRange(text.startIndex..., in: text)
                 for (label, regex) in Self.tokenPatterns {
                     for m in regex.matches(in: text, range: range) {
                         guard let r = Range(m.range, in: text) else { continue }
                         let value = String(text[r])
-                        if seenTokens.insert(value).inserted {
+                        if utf16 {
+                            // filter-repo's replace-text skips a blob with zero bytes, so the key only leaves with its whole file.
+                            let id = String(header[0])
+                            for path in (history[id] ?? []).union(paths[id].map { [$0] } ?? []).sorted() where seenFiles.insert(path).inserted {
+                                findings.append(SecretFinding(kind: .file, label: label, path: path, preview: "whole file", value: nil))
+                            }
+                        } else if seenTokens.insert(value).inserted {
                             findings.append(SecretFinding(kind: .token, label: label, path: paths[String(header[0])] ?? "", preview: Self.mask(value), value: value))
                         }
                     }
@@ -207,6 +228,10 @@ extension Engine {
                 try fm.createDirectory(atPath: keepRoot, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
                 try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: keepRoot)
                 for path in files {
+                    #if os(Windows)
+                    // Such a name can't be a file from this history here, and joined to a folder it could point outside it.
+                    guard Self.staysInside(path) else { continue }
+                    #endif
                     let copy = "\(keepRoot)/\(path)", disk = "\(repo)/\(path)"
                     // Changes set aside for this run hold the file as the user left it; the tree is back at the committed copy,
                     // and filter-repo rewrites the set-aside ref too, so this is the only place the edit survives.
@@ -291,7 +316,12 @@ extension Engine {
             func savedAt(_ cause: Error?) -> Failure {
                 let text = cause.map { ($0 as? Failure)?.message ?? $0.localizedDescription } ?? "a different file is there"
                 log("Could not restore \(kept.joined(separator: ", ")): \(text). The saved copy is in \(keepRoot).\n")
+                #if os(Windows)
+                // No owner-only promise: POSIX permissions set no access list on Windows.
+                return Failure("Couldn't put \(kept.joined(separator: ", ")) back on disk, so your copy is saved in \(keepRoot). Copy it back, then delete that folder.")
+                #else
                 return Failure(String(localized: "Couldn't put \(kept.joined(separator: ", ")) back on disk, so your copy is saved in \(keepRoot). Only you can read it. Copy it back, then delete that folder.") )
+                #endif
             }
             do {
                 try await runFilterRepo(repo, args, input: rules, shown: "git filter-repo (remove \(plural(files.count, "file", "files", english: true)) and \(plural(tokens.count, "key", "keys", english: true)) from history)")
@@ -320,6 +350,11 @@ extension Engine {
         }()
         log("Removed from history. Removing a key from history doesn't make it safe: revoke or rotate every key that was committed.\n")
         return warning
+    }
+
+    /// False for a history path that Windows would read as leaving its folder, or as a drive or a stream.
+    static func staysInside(_ path: String) -> Bool {
+        !path.contains("\\") && !path.contains(":") && !path.split(separator: "/").contains("..")
     }
 
     /// True when the link at `path` points at `destination`. Windows hands a target back with backslashes, however it was

@@ -4,7 +4,7 @@ import Testing
 @testable import RepoZestCore
 
 /// A workspace over the fixture with one profile, backups on, and the repository in the list.
-private func workspace(_ f: Fixture, entry: [String: Any] = [:]) async throws -> (ws: Workspace, data: URL, root: String, suite: String) {
+func workspace(_ f: Fixture, entry: [String: Any] = [:]) async throws -> (ws: Workspace, data: URL, root: String, suite: String) {
     let data = URL(fileURLWithPath: f.tmp).appendingPathComponent("data")
     try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
     let sam = Profile(label: "Personal", identity: f.me, aliases: ["me-old@example.com"])

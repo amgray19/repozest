@@ -407,6 +407,12 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         Loaded = true;
         RefreshVisible();
         // After the list, so an unreachable network never delays it.
+        RefreshAIList();
+    }
+
+    /// The engine reads the list at most once a day, and not at all when it is turned off.
+    public void RefreshAIList()
+    {
         if (_client is not null) _ = _client.RefreshAIListAsync().ContinueWith(t => _ = t.Exception, TaskScheduler.Default);
     }
 

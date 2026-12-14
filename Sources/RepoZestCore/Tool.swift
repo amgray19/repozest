@@ -208,14 +208,8 @@ public enum Tool {
         }
     }
 
-    static func runBlocking(_ exe: String, _ args: [String], _ dir: String?,
-                            _ env: [String: String], _ log: Log?, input: Data? = nil, inputFile: String? = nil, handle: Handle = Handle(),
-                            errors: Log? = nil, collect: Bool = true,
-                            tempDir: URL = FileManager.default.temporaryDirectory) throws -> (code: Int32, out: String) {
-        let p = Process(), pipe = Pipe()
-        p.executableURL = URL(fileURLWithPath: exe)
-        p.arguments = args
-        if let dir { p.currentDirectoryURL = URL(fileURLWithPath: dir) }
+    /// What every child process gets: the vetted PATH, no prompts, and no lazy fetch.
+    static func environment(_ env: [String: String] = [:]) -> [String: String] {
         var e = ProcessInfo.processInfo.environment
         #if os(Windows)
         e = e.filter { $0.key.uppercased() != "PATH" }   // one key: Windows matches names in any case
@@ -228,7 +222,18 @@ public enum Tool {
         e["GIT_SSH_COMMAND"] = e["GIT_SSH_COMMAND"] ?? "ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4"
         // A downloaded repository can claim to be a partial clone whose "remote" runs a command, and plain `git log` would then
         // fetch from it. Git never fetches behind our back, for any repository (filter-repo's git inherits this).
-        p.environment = e.merging(env) { $1 }.merging(["GIT_NO_LAZY_FETCH": "1"]) { $1 }
+        return e.merging(env) { $1 }.merging(["GIT_NO_LAZY_FETCH": "1"]) { $1 }
+    }
+
+    static func runBlocking(_ exe: String, _ args: [String], _ dir: String?,
+                            _ env: [String: String], _ log: Log?, input: Data? = nil, inputFile: String? = nil, handle: Handle = Handle(),
+                            errors: Log? = nil, collect: Bool = true,
+                            tempDir: URL = FileManager.default.temporaryDirectory) throws -> (code: Int32, out: String) {
+        let p = Process(), pipe = Pipe()
+        p.executableURL = URL(fileURLWithPath: exe)
+        p.arguments = args
+        if let dir { p.currentDirectoryURL = URL(fileURLWithPath: dir) }
+        p.environment = environment(env)
         let stdin = input.map { _ in Pipe() }
         #if os(Windows)
         // nullDevice isn't a real handle there: a child that passes it on (Python's subprocess) fails with WinError 6.

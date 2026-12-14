@@ -294,7 +294,7 @@ public struct Workspace: @unchecked Sendable {
                 // Turning the setting on: a hook already there was put there by hand, so it stays when the setting goes off.
                 if state == .installed, saved.hook == nil, everywhere == true, !was { try setHookChoice(saved.path, true) }
                 if state == .none, wanted {
-                    if await e.writeAccess(r) != .no { try await e.installHook(r) }
+                    if await e.writeAccess(r, unattended: true) != .no { try await e.installHook(r) }
                 } else if state == .installed, following {
                     try await e.removeHook(r)
                 }
@@ -633,7 +633,7 @@ public struct Workspace: @unchecked Sendable {
             do {
                 let r = try await root(saved.path, log: log)
                 let (e, _) = await engine(for: r, backups: backups, log: log)
-                if await e.writeAccess(r) == .no { continue }
+                if await e.writeAccess(r, unattended: true) == .no { continue }
                 guard try await !e.inspect(r).dirty, try await e.cleanUnpushed(r, dryRun: true) > 0 else { continue }
                 events.say("===== \((r as NSString).lastPathComponent): cleaning new commits =====")
                 try await safetyCopy(r, e, events)

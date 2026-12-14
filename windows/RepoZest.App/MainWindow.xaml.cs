@@ -69,6 +69,9 @@ public sealed partial class MainWindow : Window
             else _recheck.Interval = TimeSpan.FromMinutes(1);
         };
         SetRecheck(LoadRecheckHours());
+        // A long notification-area session still gets the daily AI list, as on the Mac.
+        _hourly.Tick += (_, _) => Vm.RefreshAIList();
+        _hourly.Start();
         _notify = ReadChoice("notify") == "1";
         Vm.AutoPush = ReadChoice("auto-push") == "1";
         Vm.SetRecycle(ReadChoice("recycle-after-push").Split('\n', StringSplitOptions.RemoveEmptyEntries));
@@ -202,7 +205,7 @@ public sealed partial class MainWindow : Window
     void OnReveal(object sender, RoutedEventArgs e)
     {
         if (Vm.SelectedRepo is { } repo && Directory.Exists(repo.DisplayPath))
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe") { ArgumentList = { repo.DisplayPath } })?.Dispose();
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(SystemPrograms.Explorer) { ArgumentList = { repo.DisplayPath } })?.Dispose();
     }
 
     static void Copy(string text)
@@ -323,6 +326,7 @@ public sealed partial class MainWindow : Window
 
     static readonly (string Text, int Hours)[] RecheckChoices = [("Never", 0), ("Every hour", 1), ("Every 6 hours", 6), ("Every day", 24)];
     readonly DispatcherTimer _recheck = new();
+    readonly DispatcherTimer _hourly = new() { Interval = TimeSpan.FromHours(1) };
     int _recheckHours;
 
     readonly Task _started = Task.CompletedTask;
@@ -485,7 +489,7 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            var terminal = new System.Diagnostics.ProcessStartInfo("wt.exe") { UseShellExecute = true };
+            var terminal = new System.Diagnostics.ProcessStartInfo(SystemPrograms.WindowsTerminal) { UseShellExecute = true };
             terminal.ArgumentList.Add("-d");
             terminal.ArgumentList.Add(PathText.ForTerminal(folder));
             System.Diagnostics.Process.Start(terminal);
@@ -493,7 +497,7 @@ public sealed partial class MainWindow : Window
         catch (System.ComponentModel.Win32Exception)
         {
             // No Windows Terminal: PowerShell, started in the folder.
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell.exe") { UseShellExecute = true, WorkingDirectory = folder });
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(SystemPrograms.PowerShell) { UseShellExecute = true, WorkingDirectory = folder });
         }
     }
 
@@ -1091,6 +1095,7 @@ public sealed partial class MainWindow : Window
                 wordmark,
                 Line("Free and open source (MIT). \u00a9 2026 Leftward Labs LLC", 12),
                 new HyperlinkButton { Content = "leftwardlabs.com", NavigateUri = new Uri("https://leftwardlabs.com"), TabIndex = 1, HorizontalAlignment = HorizontalAlignment.Center, FontSize = 12 },
+                new HyperlinkButton { Content = "Privacy Policy", NavigateUri = new Uri("https://github.com/amgray19/repozest/blob/main/PRIVACY.md"), TabIndex = 2, HorizontalAlignment = HorizontalAlignment.Center, FontSize = 12 },
             },
         };
         // A dialog puts a lone button in its right half, so About centers its own. Escape still closes it.

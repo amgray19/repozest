@@ -157,6 +157,9 @@ public sealed partial class MainWindow
                 panel.Children.Add(new TextBlock { Text = account.Login is null ? "Signed in. GitHub can't be reached right now." : $"Signed in as {account.Login}" });
                 panel.Children.Add(new TextBlock { Text = $"Token from {account.Source}", Opacity = 0.7 });
                 var outButton = new Button { Content = "Sign Out" };
+                ToolTipService.SetToolTip(outButton, account.Source == "GitHub CLI"
+                    ? "Forgets it in RepoZest. The GitHub CLI stays signed in, so it's used again at the next launch."
+                    : "Deletes the token from your Credential Manager");
                 outButton.Click += async (_, _) => { await Vm.SignOutAsync(); Fill(); };
                 panel.Children.Add(outButton);
             }

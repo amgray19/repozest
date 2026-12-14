@@ -553,7 +553,8 @@ public actor Server {
             return ["repos": await Engine.backupUsage(in: base).map { UsageJSON(name: $0.repo, count: $0.count, bytes: $0.bytes) }]
         case "access.check":
             let r = try await chosen(try need(p.path, "a path", method), ws, log)
-            let access = await ws.engine(for: r, log: log).0.writeAccess(r)
+            // The app asks this on its own. Clean and push check again, and may ask to sign in.
+            let access = await ws.engine(for: r, log: log).0.writeAccess(r, unattended: true)
             return ["path": AnyResult(value: r), "notYours": AnyResult(value: access == .no), "known": AnyResult(value: access != .unknown)]
         case "copies.check":
             var engines: [String: Engine] = [:], copies: [(id: String, origin: String)] = []

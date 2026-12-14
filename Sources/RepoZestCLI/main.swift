@@ -52,9 +52,14 @@ let filterRepo: String = {
     let exe = (Bundle.main.executableURL ?? URL(fileURLWithPath: "/nonexistent")).resolvingSymlinksInPath()
     let bundled = exe.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/git-filter-repo").path
     if FileManager.default.fileExists(atPath: bundled) { return bundled }
+    // A shipped copy runs only the script beside it: never a path from the environment or the machine that built it.
+    #if DEBUG
     if let env = ProcessInfo.processInfo.environment["RC_FILTER_REPO"] { return env }
     return URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("Resources/git-filter-repo").path
+    #else
+    return bundled
+    #endif
 }()
 
 let errorLog: Log = { s in FileHandle.standardError.write(Data(s.utf8)) }

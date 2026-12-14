@@ -178,7 +178,7 @@ The **GitHub** card says how many commits on the default branch will be yours an
 
 `id: secrets` `icon: Key`
 
-**Scan History**, in the **Safety** card, looks through every commit for keys, tokens, and credential files. Anything it finds is listed, with the secret itself masked. Tick the ones to remove, and they are taken out of history in the next clean. Removing a secret from history doesn't make it safe again: revoke or rotate it as well, because copies may already exist.
+**Scan History**, in the **Safety** card, looks through every commit for keys, tokens, and credential files. Anything it finds is listed, with the secret itself masked. It searches the branches and tags chosen under **How to Clean**. Files over 1 MB and binary files aren't searched for keys. Tick the ones to remove, and they are taken out of history in the next clean. Removing a secret from history doesn't make it safe again: revoke or rotate it as well, because copies may already exist. A key found in a UTF-16 file can only go with its whole file, which is removed from all history.
 
 GitHub refuses files over 100 MB. When a push fails for that reason, the repository shows the largest files, and **Strip Files Over 95 MB…** removes every file over 95 MB from history and pushes again.
 

@@ -391,12 +391,40 @@ public struct Engine: Sendable {
     static let englishEnv = ["LC_ALL": "C"]
     static let probeEnv = ["GIT_SSH_COMMAND": "ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4"]
         .merging(englishEnv) { a, _ in a }
+    /// For a check nobody asked for: it never opens a sign-in window, not Git Credential Manager's and not an askpass
+    /// program's (an empty GIT_ASKPASS also overrides core.askPass).
+    static let unattendedEnv = probeEnv.merging(["GCM_INTERACTIVE": "never", "GIT_ASKPASS": "", "SSH_ASKPASS": "", "SSH_ASKPASS_REQUIRE": "never"]) { $1 }
+    /// Told each time `writeAccess` is about to contact a remote, with whether it was unattended.
+    @TaskLocal static var probeForTests: (@Sendable (Bool) -> Void)?
+
+    /// A remote on a Windows file share (`\\host\share` or `file://host/...`).
+    static func isNetworkShare(_ url: String) -> Bool {
+        let file = url.lowercased().hasPrefix("file://")   // Git percent-decodes these, so a backslash may be hidden
+        var s = (file ? url.removingPercentEncoding ?? url : url).replacingOccurrences(of: "\\", with: "/").lowercased()
+        if file {
+            s.removeFirst(7)
+            if !s.hasPrefix("/") { return true }   // a host name follows
+        }
+        return s.hasPrefix("//")
+    }
+
+    /// Whether a check nobody asked for may contact this remote. Not a Windows file share: opening one sends the
+    /// Windows sign-in to whatever host a downloaded repository's config names.
+    static func probesUnasked(_ url: String) -> Bool {
+        #if os(Windows)
+        !isNetworkShare(url)
+        #else
+        true
+        #endif
+    }
 
     /// A dry-run push of a throwaway commit to a branch name nothing uses: the server checks write access,
-    /// and nothing is sent or changed.
-    public func writeAccess(_ repo: String) async -> WriteAccess {
+    /// and nothing is sent or changed. `unattended`: nobody asked, so no sign-in window and no Windows file share.
+    /// What the user starts (clean, push, and the like) may ask to sign in.
+    public func writeAccess(_ repo: String, unattended: Bool = false) async -> WriteAccess {
         let url = await origin(repo)
-        guard !url.isEmpty else { return .unknown }
+        guard !url.isEmpty, !unattended || Self.probesUnasked(url) else { return .unknown }
+        Self.probeForTests?(unattended)
         return (try? await scratch { dir in
             guard try await Tool.run("git", ["init", "-q", "--template=", dir]).code == 0 else { return .unknown }
             let sha = try await Tool.run("git", ["-c", "user.name=RepoZest", "-c", "user.email=probe@invalid", "commit-tree",
@@ -404,7 +432,7 @@ public struct Engine: Sendable {
                 .out.trimmingCharacters(in: .whitespacesAndNewlines)
             let r = try await Tool.run("git", Self.outside + ["-c", "http.lowSpeedLimit=1", "-c", "http.lowSpeedTime=20",
                                        "push", "--dry-run", "--no-verify", "--porcelain", url, "\(sha):refs/heads/repocleaner-write-check"],
-                                       in: dir, env: Self.probeEnv, log: { _ in })
+                                       in: dir, env: unattended ? Self.unattendedEnv : Self.probeEnv, log: { _ in })
             return WriteAccess.classify(code: r.code, output: r.out)
         }) ?? .unknown
     }
@@ -425,10 +453,11 @@ public struct Engine: Sendable {
     public func staleness(_ repo: String, online: Bool) async -> RemoteGap? {
         let url = await origin(repo)
         guard !url.isEmpty else { return nil }
-        guard online else { return (try? await remoteGaps(repo))?.values.max() }
+        func local() async -> RemoteGap? { (try? await remoteGaps(repo))?.values.max() }
+        guard online, Self.probesUnasked(url) else { return await local() }
         guard let listing = try? await scratch({ dir in
-            try await Tool.run("git", Self.outside + ["ls-remote", "--heads", url], in: dir, env: Self.probeEnv)
-        }), listing.code == 0 else { return nil }
+            try await Tool.run("git", Self.outside + ["ls-remote", "--heads", url], in: dir, env: Self.unattendedEnv)
+        }), listing.code == 0 else { return await local() }
         for line in listing.out.split(separator: "\n") {
             let parts = line.split(separator: "\t")
             guard parts.count == 2, parts[1].hasPrefix("refs/heads/") else { continue }
