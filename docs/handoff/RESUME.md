@@ -30,6 +30,16 @@ Copy this to the top of "Blocks" and fill it in. Get the HEAD line from `git log
 
 ## Blocks
 
+## RESUME HERE (Windows 2026-12-14, Windows 1.0 released)
+- **Agent:** claude · claude-sonnet-5-5
+- **HEAD:** the commit holding this block · windows-handoff (pushed)
+- **In flight:** nothing
+- **Done this block:** all 17 audit dimensions clean at df79483; privacy policy published on main and leftwardlabs.com; release `windows-v1.0` published from df79483, not marked latest so the Mac updater and download link stay on `v1.0`.
+- **Verified:** `checked:` 402 Swift and 109 .NET tests; packaged build launched from a fresh extraction and cleaned a throwaway repository; public download returns 200. `reported only:` none. Not tried on a PC without this one's tools; Python install manager untested on a real install; Mac not built.
+- **Next move:** _needs you_: try the released zip on a second PC.
+- **Do not stage:** `dist/`
+- **Watch out:** never mark a Windows release latest (the Mac updater takes any .zip from latest). Seven dimensions are not calibrated on Windows. The branch is not merged to main.
+
 ## RESUME HERE (Windows 2026-12-13, audit stage 4 fixed)
 - **Agent:** claude · claude-sonnet-5-5
 - **HEAD:** the commit holding this block · windows-handoff (pushed)
