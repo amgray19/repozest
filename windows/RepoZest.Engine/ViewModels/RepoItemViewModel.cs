@@ -80,6 +80,14 @@ public sealed class RepoItemViewModel(string path) : ObservableObject
         OnPropertyChanged(string.Empty); // every property
     }
 
+    /// Only the error changed: a push problem, the running step, and the worktree mark stay.
+    public void SetError(string? error)
+    {
+        if (error == Error) return;
+        Error = error;
+        OnPropertyChanged(string.Empty);
+    }
+
     /// The saved How to Clean choice: rewrite or mailmap.
     public string Method { get; set; } = "rewrite";
     public bool UsesMailmap => Method == "mailmap";
@@ -170,14 +178,14 @@ public sealed class RepoItemViewModel(string path) : ObservableObject
     public bool CanPushAgain => _pushCode is "protected" or "auth" or "pushFailed";
 
     public RepoStatus Status =>
-        _pushCode is not null ? RepoStatus.Problem
-        : Inspection is null ? (Error is null ? RepoStatus.Checking : RepoStatus.Problem)
+        _pushCode is not null || Error is not null ? RepoStatus.Problem
+        : Inspection is null ? RepoStatus.Checking
         : Inspection.IsClean ? RepoStatus.Clean
         : Inspection.Dirty ? RepoStatus.Problem
         : RepoStatus.NeedsCleaning;
 
     public bool IsWorking => Working is not null;
-    bool Unreadable => Status == RepoStatus.Problem && Inspection is null;
+    bool Unreadable => Error is not null;
     public bool NeedsYou => !IsWorking && (PushFailed || RemoteGap is not null || Unreadable);
     bool Settled => !IsWorking && !PushFailed;
     bool Plain => Settled && RemoteGap is null && Outcome is null;
@@ -189,15 +197,16 @@ public sealed class RepoItemViewModel(string path) : ObservableObject
     public bool IsSkipped => Settled && RemoteGap is null && Skipped;
 
     public bool IsChecking => Plain && Status == RepoStatus.Checking;
-    public bool IsClean => Plain && Status == RepoStatus.Clean;
+    public bool IsClean => Plain && Status == RepoStatus.Clean && !NotYours && OlderThan is null;
     public bool IsNeedsCleaning => Plain && Status == RepoStatus.NeedsCleaning && !NotYours && OlderThan is null && IsTicked;
     public bool IsExcluded => Plain && Status == RepoStatus.NeedsCleaning && !NotYours && OlderThan is null && !IsTicked;
-    public bool IsNotYours => Plain && Status == RepoStatus.NeedsCleaning && NotYours;
-    public bool IsOlderCopy => Plain && Status == RepoStatus.NeedsCleaning && !NotYours && OlderThan is not null;
+    // As on the Mac, these come before clean and uncommitted changes.
+    public bool IsNotYours => Plain && Inspection is not null && Error is null && NotYours;
+    public bool IsOlderCopy => Plain && Inspection is not null && Error is null && !NotYours && OlderThan is not null;
     public bool IsProblem => Status == RepoStatus.Problem;
 
     /// Uncommitted changes and an unreadable repository are both a problem, but the Mac draws them differently.
-    public bool IsDirty => Plain && Status == RepoStatus.Problem && Inspection is not null;
+    public bool IsDirty => Plain && Status == RepoStatus.Problem && Error is null && !NotYours && OlderThan is null;
     public bool IsStopped => !IsWorking && (PushFailed || (RemoteGap is null && Unreadable));
 
     /// The sidebar's Needs Cleaning filter.
@@ -222,7 +231,7 @@ public sealed class RepoItemViewModel(string path) : ObservableObject
         RepoStatus.Checking => "Checking history",
         RepoStatus.Clean => "Already clean",
         RepoStatus.NeedsCleaning => "Ready to clean",
-        _ => Inspection is null ? "Stopped" : "Uncommitted changes",
+        _ => Error is not null ? "Stopped" : "Uncommitted changes",
     };
 
     public string StatusDetail => Working is not null ? "Keep RepoZest open until this finishes." : PushFailed ? _pushCode switch
@@ -253,9 +262,7 @@ public sealed class RepoItemViewModel(string path) : ObservableObject
         RepoStatus.Checking => "Reading commits and trailers.",
         RepoStatus.Clean => "Every commit from you or your AI tools is yours, and no AI co-author trailers or Finder .DS_Store files remain.",
         RepoStatus.NeedsCleaning => Summary,
-        _ => Inspection is null
-            ? Error ?? "This repository is not available."
-            : "Choose what happens to them below.\n" + Summary,
+        _ => Error ?? "Choose what happens to them below.\n" + Summary,
     };
 
     string Summary

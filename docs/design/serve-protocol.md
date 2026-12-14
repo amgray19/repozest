@@ -193,9 +193,9 @@ Params `{"folder": "..."}`. Repositories found under the folder (four levels dee
 
 ### `inspect`
 
-For a saved repository, `inspect` and `list` first bring back anything a cut-short clean left behind (changes set aside, origin settings), as the Mac app does on each check. A refusal is a log line starting `ERROR:`, not a failed request.
+For a saved repository, `inspect` and `list` first bring back anything a cut-short clean left behind (changes set aside, origin settings), as the Mac app does on each check. A refusal is a log line starting `ERROR:` and the repository's `error` (the inspection is still returned), not a failed request.
 
-Params `{"path": "..."}` (any path inside the repository). Returns the repository root, its inspection, and its saved `choices`.
+Params `{"path": "..."}` (any path inside the repository). Returns the repository root, its inspection, its saved `choices`, the `profileID` it resolves to, and `error` (or null).
 
 ```
 > {"id":6,"method":"inspect","params":{"path":"/work/project"}}
@@ -277,7 +277,7 @@ See Order and cancel above. Params `{"target": <id>}`; result `{"canceled": true
 
 ### `worktrees.list` and `worktrees.remove`
 
-Params `{"path": "..."}`. Returns `{"path": "...", "removed": [...], "worktrees": [{"path": "...", "keep": null}]}`. `worktrees` is every checkout besides the main folder; `keep` says why one would stay (locked, uncommitted or untracked files, commits on no branch, a drive that isn't connected), or null. `worktrees.remove` moves every one with `keep: null` to the Trash (Recycle Bin on Windows), ignored files included; branches stay. Confirm with the user first. Needs a repository added through `add`. A `clean` or `combine` refused because of extra worktrees fails with `code: "worktrees"`.
+Params `{"path": "..."}`. Returns `{"path": "...", "removed": [...], "worktrees": [{"path": "...", "keep": null}]}`. `worktrees` is every checkout besides the main folder (after `worktrees.remove`, the ones that stayed); `keep` says why one would stay (locked, uncommitted or untracked files, commits on no branch, a drive that isn't connected), or null. `worktrees.remove` moves every one with `keep: null` to the Trash (Recycle Bin on Windows), ignored files included; branches stay. Confirm with the user first. Needs a repository added through `add`. A `clean` or `combine` refused because of extra worktrees fails with `code: "worktrees"`.
 
 ### `profiles.get`
 
@@ -310,7 +310,7 @@ A push that fails, here or in `clean`, answers with `code` `tooLarge`, `protecte
 
 ### Cleaning settings
 
-`settings.get` and `settings.set` also carry `extraAI` (the "Also Treat as AI" texts, at least three characters each) and `scanHidden`. `scan` returns `paths`, every repository found, and `needing`, the ones with something to clean.
+`settings.get` and `settings.set` also carry `extraAI` (the "Also Treat as AI" texts, at least three characters each) and `scanHidden`. `scan` returns `paths`, every repository found, `needing`, the ones with something to clean, and `failed`, the ones that could not be read (the reason is in the log).
 
 ### `ai.refresh` and `backup.estimate`
 
@@ -354,7 +354,7 @@ A debug build talks to a stand-in server on `127.0.0.1` when `REPOZEST_GITHUB_AP
 
 ### `safety.get` and `hook.set`
 
-Params `{"path": "..."}`, plus `"on": true|false` for `hook.set`. Return `path`, `hook` (`none`, `installed`, or `blocked`), `hookReason`, `branches` (the local branch names), and `backups`: `name`, `path`, and `date`, newest first.
+Params `{"path": "..."}`, plus `"on": true|false` for `hook.set`. Return `path`, `hook` (`none`, `installed`, or `blocked`), `hookReason`, `branches` (the local branch names), `backupProblem` (why the backup folder cannot be read, or null), and `backups`: `name`, `path`, and `date`, newest first.
 
 ### `restore`
 

@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace RepoZest.Engine.ViewModels;
@@ -310,6 +311,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             if (e is EngineException { Code: "worktrees" } && target is not null) target.HasExtraWorktrees = true;
             if (e is EngineException { Code: "behind" or "rewritten" or "diverged" } ahead && target is not null) target.RemoteGap = ahead.Code;
             ErrorMessage = e.Message; // EngineException text is the engine's own, user-facing wording
+            if (e is not EngineException) DiskLog?.Append(Masked(e.ToString()) + "\n");
             return false;
         }
         finally
@@ -376,6 +378,26 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     /// Where the console also goes; set by the app.
     public RotatingLog? DiskLog { get; set; }
+
+    bool _restoringError;
+
+    /// Puts an earlier error back after a later job cleared it. It is already in the log.
+    void RestoreError(string? earlier)
+    {
+        _restoringError = true;
+        ErrorMessage ??= earlier;
+        _restoringError = false;
+    }
+
+    /// Every error shown also goes to the console and the disk log: Export Diagnostics is all there is to go on.
+    partial void OnErrorMessageChanged(string? value)
+    {
+        if (!_restoringError && value is not null and not "Stopped.") AppendLog($"ERROR: {Masked(value)}\n");
+    }
+
+    /// The engine masks what it sends; a crash's raw stderr or an unexpected exception has not been through it.
+    static string Masked(string text) => Regex.Replace(
+        Regex.Replace(text, @"(?i)((?:https?|ftps?|ssh)://)[^/?#\s]*@", "$1"), @"gh[pousr]_[A-Za-z0-9]+|github_pat_\w+", "***");
 
     void AppendLog(string text)
     {
@@ -582,6 +604,16 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         RefreshVisible();
     }
 
+    /// After a removal: the rows that left the saved list go, and no other repository is read again.
+    void KeepOnly(IReadOnlyList<string> paths)
+    {
+        var keep = paths.Select(PathText.Key).ToHashSet();
+        foreach (var gone in Repos.Where(r => !keep.Contains(PathText.Key(r.Path))).ToList()) Repos.Remove(gone);
+        // As the Mac's forgetMarks: nothing is an older copy of a repository that left the list.
+        foreach (var repo in Repos.Where(r => r.OlderThan is { } live && !keep.Contains(PathText.Key(live)))) repo.OlderThan = null;
+        RefreshVisible();
+    }
+
     void RefreshVisible()
     {
         RaiseCounts();
@@ -664,6 +696,12 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     /// What the last scan learned about the repositories it offered.
     public IReadOnlyList<ScanCandidate> ScanCandidates { get; private set; } = [];
 
+    /// Repositories the last scan found but could not read.
+    public IReadOnlyList<string> ScanFailures { get; private set; } = [];
+
+    public string ScanFailureNote => ScanFailures.Count == 0 ? ""
+        : $"Couldn't read {(ScanFailures.Count == 1 ? "1 repository" : $"{ScanFailures.Count} repositories")}: {string.Join(", ", ScanFailures.Select(PathText.NameOf))}. The console has the details.";
+
     public async Task<IReadOnlyList<string>?> ScanAsync(string folder)
     {
         IReadOnlyList<string>? found = null;
@@ -673,6 +711,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             var saved = Repos.Select(r => PathText.Key(r.Path)).ToHashSet();
             found = (scanned.Needing ?? scanned.Paths).Where(p => !saved.Contains(PathText.Key(p))).ToList();
             ScanCandidates = scanned.Candidates ?? [];
+            ScanFailures = (scanned.Failed ?? []).Where(p => !saved.Contains(PathText.Key(p))).ToList();
         });
         return ok ? found : null;
     }
@@ -683,9 +722,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         if (repo is null) return Task.FromResult(false);
         return Run("Removing from the list", async ct =>
         {
-            await Client.RemoveAsync([repo.Path], ct);
+            var left = await Client.RemoveAsync([repo.Path], ct);
             DropRecycle(repo.Path);
-            ApplyList((await Client.ListAsync(ct)).Repos);
+            KeepOnly(left.Paths);
         });
     }
 

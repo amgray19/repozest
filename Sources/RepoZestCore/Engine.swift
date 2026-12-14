@@ -245,7 +245,12 @@ public struct Engine: Sendable {
     #endif
 
     public func root(of path: String) async -> String? {
-        try? await git(path, ["rev-parse", "--show-toplevel"])
+        try? await topLevel(path)
+    }
+
+    /// The top of the work tree `path` is in, or git's own reason why there is none.
+    func topLevel(_ path: String) async throws -> String {
+        try await git(path, ["rev-parse", "--show-toplevel"])
     }
 
     public func origin(_ repo: String) async -> String {
@@ -601,13 +606,16 @@ public struct Engine: Sendable {
             try? FileManager.default.removeItem(atPath: partial)
             throw error
         }
-        // rsync -a copies the source folder's old mtime, and backups are ordered by mtime.
-        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: dest)
+        // Backups are ordered by mtime. rsync -a copies the source folder's old one, and after a clock that moved back older
+        // backups look newer: this one is dated after all of them.
+        let newest = backups(repo).filter { $0.path != dest }
+            .compactMap { (try? FileManager.default.attributesOfItem(atPath: $0.path))?[.modificationDate] as? Date }.max()
+        Self.setModified(max(Date(), newest?.addingTimeInterval(1) ?? .distantPast), at: dest)
         log("Backup saved: \(dest)\n")
         // A backup that fails the check must not be listed for restore or count toward the keep limit.
         do { try await verifyBackup(dest, of: repo) }
         catch { try? FileManager.default.removeItem(atPath: dest); throw error }
-        pruneBackups(repo, keep: keepBackups)
+        pruneBackups(repo, keep: keepBackups, sparing: (dest as NSString).lastPathComponent)
         return dest
     }
 

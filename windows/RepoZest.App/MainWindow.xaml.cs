@@ -671,7 +671,8 @@ public sealed partial class MainWindow : Window
         if (found is null) return;
         if (found.Count == 0)
         {
-            await ShowMessageAsync("No new repositories", "Every repository under that folder is already in your list, or none was found.");
+            await ShowMessageAsync("No new repositories", Vm.ScanFailureNote.Length > 0 ? Vm.ScanFailureNote
+                : "Every repository under that folder is already in your list, or none was found.");
             return;
         }
         var list = new ListView { SelectionMode = ListViewSelectionMode.Multiple, MaxHeight = 360 };
@@ -697,7 +698,7 @@ public sealed partial class MainWindow : Window
         {
             XamlRoot = Content.XamlRoot,
             Title = found.Count == 1 ? "Found 1 repository" : $"Found {found.Count} repositories",
-            Content = new StackPanel { Spacing = 10, Width = 460, Children = { list, all } },
+            Content = new StackPanel { Spacing = 10, Width = 460, Children = { list, all, new TextBlock { Text = Vm.ScanFailureNote, TextWrapping = TextWrapping.Wrap, Visibility = Vm.ScanFailureNote.Length > 0 ? Visibility.Visible : Visibility.Collapsed } } },
             PrimaryButtonText = "Add",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Primary,

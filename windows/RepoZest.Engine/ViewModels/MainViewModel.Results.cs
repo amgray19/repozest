@@ -99,9 +99,12 @@ public sealed partial class MainViewModel
         }
     }
 
-    public int NeedingCleaning => Repos.Count(r => r.Status == RepoStatus.NeedsCleaning);
+    public int NeedingCleaning => Needing.Count();
 
-    public IReadOnlyList<string> NeedingNames() => Repos.Where(r => r.Status == RepoStatus.NeedsCleaning).Select(r => r.Name).ToList();
+    public IReadOnlyList<string> NeedingNames() => Needing.Select(r => r.Name).ToList();
+
+    /// As the Mac's tray: uncommitted changes don't make a repository clean.
+    IEnumerable<RepoItemViewModel> Needing => Repos.Where(r => r.Inspection is { IsClean: false } && !r.NotYours && r.OlderThan is null);
 
     bool _ranSomething;
 

@@ -169,7 +169,11 @@ public struct Workspace: @unchecked Sendable {
     public func root(_ path: String, log: @escaping Log) async throws -> String {
         let full = URL(fileURLWithPath: path).standardizedFileURL.path
         let e = await engine(for: full, log: log).0
-        guard let r = await e.root(of: full) else { throw Failure("\(path) is not a Git repository") }
+        let r: String
+        // Git's own reason (another owner, a damaged config) is kept; only "there is no repository here" is reworded.
+        do { r = try await e.topLevel(full) }
+        catch let refused as Failure where !refused.message.contains("not a git repository") { throw refused }
+        catch { throw Failure("\(path) is not a Git repository") }
         // Git walks up from a folder whose own repository it can't read, and that answer is a different repository.
         // So a listed folder, or a `.git` anywhere between the folder and the top Git answered with, means refuse.
         let below = ((try? await e.git(full, ["rev-parse", "--show-prefix"])) ?? "").split(separator: "/").count

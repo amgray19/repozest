@@ -27,7 +27,7 @@ public sealed record RepoEntry(string Path, Inspection? Inspection, string? Erro
 
 public sealed record ListResult(IReadOnlyList<RepoEntry> Repos);
 
-public sealed record PathsResult(IReadOnlyList<string> Paths, IReadOnlyList<string>? Needing = null, IReadOnlyList<ScanCandidate>? Candidates = null);
+public sealed record PathsResult(IReadOnlyList<string> Paths, IReadOnlyList<string>? Needing = null, IReadOnlyList<ScanCandidate>? Candidates = null, IReadOnlyList<string>? Failed = null);
 
 public sealed record ScanCandidate(string Path, int Kept, int Trailers, int ToClaim, bool BackedUp, string? OlderThan)
 {
@@ -46,7 +46,7 @@ public sealed record RepoScope(IReadOnlyList<string>? Branches, bool Tags);
 /// What the user saved for a repository; `Method` is rewrite or mailmap.
 public sealed record RepoChoices(string Method, string? Profile, RepoScope Scope, string DirtyAction = "skip", bool? AutoClean = null, bool? Include = null);
 
-public sealed record InspectResult(Inspection Inspection, string Path, RepoChoices? Choices = null, DateTimeOffset? UndoPoint = null);
+public sealed record InspectResult(Inspection Inspection, string Path, RepoChoices? Choices = null, DateTimeOffset? UndoPoint = null, string? Error = null, string? ProfileID = null);
 
 /// `Keep` says why a checkout stays, or null when it can be removed.
 public sealed record Worktree(string Path, string? Keep);
@@ -148,7 +148,7 @@ public sealed record BackupEntry(string Name, string Path, DateTimeOffset? Date)
 {
     public string Title => Date is { } d ? d.ToLocalTime().ToString("g") : Name;
 }
-public sealed record SafetyResult(string Path, string Hook, string? HookReason, IReadOnlyList<BackupEntry> Backups, IReadOnlyList<string> Branches);
+public sealed record SafetyResult(string Path, string Hook, string? HookReason, IReadOnlyList<BackupEntry> Backups, IReadOnlyList<string> Branches, string? BackupProblem = null);
 public sealed record ShareMonth(DateTimeOffset Month, string Tool, int Commits);
 public sealed record ShareResult(int Commits, int AiCommits, int Percent, IReadOnlyDictionary<string, int> ByTool, IReadOnlyList<ShareMonth>? Months = null);
 public sealed record RestoreResult(string Path, string? Replaced, Inspection Inspection);

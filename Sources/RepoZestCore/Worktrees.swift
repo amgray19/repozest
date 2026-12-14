@@ -104,7 +104,10 @@ extension Engine {
             if FileManager.default.fileExists(atPath: tree.path) {
                 #if os(Windows)
                 let code = Self.recycle(tree.path)
-                guard code == 0 else { kept.append(Worktree(path: tree.path, keep: "couldn't go to the Recycle Bin (error \(code))")); continue }
+                guard code == 0 else {
+                    let why = "couldn't go to the Recycle Bin (error \(code))"
+                    kept.append(Worktree(path: tree.path, keep: why)); log("Kept \(tree.path): \(why).\n"); continue
+                }
                 #else
                 do { try FileManager.default.trashItem(at: URL(fileURLWithPath: tree.path), resultingItemURL: nil) }
                 catch { kept.append(Worktree(path: tree.path, keep: String(localized: "couldn't go to the Trash: \(error.localizedDescription)"))); continue }

@@ -64,7 +64,11 @@ public sealed partial class MainViewModel
         if (await Run("Saving the profile", async ct =>
             {
                 await Client.SetRepoProfileAsync(repo.Path, id, ct);
-                ApplyList((await Client.ListAsync(ct)).Repos);
+                // Only this repository's answer changed, so only it is read again.
+                var read = await Client.InspectAsync(repo.Path, ct);
+                repo.ProfileID = read.ProfileID;
+                repo.Update(read.Inspection, read.Error);
+                RefreshVisible();
             }))
             await LoadDetailsAsync();
     }

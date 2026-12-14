@@ -111,6 +111,12 @@ public sealed partial class MainViewModel
         {
             var result = await _client.InspectAsync(repo.Path);
             if (!ReferenceEquals(repo, SelectedRepo)) return; // a late answer for the previous selection
+            // Set-aside changes that couldn't come back, or that now have.
+            if (result.Error is not null || repo.Inspection is not null)
+            {
+                repo.SetError(result.Error);
+                RefreshVisible();
+            }
             var authors = result.Inspection.Analysis.Authors;
             Authors = authors.Take(AuthorLimit).Select(Row).ToList();
             MoreAuthors = authors.Count > AuthorLimit ? $"and {authors.Count - AuthorLimit} more" : "";
@@ -156,7 +162,13 @@ public sealed partial class MainViewModel
     {
         var repo = target ?? SelectedRepo;
         if (repo is null) return;
-        if (await Run("Removing extra worktrees", async ct => await Client.WorktreesAsync(repo.Path, remove: true, ct), repo, StopMode.None))
-            repo.HasExtraWorktrees = false;
+        WorktreesResult? done = null;
+        if (!await Run("Removing extra worktrees", async ct => done = await Client.WorktreesAsync(repo.Path, remove: true, ct), repo, StopMode.None))
+            return;
+        var kept = done!.Worktrees;
+        repo.HasExtraWorktrees = kept.Count > 0;
+        if (kept.Count > 0)
+            ErrorMessage = "These stay, so the backup will still be refused until you deal with them:\n"
+                + string.Join("\n", kept.Select(w => $"{w.Path.Replace('/', '\\')}: {w.Keep}"));
     }
 }

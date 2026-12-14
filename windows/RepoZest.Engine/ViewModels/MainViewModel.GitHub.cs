@@ -66,7 +66,11 @@ public sealed partial class MainViewModel
             return use.Count == 0 ? "No backups yet." : string.Join("\n", use.OrderByDescending(u => u.Bytes)
                 .Select(u => $"{u.Name}: {u.Count} {(u.Count == 1 ? "backup" : "backups")}, {Size(u.Bytes)}")) + $"\nTotal: {Size(use.Sum(u => u.Bytes))}";
         }
-        catch (EngineException e) { return e.Message; }
+        catch (EngineException e)
+        {
+            AppendLog($"ERROR: {Masked(e.Message)}\n");
+            return e.Message;
+        }
     }
 
     public void ShowGitHub()
@@ -241,7 +245,7 @@ public sealed partial class MainViewModel
             _pushed.Remove(path);
             var (name, error, reason) = (PathText.NameOf(path), ErrorMessage, (string?)null);
             var asked = await Run("Checking before recycling", async ct => reason = (await Client.RecycleCheckAsync(path, ct)).Reason);
-            ErrorMessage ??= error; // the run's own message stays
+            RestoreError(error); // the run's own message stays
             if (!asked) continue;
             if (reason is not null) AppendLog($"{name}: the local copy was kept, because {reason}.\n");
             else if (!send(path)) AppendLog($"{name}: couldn't move the local copy to the Recycle Bin.\n");
@@ -249,7 +253,7 @@ public sealed partial class MainViewModel
             {
                 AppendLog($"{name}: cleaned and pushed, so the local copy was moved to the Recycle Bin.\n");
                 await RecycledAsync(path);
-                ErrorMessage ??= error;
+                RestoreError(error);
             }
         }
     }
@@ -259,8 +263,7 @@ public sealed partial class MainViewModel
         DropRecycle(path);
         await Run("Updating the list", async ct =>
         {
-            await Client.RemoveAsync([path], ct);
-            ApplyList((await Client.ListAsync(ct)).Repos);
+            KeepOnly((await Client.RemoveAsync([path], ct)).Paths);
         });
         RefreshVisible();
     }

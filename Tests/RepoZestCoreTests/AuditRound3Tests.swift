@@ -163,7 +163,7 @@ private func nested(_ f: Fixture) async throws -> (server: Server, ws: Workspace
     #expect(try await reply(server, "clean", ["path": "\(inner)/src"]).error?.contains("is not a Git repository") == true)
 
     let listed = try await reply(server, "list").result?["repos"] as? [[String: Any]]
-    #expect(listed?.last?["error"] as? String == "not available")
+    #expect((listed?.last?["error"] as? String)?.hasSuffix("is not a Git repository") == true)
     let backups = try await reply(server, "safety.get", ["path": inner]).result?["backups"] as? [[String: Any]] ?? []
     let mine = backups.compactMap { $0["path"] as? String }
     #expect(mine.count == 1 && !mine.contains(theirs[0]))

@@ -462,6 +462,7 @@
                                     </DropDownButton>
                                 </StackPanel>
                                 <TextBlock Text="{x:Bind Vm.UndoExplanation, Mode=OneWay}" Style="{StaticResource Text}" FontSize="13" Foreground="{ThemeResource SecondaryBrush}" />
+                                <TextBlock Text="{x:Bind Vm.BackupProblem, Mode=OneWay}" Visibility="{x:Bind Vm.HasBackupProblem, Mode=OneWay}" Style="{StaticResource Text}" FontSize="13" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
 
                                 <StackPanel Spacing="4" Visibility="{x:Bind Vm.ShowRecycle, Mode=OneWay}">
                                     <ToggleSwitch Header="Move to the Recycle Bin after pushing" IsOn="{x:Bind Vm.ShowRecycle, Mode=OneWay}" IsEnabled="{x:Bind Vm.IsIdle, Mode=OneWay}" Toggled="OnRecycleToggled" />
@@ -485,9 +486,9 @@
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="vm:SecretRow">
                                             <CheckBox IsChecked="{x:Bind Remove, Mode=TwoWay}">
-                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <StackPanel Spacing="2">
                                                     <TextBlock Text="{x:Bind Label}" FontSize="13" FontWeight="SemiBold" />
-                                                    <TextBlock Text="{x:Bind Where}" FontSize="13" FontFamily="Cascadia Mono, Consolas" Opacity="0.7" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{x:Bind Where}" FontSize="13" FontFamily="Cascadia Mono, Consolas" Opacity="0.7" TextWrapping="Wrap" />
                                                 </StackPanel>
                                             </CheckBox>
                                         </DataTemplate>

@@ -18,6 +18,9 @@ public sealed partial class MainViewModel
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HookInstalled), nameof(HookAvailable), nameof(CanSetHook), nameof(HookNote))] string _hook = "none";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HookNote))] string _hookReason = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasBackups))] IReadOnlyList<BackupEntry> _backups = [];
+    /// Why the backup folder can't be read, so an empty restore list is not mistaken for no backups.
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasBackupProblem))] string _backupProblem = "";
+    public bool HasBackupProblem => BackupProblem.Length > 0;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSecrets), nameof(SecretsNote), nameof(ScanText))] IReadOnlyList<SecretRow>? _secrets;
     [ObservableProperty] string _trialResult = "";
 
@@ -54,6 +57,7 @@ public sealed partial class MainViewModel
         Hook = "none";
         HookReason = "";
         Backups = [];
+        BackupProblem = "";
         Secrets = SelectedRepo is { } repo ? _scans.GetValueOrDefault(repo) : null;
         TrialResult = "";
     }
@@ -73,6 +77,7 @@ public sealed partial class MainViewModel
         HookReason = safety.HookReason ?? "";
         Hook = safety.Hook;
         Backups = safety.Backups;
+        BackupProblem = safety.BackupProblem ?? "";
         LocalBranches = safety.Branches;
     }
 

@@ -255,6 +255,14 @@ public actor Server {
         if ws.settings.backupsEnabled, ws.settings.backupFolder == nil { throw Failure("Choose a backup folder in Settings.") }
     }
 
+    /// Why the backups there are can't be listed: the drive is missing, or the folder can't be read. Nil when they can.
+    private static func backupReadProblem(_ e: Engine) -> String? {
+        if let problem = e.backupProblem { return problem }
+        guard let base = e.backupBase else { return nil }
+        do { _ = try FileManager.default.contentsOfDirectory(atPath: base); return nil }
+        catch { return "Couldn't read the backup folder \(base): \(error.localizedDescription)" }
+    }
+
     private func dispatch(_ method: String, _ p: Params, _ log: @escaping Log, _ events: CleanEvents) async throws -> any Encodable {
         workspace.reload()
         let ws = workspace
@@ -276,15 +284,22 @@ public actor Server {
             var out: [RepoJSON] = []
             for saved in ws.repos {
                 let full = URL(fileURLWithPath: saved.path).standardizedFileURL.path
-                guard let r = try? await ws.root(full, log: { _ in }) else {
-                    out.append(RepoJSON(path: saved.path, inspection: Null(nil), error: Null("not available"), choices: ChoicesJSON(saved))); continue
+                let r: String
+                do { r = try await ws.root(full, log: { _ in }) } catch {
+                    let why = FileManager.default.fileExists(atPath: full) ? Workspace.message(error) : "not available"
+                    log("ERROR: \((full as NSString).lastPathComponent): \(why)\n")
+                    out.append(RepoJSON(path: saved.path, inspection: Null(nil), error: Null(why), choices: ChoicesJSON(saved))); continue
                 }
                 // Changes a cut-short clean set aside come back on a read, as on the Mac; a refusal is logged, not a failed list.
                 // Only the listed repository itself: Git may answer for one around a folder that lost its own.
+                var held: String?
                 if r == saved.path {
-                    do { try await recoverAside(r, ws, log) } catch { log("ERROR: \((r as NSString).lastPathComponent): \(Workspace.message(error))\n") }
+                    do { try await recoverAside(r, ws, log) } catch {
+                        held = Workspace.message(error)
+                        log("ERROR: \((r as NSString).lastPathComponent): \(Workspace.message(error))\n")
+                    }
                 }
-                do { out.append(RepoJSON(path: saved.path, inspection: Null(InspectionJSON(try await ws.engine(for: r, log: { _ in }).0.inspect(r))), error: Null(nil), choices: ChoicesJSON(saved))) }
+                do { out.append(RepoJSON(path: saved.path, inspection: Null(InspectionJSON(try await ws.engine(for: r, log: { _ in }).0.inspect(r))), error: Null(held), choices: ChoicesJSON(saved))) }
                 catch { out.append(RepoJSON(path: saved.path, inspection: Null(nil), error: Null(Workspace.message(error)), choices: ChoicesJSON(saved))) }
             }
             if ws.profiles != nil {
@@ -311,9 +326,15 @@ public actor Server {
             // What a scan offers: something to clean, and not only other people's work. No `git status`: none of these is chosen yet.
             var needing: [String] = [], facts: [String: Analysis] = [:], backedUp: Set<String> = []
             var engines: [String: Engine] = [:], copies: [(id: String, origin: String)] = []
+            var failed: [String] = []
             for path in paths {
                 let (e, profile) = await ws.engine(for: path, log: { _ in })
-                guard let i = try? await e.inspect(path, withStatus: false), !i.isClean else { continue }
+                let i: Inspection
+                do { i = try await e.inspect(path, withStatus: false) } catch {
+                    log("ERROR: \((path as NSString).lastPathComponent): \(Workspace.message(error))\n")
+                    failed.append(path); continue
+                }
+                if i.isClean { continue }
                 if profile.identity.isSet, !i.analysis.hasYours { continue }
                 needing.append(path)
                 facts[path] = i.analysis; if i.latestBackup != nil { backedUp.insert(path) }
@@ -328,17 +349,19 @@ public actor Server {
             let older = await behindCopies(copies) { id in await found[id]?.staleness(id, online: false) != nil }
             let candidates = needing.map { p in CandidateJSON(path: p, kept: facts[p]?.kept ?? 0, trailers: facts[p]?.trailers ?? 0,
                                                               toClaim: facts[p]?.toClaim ?? 0, backedUp: backedUp.contains(p), olderThan: Null(older[p])) }
-            return ["paths": AnyResult(value: paths), "needing": AnyResult(value: needing), "candidates": AnyResult(value: candidates)]
+            return ["paths": AnyResult(value: paths), "needing": AnyResult(value: needing), "candidates": AnyResult(value: candidates), "failed": AnyResult(value: failed)]
         case "inspect":
             let r = try await ws.root(try need(p.path, "a path", method), log: log)
             // Only a repository in the saved list is trusted with git status.
             let chosen = ws.repos.contains { $0.path == r }
             let e = await ws.engine(for: r, log: log).0
-            if chosen { do { try await recoverAside(r, ws, log) } catch { log("ERROR: \(Workspace.message(error))\n") } }
+            var held: String?
+            if chosen { do { try await recoverAside(r, ws, log) } catch { held = Workspace.message(error); log("ERROR: \(Workspace.message(error))\n") } }
             let i = try await e.inspect(r, withStatus: chosen)
             return ["path": AnyResult(value: r), "inspection": AnyResult(value: InspectionJSON(i)),
                     "undoPoint": AnyResult(value: Null(chosen ? await e.undoPoint(r)?.date : nil)),
-                    "choices": AnyResult(value: ChoicesJSON(ws.repos.first { $0.path == r }))]
+                    "choices": AnyResult(value: ChoicesJSON(ws.repos.first { $0.path == r })), "error": AnyResult(value: Null(held)),
+                    "profileID": AnyResult(value: Null(ws.profiles == nil ? nil : await ws.profile(for: r).id.uuidString))]
         case "preview":
             let r = try await ws.root(try need(p.path, "a path", method), log: log)
             let e = await ws.engine(for: r, log: log).0
@@ -388,6 +411,7 @@ public actor Server {
             let branches = readable ? (try? await e.git(r, ["for-each-ref", "--format=%(refname:short)", "refs/heads"]))?.split(separator: "\n").map(String.init) ?? [] : []
             return ["path": AnyResult(value: r), "hook": AnyResult(value: hook), "hookReason": AnyResult(value: Null(reason)),
                     "branches": AnyResult(value: branches),
+                    "backupProblem": AnyResult(value: Null(ws.settings.backupFolder == nil ? nil : Self.backupReadProblem(e))),
                     "backups": AnyResult(value: e.backups(r).map { BackupJSON(name: $0.name, path: $0.path, date: Null($0.date)) })]
         case "restore":
             let (r, readable) = try await restorable(try need(p.path, "a path", method), ws, log)
@@ -493,9 +517,10 @@ public actor Server {
         case "worktrees.list", "worktrees.remove":
             let r = try await chosen(try need(p.path, "a path", method), ws, log)
             let e = await ws.engine(for: r, log: log).0
-            let removed = method == "worktrees.remove" ? try await e.removeExtraWorktrees(r).removed : []
-            return ["path": AnyResult(value: r), "removed": AnyResult(value: removed.map(\.path)),
-                    "worktrees": AnyResult(value: try await e.extraWorktrees(r).map { WorktreeJSON(path: $0.path, keep: Null($0.keep)) })]
+            // After a removal, the ones kept carry why: a fresh listing would not know that the Recycle Bin refused one.
+            let done = method == "worktrees.remove" ? try await e.removeExtraWorktrees(r) : (removed: [], kept: try await e.extraWorktrees(r))
+            return ["path": AnyResult(value: r), "removed": AnyResult(value: done.removed.map(\.path)),
+                    "worktrees": AnyResult(value: done.kept.map { WorktreeJSON(path: $0.path, keep: Null($0.keep)) })]
         case "profiles.get":
             return ProfilesJSON(profiles: ws.profiles?.profiles ?? [], defaultID: Null(ws.profiles?.defaultID))
         case "profiles.set":
@@ -550,6 +575,8 @@ public actor Server {
             return try await graph(try await chosen(try need(p.path, "a path", method), ws, log), ws, log)
         case "backup.usage":
             guard let base = ws.settings.backupFolder else { throw Failure("Choose a backup folder in Settings.") }
+            // A folder that can't be read is not one with no backups.
+            if let problem = Self.backupReadProblem(await ws.engine(for: "", log: { _ in }).0) { throw Failure(problem) }
             return ["repos": await Engine.backupUsage(in: base).map { UsageJSON(name: $0.repo, count: $0.count, bytes: $0.bytes) }]
         case "access.check":
             let r = try await chosen(try need(p.path, "a path", method), ws, log)

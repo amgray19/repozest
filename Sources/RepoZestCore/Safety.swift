@@ -68,6 +68,13 @@ extension Engine {
             try? FileManager.default.removeItem(atPath: path)
             throw Failure(String(localized: "The undo point could not be verified, so history was not rewritten."))
         }
+        // The newest point is chosen by modification time: after a clock that moved back, the one just saved must still be it.
+        let fm = FileManager.default
+        let others = ((try? fm.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasPrefix("undo-") && $0.hasSuffix(".bundle") }
+            .map { "\(dir)/\($0)" }.filter { $0 != path }
+        if let newest = others.compactMap({ (try? fm.attributesOfItem(atPath: $0))?[.modificationDate] as? Date }).max(), newest >= Date() {
+            try fm.setAttributes([.modificationDate: newest.addingTimeInterval(1)], ofItemAtPath: path)
+        }
         await recordContained(repo, path)
         return path
     }
@@ -444,11 +451,13 @@ extension Engine {
     }
 
     /// Deletes all but the newest `keep` backups of this repo. Zero keeps everything.
-    public func pruneBackups(_ repo: String, keep: Int) {
+    /// `sparing` names the backup just made and checked: it stays, and counts toward `keep`, even when a clock that moved
+    /// back makes older ones look newer.
+    public func pruneBackups(_ repo: String, keep: Int, sparing: String? = nil) {
         guard keep > 0 else { return }
         // Only this repo's own folder: the old name-only folder may hold another repo's backups.
         guard let folder = backupFolder(repo) else { return }
-        for old in newestFirst(backupEntries(in: folder)).dropFirst(keep) {
+        for old in newestFirst(backupEntries(in: folder)).filter({ $0.name != sparing }).dropFirst(sparing == nil ? keep : keep - 1) {
             do { try FileManager.default.removeItem(atPath: old.path); log("Removed old backup \(old.name)\n") }
             catch { log("Could not remove old backup \(old.path): \(error.localizedDescription)\n") }
         }
@@ -668,5 +677,27 @@ extension Engine {
             return BackupUsage(repo: repo, count: items.filter { !$0.hasSuffix(".partial") }.count, bytes: bytes)
         }
         .sorted { $0.bytes > $1.bytes }
+    }
+}
+
+extension Engine {
+    /// Sets the modification time of a file or folder. Best effort: a share may refuse, and the backup is still good.
+    static func setModified(_ date: Date, at path: String) {
+        #if os(Windows)
+        // Windows Foundation can't set a folder's dates, and a file-by-file backup is a folder.
+        var p = path.replacingOccurrences(of: "/", with: "\\")
+        if Tool.isAbsolute(p), !p.hasPrefix(#"\\"#) { p = #"\\?\"# + p }
+        let h = p.withCString(encodedAs: UTF16.self) {
+            CreateFileW($0, DWORD(FILE_WRITE_ATTRIBUTES), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE), nil,
+                        DWORD(OPEN_EXISTING), DWORD(FILE_FLAG_BACKUP_SEMANTICS), nil)
+        }
+        guard let h, h != INVALID_HANDLE_VALUE else { return }
+        defer { CloseHandle(h) }
+        let ticks = UInt64((date.timeIntervalSince1970 + 11_644_473_600) * 10_000_000)   // 100 ns since 1601
+        var time = FILETIME(dwLowDateTime: DWORD(truncatingIfNeeded: ticks), dwHighDateTime: DWORD(truncatingIfNeeded: ticks >> 32))
+        _ = SetFileTime(h, nil, nil, &time)
+        #else
+        try? FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: path)
+        #endif
     }
 }

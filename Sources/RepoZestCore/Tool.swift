@@ -122,7 +122,22 @@ public enum Tool {
             && !p.replacingOccurrences(of: "/", with: "\\").lowercased().contains(#"\microsoft\windowsapps\"#)
     }
 
-    public static func path(_ name: String) throws -> String { try path(name, searching: dirs) }
+    public static func path(_ name: String) throws -> String {
+        let local = ProcessInfo.processInfo.environment.first { $0.key.uppercased() == "LOCALAPPDATA" }?.value
+        return try path(name, searching: dirs, managed: local.map { $0 + #"\Python"# })
+    }
+
+    /// The newest runtime of python.org's install manager (Python 3.14 and later), under `root`. Its PATH commands are app
+    /// aliases in WindowsApps, which stay excluded, so the runtime's own python.exe is run by its full path.
+    static func managedPython(in root: String) -> String? {
+        guard isAbsolute(root) else { return nil }
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: root)) ?? []
+        return names.compactMap { n -> (minor: Int, path: String)? in
+            guard n.range(of: #"^pythoncore-3\.\d+-(32|64|arm64)$"#, options: .regularExpression) != nil,
+                  let minor = Int(n.dropFirst("pythoncore-3.".count).prefix { $0.isNumber }), isProgram(#"\#(root)\\#(n)\python.exe"#) else { return nil }
+            return (minor, #"\#(root)\\#(n)\python.exe"#)
+        }.max { ($0.minor, $0.path) < ($1.minor, $1.path) }?.path
+    }
 
     /// The one place tar may come from: <Git>\usr\bin, for a git.exe in <Git>\cmd, \bin, or an environment folder such as \ucrt64\bin. Never a search upward,
     /// which would reach folders other users can write to.
@@ -134,7 +149,7 @@ public enum Tool {
         return (parts + ["usr", "bin", "tar.exe"]).joined(separator: "\\")
     }
 
-    static func path(_ name: String, searching dirs: [String]) throws -> String {
+    static func path(_ name: String, searching dirs: [String], managed: String? = nil) throws -> String {
         let name = name == "python3" ? "python" : name   // python.org's installer has no python3.exe
         let ext = (name as NSString).pathExtension.lowercased()
         var found: String?, script: String?
@@ -153,6 +168,7 @@ public enum Tool {
                 if script == nil, let s = [".bat", ".cmd"].map({ #"\#(d)\\#(name)\#($0)"# }).first(where: isFile) { script = s }
             }
         }
+        if found == nil, name == "python", let managed { found = managedPython(in: managed) }
         if let script, found == nil {
             throw Failure("\(script) is a .bat or .cmd shim (pyenv-win installs these), which RepoZest won't run. Install Python from "
                           + "python.org, and Git for Windows (git-scm.com), then try again.")

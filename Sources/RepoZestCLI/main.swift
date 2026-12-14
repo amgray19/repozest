@@ -152,7 +152,10 @@ do {
         guard let folder = args.first else { fail("scan needs a folder") }
         for path in Engine.findRepos(under: URL(fileURLWithPath: folder).standardizedFileURL) {
             let (e, p) = await engine(for: path)
-            guard let i = try? await e.inspect(path, withStatus: false), !i.isClean else { continue }
+            let i: Inspection
+            do { i = try await e.inspect(path, withStatus: false) }
+            catch { errorLog("\(path): \(Workspace.message(error))\n"); continue }
+            if i.isClean { continue }
             if p.identity.isSet, !i.analysis.hasYours { continue }
             say(describe(path, i))
         }
