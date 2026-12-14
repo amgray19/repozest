@@ -29,7 +29,7 @@ extension Engine {
         (String(localized: "Stripe secret key"), #"\b[sr]k_live_[0-9A-Za-z]{20,}\b"#),
         (String(localized: "Slack token"), #"\bxox[baprs]-[A-Za-z0-9\-]{10,}"#),
         (String(localized: "Google API key"), #"\bAIza[0-9A-Za-z_\-]{35}\b"#),
-        (String(localized: "Private key"), #"-----BEGIN ((?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY)-----(?:(?:(?!-----BEGIN \1-----)[\s\S])*?-----END \1-----)?"#),   // the whole block, so the body goes too; the body stops at the next BEGIN of the same kind (another kind, like a certificate, may sit inside), so a header with no END costs one pass, not a scan to the end of the file
+        (String(localized: "Private key"), #"-----BEGIN ((?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?)-----(?:(?:(?!-----BEGIN \1-----)[\s\S])*?-----END \1-----)?"#),   // the whole block, so the body goes too; the body stops at the next BEGIN of the same kind (another kind, like a certificate, may sit inside), so a header with no END costs one pass, not a scan to the end of the file
     ].map { ($0.0, try! NSRegularExpression(pattern: $0.1)) }
 
     /// What kind of secret a file is by its name alone, or nil.

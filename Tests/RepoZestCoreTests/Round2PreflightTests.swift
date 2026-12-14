@@ -127,6 +127,13 @@ import Synchronization
     #expect(m.range.length == (text as NSString).length)
 }
 
+@Test func aPGPPrivateKeyBlockIsMatchedToItsEnd() throws {
+    let text = "-----BEGIN PGP PRIVATE KEY BLOCK-----\n\nAAA\n-----END PGP PRIVATE KEY BLOCK-----"
+    let regex = try #require(Engine.tokenPatterns.first { $0.label == String(localized: "Private key") }).regex
+    let m = try #require(regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)))
+    #expect(m.range.length == (text as NSString).length)
+}
+
 @Test func aSecondCleanAfterAFailedPushStillProvesTheRewriteIsOurs() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
     let e = f.engine()
