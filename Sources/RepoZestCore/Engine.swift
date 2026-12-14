@@ -149,9 +149,9 @@ public struct Engine: Sendable {
     }
 
     /// Streamed command that must succeed.
-    func must(_ tool: String, _ args: [String], in repo: String? = nil, env: [String: String] = [:], inputFile: String? = nil, shown: String? = nil) async throws {
+    func must(_ tool: String, _ args: [String], in repo: String? = nil, env: [String: String] = [:], input: Data? = nil, inputFile: String? = nil, shown: String? = nil) async throws {
         log("$ \(shown ?? "\(tool) \(redact(args.joined(separator: " ")))")\n")
-        let r = try await Tool.run(tool, args, in: repo, env: env, inputFile: inputFile, log: log)
+        let r = try await Tool.run(tool, args, in: repo, env: env, input: input, inputFile: inputFile, log: log)
         guard r.code == 0 else { throw Failure(String(localized: "\(shown ?? tool) failed (exit \(String(r.code))). The console has the details.")) }
     }
 
@@ -369,6 +369,16 @@ public struct Engine: Sendable {
     static let outside = ["-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "protocol.http.allow=always",
                           "-c", "protocol.ssh.allow=always", "-c", "protocol.git.allow=always", "-c", "protocol.file.allow=always"]
 
+    /// A backup the engine was killed in the middle of is never listed or pruned. The age, from the name's own UTC stamp
+    /// (a copy keeps old folder times), leaves alone one that another process is writing now.
+    func removeAbandonedPartials(in folder: String) {
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [] where name.hasPrefix("backup-") && name.hasSuffix(".partial") {
+            guard let started = BackupInfo.date(named: name),
+                  Date().timeIntervalSince(started) > 86_400 else { continue }
+            try? FileManager.default.removeItem(atPath: "\(folder)/\(name)")
+        }
+    }
+
     func scratch<T>(_ body: (String) async throws -> T) async throws -> T {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("rc-probe-\(UUID().uuidString)").path
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
@@ -501,6 +511,7 @@ public struct Engine: Sendable {
         guard inside != root, !inside.hasPrefix(root + "/") else {
             throw Failure(String(localized: "The backup folder is inside this repository. Choose a backup folder outside it in Settings > Backups."))
         }
+        removeAbandonedPartials(in: parent)
         let ext = backupMode == .archive ? ".tar" : ""
         var dest = "\(parent)/backup-\(Self.stamp())"
         while FileManager.default.fileExists(atPath: dest + ext) { dest += "-1" }
@@ -828,6 +839,7 @@ public struct Engine: Sendable {
         try await must("git", ["fetch", "--prune", "--no-tags", "origin"], in: repo)
         let claimed = try await claimedGaps(repo)
         var gaps = claimed.gaps
+        let copied = await hasUnusedUndoPoint(repo)   // the safety copy taken before a reset to a cleaned remote
         if discardingCleans {
             let raw = try await remoteGaps(repo)
             for b in claimed.own { gaps[b] = raw[b] }
@@ -863,7 +875,8 @@ public struct Engine: Sendable {
                 try await must("git", ["fetch", "--tags", "--force", "origin"], in: repo)
             }
         }
-        if discardingCleans, !claimed.own.isEmpty { await recordUndoTips(repo) }   // Undo can then tell this move from later work
+        // Undo can then tell this move from later work.
+        if (discardingCleans && !claimed.own.isEmpty) || (copied && gaps.values.contains(.alreadyRewritten)) { await recordUndoTips(repo) }
     }
 
     /// For every branch that changed both here and on origin: replays this copy's own commits on top of origin's, so
@@ -879,6 +892,8 @@ public struct Engine: Sendable {
         let start = try await Tool.run("git", Tool.gitHardening + ["symbolic-ref", "--quiet", "--short", "HEAD"], in: repo).out
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !start.isEmpty else { throw Failure(String(localized: "No branch is checked out (detached HEAD), so nothing was combined. Check out a branch first.")) }
+        let lock = try await holdRewrite(repo)
+        defer { lock.release() }
         // Uncommitted work is set aside for the replay and put back after, whether it succeeds or not.
         let aside = try await setAside(repo) != nil
         if aside { log("Your uncommitted changes are set aside while the branches are combined.\n") }
@@ -897,7 +912,9 @@ public struct Engine: Sendable {
 
     /// The replay itself, on a clean tree. Leaves `start` checked out on every path.
     private func replay(_ repo: String, _ branches: [String], from start: String) async throws -> [String] {
-        try await saveUndo(repo)   // the replay moves branches: Undo Last Clean puts them back
+        // The replay moves branches: Undo Last Clean puts them back. The caller's safety copy, just taken, already does that,
+        // and a second point would have Undo offered twice.
+        if await !hasUnusedUndoPoint(repo) { try await saveUndo(repo) }
         // Recorded on every way out, so Undo can tell the replay from work committed after it.
         do {
             let done = try await replayBranches(repo, branches, from: start)
@@ -975,7 +992,7 @@ public struct Engine: Sendable {
 
     static let filesChanged = String(localized: "Files changed after RepoZest checked this repository, so history was not rewritten. Choose what to do with them under Uncommitted changes, then run again.")
 
-    func runFilterRepo(_ repo: String, _ args: [String], env: [String: String] = [:], shown: String) async throws {
+    func runFilterRepo(_ repo: String, _ args: [String], env: [String: String] = [:], input: Data? = nil, shown: String) async throws {
         // filter-repo --force hard-resets the working tree, so uncommitted work would be destroyed.
         guard try await git(repo, Self.trackedChanges).isEmpty else {
             throw Failure(Self.filesChanged)
@@ -985,17 +1002,25 @@ public struct Engine: Sendable {
         if let dir = try? await git(repo, ["rev-parse", "--absolute-git-dir"]) {
             try? FileManager.default.removeItem(atPath: "\(dir)/filter-repo/already_ran")
         }
+        let lock = try await holdRewrite(repo)
+        defer { lock.release() }
+        // A run cut short may have left origin removed: put it back first, or this run would save nothing over it.
+        try await recoverOrigin(repo)
         let url = await origin(repo)
         let settings = await originSettings(repo)
+        // filter-repo removes origin as it starts, so what it removes is on disk until it is back.
+        try await saveOrigin(repo, settings)
         var failure: Error?
-        do { try await must("python3", try Self.filterRepoCommand(filterRepo) + ["--force"] + args, in: repo, env: Self.fsmonitorOff(env), shown: shown) }
+        do { try await must("python3", try Self.filterRepoCommand(filterRepo) + ["--force"] + args, in: repo, env: Self.fsmonitorOff(env), input: input, shown: shown) }
         catch { failure = error }
         // filter-repo removes origin; put it back even if the rewrite failed partway.
         // `git remote rm`, which filter-repo runs, also drops the push URL, extra fetch refspecs, and each branch's upstream: put back what was removed.
-        do { try await restoreOriginSettings(repo, settings) } catch { failure = failure ?? error }
+        var restored = true
+        do { try await restoreOriginSettings(repo, settings) } catch { failure = failure ?? error; restored = false }
         if !url.isEmpty, await origin(repo).isEmpty {
-            do { try await must("git", ["remote", "add", "origin", url], in: repo) } catch { failure = failure ?? error }
+            do { try await must("git", ["remote", "add", "origin", url], in: repo) } catch { failure = failure ?? error; restored = false }
         }
+        if restored { await forgetSavedOrigin(repo) }
         // On every way out, as replay does: filter-repo can exit nonzero after it moved the refs (its gc or final reset failing), and
         // without this record nothing proves those refs are this app's own rewrite. A run that changed nothing records the tips it began with.
         await recordUndoTips(repo)
@@ -1054,9 +1079,18 @@ public struct Engine: Sendable {
     /// - On Windows, filter-repo starts git by bare name, and Windows looks in the current folder (the untrusted
     ///   repository) before PATH, so a git.exe committed there would run. Every program is pinned to the git RepoZest
     ///   resolved, and anything else is refused.
+    static let replacementsOnStdin = "repozest-replacements-on-stdin"
     static let filterRepoLauncher = """
-    import os, platform, runpy, subprocess, sys
+    import builtins, io, os, platform, runpy, subprocess, sys
     git, script = sys.argv[1], sys.argv[2]
+    # Secret values to replace arrive on standard input and are never written to disk.
+    if "\(replacementsOnStdin)" in sys.argv:
+        rules, real_open = sys.stdin.buffer.read(), builtins.open
+        def opened(f, *a, **kw):
+            if isinstance(f, (str, bytes)) and os.fsencode(f) == b"\(replacementsOnStdin)":
+                return io.BytesIO(rules)
+            return real_open(f, *a, **kw)
+        builtins.open = opened
     windows = sys.platform == "win32"
     if windows:
         platform.system = lambda: "Windows"   # the real query may start a program ("ver" through cmd), which isn't git

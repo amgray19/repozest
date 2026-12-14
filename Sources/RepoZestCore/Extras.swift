@@ -80,7 +80,11 @@ extension Engine {
                     p.standardInput = inp; p.standardOutput = out; p.standardError = FileHandle.nullDevice
                     try Tool.exclusive { try p.run() }
                     // Written from another thread: a large request would otherwise block while the output pipe fills.
-                    DispatchQueue.global().async { inp.fileHandleForWriting.write(request); try? inp.fileHandleForWriting.close() }
+                    // No SIGPIPE and a throwing write, as in Tool: a cat-file that exits early must not take the app with it.
+                    #if !os(Windows)
+                    _ = fcntl(inp.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+                    #endif
+                    DispatchQueue.global().async { try? inp.fileHandleForWriting.write(contentsOf: request); try? inp.fileHandleForWriting.close() }
                     let data = out.fileHandleForReading.readDataToEndOfFile()
                     p.waitUntilExit()
                     guard p.terminationStatus == 0 else { throw Failure(String(localized: "git cat-file failed (exit \(String(p.terminationStatus)))")) }
@@ -190,7 +194,7 @@ extension Engine {
         // for an edit set aside this run they are the only copy once filter-repo rewrites the set-aside ref. The folder is removed
         // only after every file is confirmed back on disk, and kept (with its path in the error) when a write-back fails.
         let keepRoot = try await undoFolder(repo) + "/keep-\(UUID().uuidString)"
-        let warning: String? = try await scratch { dir in
+        let warning: String? = try await { () async throws -> String? in
             let fm = FileManager.default
             var kept: [String] = []
             var verified = Set<String>()   // checked byte for byte right after the write, before the final mode can make it unreadable
@@ -243,15 +247,12 @@ extension Engine {
                 throw error
             }
             var args: [String] = []
+            var rules: Data?
             do { if let refs = try await scopedRefs(repo) { args += ["--refs"] + refs } } catch { discardKeep(); throw error }
             if !files.isEmpty { args += ["--prune-empty", "never", "--invert-paths"] + files.flatMap { ["--path", $0] } }
             if !tokens.isEmpty {
-                let list = "\(dir)/replacements.txt"
-                _ = Tool.exclusive {
-                    fm.createFile(atPath: list, contents: Data(tokens.map { Self.replacementRule($0) }.joined(separator: "\n").utf8 + [0x0A]),
-                                  attributes: [.posixPermissions: 0o600])
-                }
-                args += ["--replace-text", list]
+                rules = Data(tokens.map { Self.replacementRule($0) }.joined(separator: "\n").utf8 + [0x0A])
+                args += ["--replace-text", Self.replacementsOnStdin]
             }
             func putBack() throws {
                 // Absent means nothing at all at the path, a dangling link included (fileExists would follow it and say no).
@@ -293,7 +294,7 @@ extension Engine {
                 return Failure(String(localized: "Couldn't put \(kept.joined(separator: ", ")) back on disk, so your copy is saved in \(keepRoot). Only you can read it. Copy it back, then delete that folder.") )
             }
             do {
-                try await runFilterRepo(repo, args, shown: "git filter-repo (remove \(plural(files.count, "file", "files", english: true)) and \(plural(tokens.count, "key", "keys", english: true)) from history)")
+                try await runFilterRepo(repo, args, input: rules, shown: "git filter-repo (remove \(plural(files.count, "file", "files", english: true)) and \(plural(tokens.count, "key", "keys", english: true)) from history)")
                 try afterFilterForTests?()
             } catch {
                 // Put the files back even though the rewrite failed. Only a confirmed restore removes the saved copy.
@@ -316,7 +317,7 @@ extension Engine {
                 }
             }
             return warning
-        }
+        }()
         log("Removed from history. Removing a key from history doesn't make it safe: revoke or rotate every key that was committed.\n")
         return warning
     }

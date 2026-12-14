@@ -30,6 +30,16 @@ Copy this to the top of "Blocks" and fill it in. Get the HEAD line from `git log
 
 ## Blocks
 
+## RESUME HERE (Windows 2026-12-13, audit stage 3 fixed)
+- **Agent:** claude · claude-sonnet-5-5
+- **HEAD:** the commit holding this block · windows-handoff (pushed)
+- **In flight:** the owner's hands-on pass
+- **Done this block:** fixed the confirmed findings of the state and failure audits and their reviews: stopped requests answer `Stopped.`, set-aside changes and origin settings survive a killed clean, a per-repository rewrite lock, `repos.json` locked, secret values no longer written to disk.
+- **Verified:** `checked:` 380 Swift and 93 .NET tests pass on Windows; Release build clean. `reported only:` none. Mac not compiled or tested, including `FileLock.swift` and the lock in `AppModel.swift`.
+- **Next move:** _needs you_ (Mac session): build and test on the Mac before any release; several fixes are in the shared engine.
+- **Do not stage:** `dist/`
+- **Watch out:** the Mac app writes `repos.json` without the new lock. Audit stages 4 to 7 have not run.
+
 ## RESUME HERE (Windows 2026-12-13, audit re-check fixed)
 - **Agent:** claude · claude-sonnet-5-5
 - **HEAD:** the commit holding this block · windows-handoff (pushed)

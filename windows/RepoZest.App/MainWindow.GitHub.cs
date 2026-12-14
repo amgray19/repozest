@@ -121,7 +121,7 @@ public sealed partial class MainWindow
             Label();
         }
         Look();
-        if (await ShowAsync(dialog) != ContentDialogResult.Primary) return;
+        if (await ShowAsync(dialog) != ContentDialogResult.Primary || !await StillIdleAsync()) return;
         var existing = picked.Where(onPC.ContainsKey).Select(n => onPC[n][0]).ToList();
         var toClone = picked.Where(n => !onPC.ContainsKey(n)).ToList();
         string? folder = null;
@@ -193,12 +193,17 @@ public sealed partial class MainWindow
                         error.Text = "";
                         Fill();
                     }
-                    catch (OperationCanceledException) { }
+                    catch (OperationCanceledException)
+                    {
+                        browser.IsEnabled = true;
+                        code.Visibility = open.Visibility = Visibility.Collapsed;
+                    }
                     catch (EngineException x) { error.Text = x.Message; browser.IsEnabled = true; code.Visibility = open.Visibility = Visibility.Collapsed; }
                 };
                 signIn.Click += async (_, _) =>
                 {
                     if (token.Password.Trim().Length == 0) return;
+                    flow?.Cancel();   // the browser sign-in's wait holds the engine
                     error.Text = "Checking…";
                     if (await Vm.SignInAsync(token.Password.Trim())) { error.Text = ""; Fill(); }
                     else error.Text = Vm.ErrorMessage ?? "";

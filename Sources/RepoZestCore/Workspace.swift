@@ -188,6 +188,8 @@ public struct Workspace: @unchecked Sendable {
 
     /// Adds entries the way the app reads them (it needs dirtyAction), leaving every other entry byte for byte as the app wrote it.
     public mutating func add(_ roots: [String]) throws {
+        let lock = try lockRepos()
+        defer { lock.release() }
         var entries = try rawEntries()
         for r in roots where !entries.contains(where: { ($0 as? [String: Any])?["path"] as? String == r }) {
             entries.append(["path": r, "dirtyAction": "skip"])
@@ -197,7 +199,18 @@ public struct Workspace: @unchecked Sendable {
 
     public mutating func remove(_ paths: [String]) throws {
         let gone = Set(paths + paths.map { URL(fileURLWithPath: $0).standardizedFileURL.path })
+        let lock = try lockRepos()
+        defer { lock.release() }
         try save(try rawEntries().filter { !gone.contains(($0 as? [String: Any])?["path"] as? String ?? "") })
+    }
+
+    /// The app's engine and the command line share repos.json: one reads, changes, and writes it at a time.
+    private func lockRepos() throws -> FileLock {
+        try FileManager.default.createDirectory(at: dataFolder, withIntermediateDirectories: true)
+        guard let lock = try FileLock(reposURL.path + ".lock", wait: 10) else {
+            throw Failure("\(reposURL.path) is in use by another copy of RepoZest. Try again.")
+        }
+        return lock
     }
 
     /// An unreadable file is an error, never an empty list: saving over it would lose what the app can still recover.
@@ -226,6 +239,8 @@ public struct Workspace: @unchecked Sendable {
         if let profile, !profile.isEmpty, chosen == nil { throw Failure("That profile doesn't exist.") }
         if let method, !["rewrite", "mailmap"].contains(method) { throw Failure("method must be rewrite or mailmap.") }
         if let dirtyAction, !["skip", "stash", "asIs", "commit"].contains(dirtyAction) { throw Failure("dirtyAction must be skip, stash, asIs, or commit.") }
+        let lock = try lockRepos()
+        defer { lock.release() }
         var entries = try rawEntries()
         guard let i = entries.firstIndex(where: { ($0 as? [String: Any])?["path"] as? String == root }), var entry = entries[i] as? [String: Any] else {
             throw Failure("Add this repository first.")
@@ -247,6 +262,8 @@ public struct Workspace: @unchecked Sendable {
     public mutating func setHookChoice(_ root: String, _ on: Bool) throws { try setEntry(root, "hook", on) }
 
     private mutating func setEntry(_ root: String, _ key: String, _ value: Bool?) throws {
+        let lock = try lockRepos()
+        defer { lock.release() }
         var entries = try rawEntries()
         guard let i = entries.firstIndex(where: { ($0 as? [String: Any])?["path"] as? String == root }), var entry = entries[i] as? [String: Any] else {
             throw Failure("Add this repository first.")
@@ -436,6 +453,9 @@ public struct Workspace: @unchecked Sendable {
         if action != "asIs" { events.say("Profile \(p.label): commits become \(p.identity.line)") }
         events.status("Checking the remote")
         if await e.writeAccess(r) == .no { throw Failure(Self.notYours) }
+        // Held from before anything is set aside until it is back, so another process's check leaves it alone.
+        let lock = try await e.holdRewrite(r)
+        defer { lock.release() }
         let mailmap = saved?.method == "mailmap"
         if action == "asIs" {
             if push, !secrets.isEmpty { throw Failure("Ticked secrets aren't removed by a push as is. Untick them or choose another option for uncommitted changes.") }

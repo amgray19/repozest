@@ -160,6 +160,17 @@ public actor Server {
 
     static func failure(_ id: RequestID, _ message: String, code: String? = nil) -> String { encode(Failed(id: id, error: .init(message: message, code: code))) }
 
+    /// Honors a stop unless the request has passed its point of no return (`late`). Not isolated: it must run at once.
+    @discardableResult
+    nonisolated func stop(_ target: RequestID) -> (live: Bool, late: Bool) {
+        flags.withLock { f in
+            guard let task = f.tasks[target], !f.finished.contains(target) else { return (false, false) }
+            if f.past.contains(target) { return (false, true) }
+            f.stopped.insert(target); task.cancel()
+            return (true, false)
+        }
+    }
+
     /// Answers one request line: events go to `emit` while it runs, and the returned line is the reply.
     public func reply(to line: String, emit: @escaping LineSink) async -> String {
         guard line.utf8.count <= Self.maxLine else { return Self.failure(.null, "A request line may be at most 1 MB.") }
@@ -171,12 +182,7 @@ public actor Server {
         let id = req.id, p = req.params ?? Params()
         if req.method == "cancel" {
             guard let target = p.target else { return Self.failure(id, "cancel needs a target.") }
-            let (live, late) = flags.withLock { f -> (Bool, Bool) in
-                guard let task = f.tasks[target], !f.finished.contains(target) else { return (false, false) }
-                if f.past.contains(target) { return (false, true) }
-                f.stopped.insert(target); task.cancel()
-                return (true, false)
-            }
+            let (live, late) = stop(target)
             return Self.encode(Success(id: id, result: AnyResult(value: CancelJSON(canceled: live, reason: Null(late ? Self.tooLate : nil)))))
         }
         let log: Log = { emit(Self.encode(TextEvent(id: id, event: "log", text: $0))) }
@@ -196,7 +202,12 @@ public actor Server {
         }
         flags.withLock { $0.tasks[id] = task }
         defer { flags.withLock { f in f.tasks[id] = nil; f.stopped.remove(id); f.past.remove(id); f.finished.remove(id) } }
-        do { return Self.encode(Success(id: id, result: try await task.value)) }
+        do {
+            let result = try await task.value
+            // A method that records per-item errors returns normally after a stop, holding what the killed git calls said.
+            if flags.withLock({ $0.stopped.contains(id) }) { return Self.failure(id, "Stopped.") }
+            return Self.encode(Success(id: id, result: result))
+        }
         catch {
             // After an honored stop every git call is killed, so whatever error surfaces is the stop's doing.
             if flags.withLock({ $0.stopped.contains(id) }) { return Self.failure(id, "Stopped.") }
@@ -268,6 +279,11 @@ public actor Server {
                 guard let r = try? await ws.root(full, log: { _ in }) else {
                     out.append(RepoJSON(path: saved.path, inspection: Null(nil), error: Null("not available"), choices: ChoicesJSON(saved))); continue
                 }
+                // Changes a cut-short clean set aside come back on a read, as on the Mac; a refusal is logged, not a failed list.
+                // Only the listed repository itself: Git may answer for one around a folder that lost its own.
+                if r == saved.path {
+                    do { try await recoverAside(r, ws, log) } catch { log("ERROR: \((r as NSString).lastPathComponent): \(Workspace.message(error))\n") }
+                }
                 do { out.append(RepoJSON(path: saved.path, inspection: Null(InspectionJSON(try await ws.engine(for: r, log: { _ in }).0.inspect(r))), error: Null(nil), choices: ChoicesJSON(saved))) }
                 catch { out.append(RepoJSON(path: saved.path, inspection: Null(nil), error: Null(Workspace.message(error)), choices: ChoicesJSON(saved))) }
             }
@@ -318,6 +334,7 @@ public actor Server {
             // Only a repository in the saved list is trusted with git status.
             let chosen = ws.repos.contains { $0.path == r }
             let e = await ws.engine(for: r, log: log).0
+            if chosen { do { try await recoverAside(r, ws, log) } catch { log("ERROR: \(Workspace.message(error))\n") } }
             let i = try await e.inspect(r, withStatus: chosen)
             return ["path": AnyResult(value: r), "inspection": AnyResult(value: InspectionJSON(i)),
                     "undoPoint": AnyResult(value: Null(chosen ? await e.undoPoint(r)?.date : nil)),

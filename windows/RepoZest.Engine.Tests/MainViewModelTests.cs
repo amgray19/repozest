@@ -43,12 +43,17 @@ public class MainViewModelTests
         await vm.DisposeAsync();
     }
 
+    /// What the engine says once a folder that works is saved.
+    static readonly string HelloWithFolder = Samples.Hello.Replace("\"kind\":\"backups\",\"ok\":false", "\"kind\":\"backups\",\"ok\":true");
+
     [Fact]
     public async Task ChoosingABackupFolderSavesItAndClearsTheSetupBar()
     {
-        var (vm, fake) = Make(h => h["settings.set"] = _ => ["""{"result":{"backupFolder":"D:/Backups","backupMode":"archive","backupsEnabled":true,"keepBackups":0}}"""]);
+        Dictionary<string, Func<JsonElement, string[]>> engine = [];
+        var (vm, fake) = Make(h => (engine = h)["settings.set"] = _ => ["""{"result":{"backupFolder":"D:/Backups","backupMode":"archive","backupsEnabled":true,"keepBackups":0}}"""]);
         await vm.InitializeAsync();
         Assert.True(vm.NeedsBackupFolder);
+        engine["hello"] = _ => [HelloWithFolder];
 
         var ok = await vm.SetBackupFolderAsync("D:/Backups");
 
@@ -76,13 +81,16 @@ public class MainViewModelTests
     [Fact]
     public async Task SavingSettingsSendsEveryKeyAndClearsTheSetupBar()
     {
+        Dictionary<string, Func<JsonElement, string[]>> engine = [];
         var (vm, fake) = Make(h =>
         {
+            engine = h;
             h["settings.get"] = _ => ["""{"result":{"backupFolder":null,"backupMode":"archive","backupsEnabled":true,"keepBackups":0}}"""];
             h["settings.set"] = _ => ["""{"result":{"backupFolder":"D:/B","backupMode":"files","backupsEnabled":true,"keepBackups":3}}"""];
         });
         await vm.InitializeAsync();
 
+        engine["hello"] = _ => [HelloWithFolder];
         var loaded = await vm.LoadSettingsAsync();
         var ok = await vm.SaveSettingsAsync(new BackupSettings("D:/B", "files", true, 3));
 

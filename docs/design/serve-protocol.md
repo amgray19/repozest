@@ -97,7 +97,7 @@ Blank and whitespace-only lines are ignored. Credentials in URLs are removed fro
 
 Requests run one at a time, in the order they arrive. Send the next only after the reply (or send them all; they queue). `cancel` is the exception: it is answered at once, even while another request runs.
 
-`cancel` `{"target": <id>}` stops the request with that id if it is running and still can be stopped, and answers `{"canceled": true, "reason": null}`. The stopped request then answers `{"error":{"message":"Stopped."}}`. A stop is honored only until the point of no return: for `clean`, until the history rewrite is about to start (after the backup and undo point are saved); for `combine`, until the replay is about to start. A stop in that window leaves the history as it was; two short steps before it (catching up with the remote, and putting back changes a cut-short clean left set aside) always run to their end. `undo` passes the point as soon as it starts restoring. From then on `cancel` answers `{"canceled": false, "reason": "Too late to stop: the history is being rewritten."}` (show `reason`), and the request runs to its normal end and answers its normal result or error, the push and the tag push included. If the target is not running (finished, queued behind another, or unknown) the answer is `{"canceled": false, "reason": null}` and nothing changes. A request whose stop was honored always answers `Stopped.`, whatever error the stopped step produced.
+`cancel` `{"target": <id>}` stops the request with that id if it is running and still can be stopped, and answers `{"canceled": true, "reason": null}`. The stopped request then answers `{"error":{"message":"Stopped."}}`. A stop is honored only until the point of no return: for `clean`, until the history rewrite is about to start (after the backup and undo point are saved); for `combine`, until the replay is about to start. A stop in that window leaves the history as it was; two short steps before it (catching up with the remote, and putting back changes a cut-short clean left set aside) always run to their end. `undo` passes the point as soon as it starts restoring. From then on `cancel` answers `{"canceled": false, "reason": "Too late to stop: the history is being rewritten."}` (show `reason`), and the request runs to its normal end and answers its normal result or error, the push and the tag push included. If the target is not running (finished, queued behind another, or unknown) the answer is `{"canceled": false, "reason": null}` and nothing changes. A request whose stop was honored always answers `Stopped.`, whatever error the stopped step produced, and even if the method would otherwise have answered a result. A stopped `github.clone` still adds the copies that finished to the list and removes the partial one.
 
 ```
 > {"id":21,"method":"cancel","params":{"target":20}}
@@ -192,6 +192,8 @@ Params `{"folder": "..."}`. Repositories found under the folder (four levels dee
 ```
 
 ### `inspect`
+
+For a saved repository, `inspect` and `list` first bring back anything a cut-short clean left behind (changes set aside, origin settings), as the Mac app does on each check. A refusal is a log line starting `ERROR:`, not a failed request.
 
 Params `{"path": "..."}` (any path inside the repository). Returns the repository root, its inspection, and its saved `choices`.
 

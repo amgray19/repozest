@@ -106,13 +106,19 @@ extension Workspace {
         guard FileManager.default.fileExists(atPath: folder, isDirectory: &isFolder), isFolder.boolValue else { throw Failure("\(folder) is not a folder") }
         var added: [String] = [], failed: [String] = []
         for (i, g) in picks.enumerated() {
-            try Task.checkCancellation()
+            if Task.isCancelled { break }   // the clones already made are returned, so they are listed
             events.status("Cloning \(i + 1) of \(picks.count)")
             let dest = URL(fileURLWithPath: folder).appendingPathComponent(g.name)
             guard g.name != ".", g.name != "..", !g.name.contains("/"), !g.name.contains("\\") else { failed.append(g.fullName); continue }
             guard !FileManager.default.fileExists(atPath: dest.path) else { log("Skipped \(g.fullName): \(dest.path) already exists.\n"); continue }
             let r = try? await Tool.run("git", ["clone", "--quiet", "--", g.cloneUrl, dest.path], log: log)
-            if r?.code == 0 { added.append(try await root(dest.path, log: log)) } else { log("Couldn't clone \(g.fullName).\n"); failed.append(g.fullName) }
+            // Its own task: a stop that lands after the clone finished must not lose it.
+            if r?.code == 0 { added.append(try await Task { try await root(dest.path, log: log) }.value) }
+            else if Task.isCancelled {
+                // The killed git left a partial folder, and it wasn't there before: left behind, a retry would skip it.
+                try? FileManager.default.removeItem(at: dest)
+                break
+            } else { log("Couldn't clone \(g.fullName).\n"); failed.append(g.fullName) }
         }
         return (added, failed)
     }

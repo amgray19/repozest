@@ -275,6 +275,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         OnPropertyChanged(nameof(CanPushSelected));
         OnPropertyChanged(nameof(ShowCombine));
         OnPropertyChanged(nameof(CanIncludeSelected));
+        OnPropertyChanged(nameof(CanSetHook));
         OnPropertyChanged(nameof(ShowWorktrees));
         OnPropertyChanged(nameof(ShowRecycle));
     }
@@ -442,8 +443,16 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             var has = !string.IsNullOrEmpty(saved.BackupFolder);
             BackupFolder = saved.BackupFolder ?? "";
             BackupsEnabled = saved.BackupsEnabled;
-            ShowSetup(_setup.Select(i => i.Kind == "backups" ? i with { Ok = has || !saved.BackupsEnabled, Detail = has ? saved.BackupFolder! : "No backup folder chosen" } : i).ToList());
+            await ShowBackupSetupAsync(saved.BackupsEnabled, has ? saved.BackupFolder! : "No backup folder chosen", ct);
         });
+
+    /// Whether a folder can take a backup is the engine's to say (a drive not connected): ask again. With backups off
+    /// there is nothing to warn about.
+    async Task ShowBackupSetupAsync(bool enabled, string folder, CancellationToken ct)
+    {
+        var setup = (await Client.HelloAsync(ct)).Setup;
+        ShowSetup(enabled ? setup : setup.Select(i => i.Kind == "backups" ? i with { Ok = true, Detail = folder } : i).ToList());
+    }
 
     /// Saves `folder` as the backup folder. The engine refuses a path that is not a full path; its message is shown.
     /// The folders Windows keeps private to an MSIX package and deletes with it. Empty when not packaged.
@@ -462,7 +471,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             var saved = await Client.SettingsSetAsync(backupFolder: folder, ct: ct);
             BackupFolder = saved.BackupFolder ?? folder;
-            ShowSetup(_setup.Select(s => s.Kind == "backups" ? s with { Ok = true, Detail = saved.BackupFolder ?? folder } : s).ToList());
+            await ShowBackupSetupAsync(saved.BackupsEnabled, saved.BackupFolder ?? folder, ct);
         });
 
     async Task LoadProfileAsync(CancellationToken ct) => ShowProfile(await Client.ProfilesGetAsync(ct));
@@ -471,6 +480,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     void ShowProfile(ProfilesResult profiles)
     {
         (_profiles, _defaultProfileId) = (profiles.Profiles, profiles.DefaultID);
+        // A filter on a profile the menu no longer offers would hide everything under the name "All".
+        if (FilterIndex == 6 && (_profiles.Count <= 1 || !_profiles.Any(p => string.Equals(p.Id, _filterProfile, StringComparison.OrdinalIgnoreCase))))
+            SetFilter(0);
         ShowFooter();
     }
 
@@ -722,6 +734,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             repo.ForgetLastResult();
             var (before, secrets, started) = (repo.Inspection, TickedSecrets(repo), DateTimeOffset.Now);
+            var asIs = PushedAsIs(repo);
             try
             {
                 var result = await Client.CleanAsync(repo.Path, push, true, ct, secrets);
@@ -731,9 +744,10 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             }
             catch (EngineException e) when (IsPushCode(e.Code))
             {
-                // The clean itself worked: read the repository again, then say why it isn't on the remote.
-                repo.Update((await Client.InspectAsync(repo.Path, ct)).Inspection, null);
-                repo.SetPushProblem(e.Code!, e.Message);
+                // The clean itself worked (unless this was a push as is): record it, then say why it isn't on the remote.
+                ClearRunResults();
+                await PushFailedAfterCleanAsync(repo, e, !asIs, ct);
+                Record(repo, e.Message, before, !asIs, asIs ? 0 : secrets.Count, started);
                 throw;
             }
             catch (EngineException e) when (e is not EngineExitedException && e.Message.Contains(CombineHint, StringComparison.Ordinal))
@@ -766,6 +780,23 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     }
 
     static bool IsPushCode(string? code) => code is "tooLarge" or "protected" or "auth" or "pushFailed";
+
+    static bool PushedAsIs(RepoItemViewModel repo) => repo.DirtyAction == "asIs" && repo.Inspection is { Dirty: true };
+
+    /// A push that failed after a clean: what was verified stays with the repository, so pushing again reports a clean
+    /// push (and can recycle a marked clone). A failed re-read still records the push problem.
+    async Task PushFailedAfterCleanAsync(RepoItemViewModel repo, EngineException failure, bool cleaned, CancellationToken ct)
+    {
+        try
+        {
+            var now = (await Client.InspectAsync(repo.Path, ct)).Inspection;
+            repo.Update(now, null);
+            if (cleaned && now.IsClean) repo.Verified = now.Analysis;
+        }
+        catch (EngineException e) { AppendLog($"{repo.Name}: couldn't read it again: {e.Message}\n"); }
+        repo.SetPushProblem(failure.Code!, failure.Message);
+        if (cleaned) ForgetScan(repo);   // the secrets are out of the history
+    }
 
     /// "Push Only" and "Push Again": no backup and no rewrite.
     public Task<bool> PushSelectedAsync(RepoItemViewModel? target = null) => Publish("Pushing", (repo, ct) => Client.PushAsync(repo.Path, ct), target);
@@ -804,9 +835,12 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             {
                 ct.ThrowIfCancellationRequested();
                 if (_stopAfterThis) break;
+                var verified = repo.Verified;
                 repo.ForgetLastResult();
+                if (pushOnly) repo.Verified = verified;   // a push changes no history
                 Working(repo, done++, list.Count);
                 var (before, secrets, started) = (repo.Inspection, TickedSecrets(repo), DateTimeOffset.Now);
+                var asIs = PushedAsIs(repo);
                 try
                 {
                     var cleaned = false;
@@ -825,13 +859,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                     failures.Add($"{repo.Name}: {e.Message}");
                     if (e.Code is "behind" or "rewritten" or "diverged") repo.RemoteGap = e.Code;
                     if (e.Code == "worktrees") repo.HasExtraWorktrees = true;
-                    if (IsPushCode(e.Code))
-                    {
-                        repo.Update((await Client.InspectAsync(repo.Path, ct)).Inspection, null);
-                        repo.SetPushProblem(e.Code!, e.Message);
-                    }
                     // A push that failed comes after the clean itself worked.
-                    var ran = !pushOnly && IsPushCode(e.Code);
+                    var ran = !pushOnly && !asIs && IsPushCode(e.Code);
+                    if (IsPushCode(e.Code)) await PushFailedAfterCleanAsync(repo, e, ran, ct);
                     Record(repo, e.Message, before, ran, ran ? secrets.Count : 0, started);
                 }
             }

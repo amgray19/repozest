@@ -66,6 +66,7 @@ public sealed class RepoItemViewModel(string path) : ObservableObject
         _pushCode = null;
         _working = null;
         _hasExtraWorktrees = false;
+        if (inspection is null) (_outcome, _verified) = (null, null);   // a repository that can't be read is not Done
         if (inspection?.IsClean == true) _needsCombine = false;
         OnPropertyChanged(string.Empty); // every property
     }

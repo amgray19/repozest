@@ -45,7 +45,7 @@ public sealed partial class MainViewModel
         ProfileChoice = choice;
         ProfileList = profiles.Profiles;
         _defaultProfile = profiles.DefaultID ?? "";
-        var used = Find(choice) ?? Find(_defaultProfile) ?? profiles.Profiles.FirstOrDefault();
+        var used = Find(choice) ?? Find(repo.ProfileID) ?? Find(_defaultProfile) ?? profiles.Profiles.FirstOrDefault();
         ProfileButton = used is null ? $"{IdentityName} <{IdentityDetail}>" : $"{used.Label} · {used.Identity.Name} <{used.Identity.Email}>";
         ShareSummary = share.Commits == 0 ? ""
             : $"{share.Percent}% of {(share.Commits == 1 ? "1 commit" : $"{share.Commits} commits")} had an AI tool as author, co-author, or footer.";

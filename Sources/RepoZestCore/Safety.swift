@@ -266,6 +266,16 @@ extension Engine {
         }
     }
 
+    /// The newest undo point was made within the hour, has no tip record, and holds exactly the branches and tags there are
+    /// now: it is the safety copy just taken. An older one is left alone, so its age never cuts short this run's Undo.
+    func hasUnusedUndoPoint(_ repo: String) async -> Bool {
+        guard let point = await undoPoint(repo), Date().timeIntervalSince(point.date) < Self.freshFor,
+              !FileManager.default.fileExists(atPath: point.path + ".tips"),
+              let held = try? await git(repo, ["bundle", "list-heads", point.path]),
+              let now = try? await git(repo, ["for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", "refs/tags"]) else { return false }
+        return Set(held.split(separator: "\n")) == Set(now.split(separator: "\n"))
+    }
+
     /// Every branch and tag tip as it stands now, written next to the newest undo bundle. Called when a rewrite finishes.
     func recordUndoTips(_ repo: String) async {
         guard let point = await undoPoint(repo) else { return }

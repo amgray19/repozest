@@ -1125,6 +1125,9 @@ struct SavedProfiles: Codable {
             case .asIs:
                 try await checkRemote(id, engine)
             case .clean(let commit):
+                // Held from setting changes aside to putting them back, so another process's check can't take them mid-run.
+                let lock = try await engine.holdRewrite(id)
+                defer { lock.release() }
                 let aside = repo(id)?.dirtyAction == .stash && repo(id)?.info.dirty == true
                 if aside { setStatus(id, String(localized: "Setting your changes aside")); _ = try await engine.setAside(id) }
                 do {

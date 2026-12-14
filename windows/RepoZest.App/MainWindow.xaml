@@ -469,7 +469,7 @@
                                 </StackPanel>
 
                                 <Border Height="1" Background="{ThemeResource CardStrokeBrush}" />
-                                <ToggleSwitch Header="Keep it clean as you commit" IsOn="{x:Bind Vm.HookInstalled, Mode=OneWay}" IsEnabled="{x:Bind Vm.HookAvailable, Mode=OneWay}" Toggled="OnHookToggled" AutomationProperties.Name="Keep it clean as you commit" />
+                                <ToggleSwitch Header="Keep it clean as you commit" IsOn="{x:Bind Vm.HookInstalled, Mode=OneWay}" IsEnabled="{x:Bind Vm.CanSetHook, Mode=OneWay}" Toggled="OnHookToggled" AutomationProperties.Name="Keep it clean as you commit" />
                                 <TextBlock Text="{x:Bind Vm.HookNote, Mode=OneWay}" Style="{StaticResource Text}" FontSize="13" Foreground="{ThemeResource SecondaryBrush}" />
 
                                 <Border Height="1" Background="{ThemeResource CardStrokeBrush}" />

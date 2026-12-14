@@ -152,7 +152,18 @@ public sealed partial class MainViewModel
             var failed = new List<string>();
             if (names.Count > 0 && folder is not null)
             {
-                var result = await Client.GitHubCloneAsync(names, folder, ct);
+                var had = Repos.Select(r => PathText.Key(r.Path)).Concat((existing ?? []).Select(PathText.Key)).ToHashSet();
+                CloneResult result;
+                try { result = await Client.GitHubCloneAsync(names, folder, ct); }
+                catch (OperationCanceledException)
+                {
+                    // The engine listed the copies finished before the stop: show them, and mark them like the rest.
+                    var entries = (await Client.ListAsync(CancellationToken.None)).Repos;
+                    cloned = entries.Select(e => e.Path).Where(p => !had.Contains(PathText.Key(p)) && ClonedHere(p, folder, names)).ToList();
+                    if (recycle) MarkRecycle(cloned);
+                    ApplyList(entries);
+                    throw;
+                }
                 cloned = result.Paths;
                 // Only copies RepoZest just made are ever recycled. Marked at once: the checks after adding take a while.
                 if (recycle) MarkRecycle(cloned);
@@ -168,6 +179,10 @@ public sealed partial class MainViewModel
         await HookNewAsync();
         return cloned;
     }
+
+    /// `path` is the folder a clone of one of `names` ("owner/name") goes to under `folder`.
+    static bool ClonedHere(string path, string folder, IReadOnlyList<string> names) =>
+        names.Any(n => PathText.Key(path) == PathText.Key($"{folder.TrimEnd('/', '\\')}/{n[(n.LastIndexOf('/') + 1)..]}"));
 
     // MARK: clones to recycle once their clean history is pushed
 
@@ -271,14 +286,18 @@ public sealed partial class MainViewModel
     public async Task CheckRemotesAsync()
     {
         if (_client is null) return;
-        try
+        foreach (var repo in Repos.Where(r => r.HasRemote).ToList())
         {
-            foreach (var repo in Repos.Where(r => r.HasRemote).ToList())
+            try
             {
                 var check = await _client.CheckAccessAsync(repo.Path);
                 // A probe that can't decide never clears a known Not Yours.
                 if (check.Known) repo.NotYours = check.NotYours;
             }
+            catch (EngineException) { }   // this one can't be asked now; the rest still are
+        }
+        try
+        {
             var older = (await _client.CheckCopiesAsync()).Older;
             foreach (var repo in Repos) repo.OlderThan = older.GetValueOrDefault(repo.Path);
         }

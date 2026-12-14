@@ -15,7 +15,7 @@ public sealed partial class SecretRow(SecretItem item) : ObservableObject
 /// The Safety card: commit hook, backups to restore, secrets, and the test in a copy.
 public sealed partial class MainViewModel
 {
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(HookInstalled), nameof(HookAvailable), nameof(HookNote))] string _hook = "none";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HookInstalled), nameof(HookAvailable), nameof(CanSetHook), nameof(HookNote))] string _hook = "none";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HookNote))] string _hookReason = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasBackups))] IReadOnlyList<BackupEntry> _backups = [];
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSecrets), nameof(SecretsNote), nameof(ScanText))] IReadOnlyList<SecretRow>? _secrets;
@@ -23,6 +23,7 @@ public sealed partial class MainViewModel
 
     public bool HookInstalled => Hook == "installed";
     public bool HookAvailable => Hook != "blocked";
+    public bool CanSetHook => HookAvailable && IsIdle;
     public string HookNote => Hook == "blocked" ? HookReason
         : "A commit hook removes co-author lines and \"Generated with\" footers of the AI tools RepoZest recognizes from each new commit message.";
     public bool HasBackups => Backups.Count > 0;
@@ -78,7 +79,8 @@ public sealed partial class MainViewModel
     public async Task SetHookAsync(bool on)
     {
         var repo = SelectedRepo;
-        if (repo is null || IsBusy || on == HookInstalled) return;
+        if (repo is null || on == HookInstalled) return;
+        if (IsBusy) { OnPropertyChanged(nameof(HookInstalled)); return; }   // put the switch back
         if (!await Run(on ? "Installing the commit hook" : "Removing the commit hook", async ct => ShowSafety(await Client.HookSetAsync(repo.Path, on, ct))))
             OnPropertyChanged(nameof(HookInstalled)); // put the switch back
     }

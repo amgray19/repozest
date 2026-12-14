@@ -101,6 +101,7 @@ extension Engine {
         // 0600 would come back 0644: the modes are written down first, next to the ref, and narrowed back after the apply.
         await saveAsideModes(repo)
         let before = (try? await git(repo, ["rev-parse", "--verify", "--quiet", "refs/stash"])) ?? ""
+        try await noteAsideOwner(repo)
         try await must("git", ["stash", "push", "--include-untracked", "--quiet", "-m", "RepoZest: set aside during a clean", "--", ".", ":(glob,exclude)**/.DS_Store"], in: repo)   // the rewrite deletes those files, so a stashed edit could not come back
         let sha = (try? await git(repo, ["rev-parse", "--verify", "--quiet", "refs/stash"])) ?? ""
         // Stash saves nothing for some changes (a submodule pointer); refs/stash is then still the user's own entry.

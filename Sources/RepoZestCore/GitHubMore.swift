@@ -138,13 +138,22 @@ extension GitHub {
 
     /// Waits for you to approve the code in the browser, then returns the token.
     public static func finishDeviceFlow(clientID: String, _ code: DeviceCode) async throws -> String {
-        struct R: Decodable { let accessToken: String?; let error: String?; let interval: Int? }
+        try await finishDeviceFlow(code) {
+            try await form("\(webBase)/login/oauth/access_token",
+                           ["client_id": clientID, "device_code": code.deviceCode, "grant_type": "urn:ietf:params:oauth:grant-type:device_code"])
+        }
+    }
+
+    struct DevicePoll: Decodable { let accessToken: String?; let error: String?; let interval: Int? }
+
+    static func finishDeviceFlow(_ code: DeviceCode, poll: () async throws -> DevicePoll) async throws -> String {
         var wait = max(code.interval, 5)
         let deadline = Date().addingTimeInterval(TimeInterval(code.expiresIn))
         while Date() < deadline {
             try await Task.sleep(for: .seconds(wait))
-            let r: R = try await form("\(webBase)/login/oauth/access_token",
-                                      ["client_id": clientID, "device_code": code.deviceCode, "grant_type": "urn:ietf:params:oauth:grant-type:device_code"])
+            // A dropped connection or a server error is no answer: ask again until the code expires.
+            let r: DevicePoll
+            do { r = try await poll() } catch { try Task.checkCancellation(); continue }
             if let t = r.accessToken { return t }
             switch r.error {
             case "authorization_pending": continue

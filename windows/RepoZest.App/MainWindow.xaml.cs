@@ -86,7 +86,8 @@ public sealed partial class MainWindow : Window
             if (args.PropertyName != nameof(Vm.IsBusy)) return;
             if (!Vm.IsBusy) _lastChecked = DateTime.Now;
             if (!Vm.IsBusy) _ = RecyclePushedClones();
-            if (busy && !Vm.IsBusy && _notify && Vm.TookRun()) _tray?.Notify("RepoZest", "The run finished.");
+            // Taken after every job, so a run made with notifications off is not announced later.
+            if (busy && !Vm.IsBusy && Vm.TookRun() && _notify) _tray?.Notify("RepoZest", "The run finished.");
             busy = Vm.IsBusy;
         };
     }
@@ -970,6 +971,7 @@ public sealed partial class MainWindow : Window
         while (true)
         {
             var chosen = await ShowAsync(dialog);
+            closeGitHub();   // a browser sign-in still waiting holds the engine: Save would wait behind it
             // Something started behind the dialog (Check Now in the notification area): keep the edits and ask again.
             while (chosen == ContentDialogResult.Primary && !Vm.IsIdle)
             {
@@ -1004,7 +1006,6 @@ public sealed partial class MainWindow : Window
             // Some parts may have saved: compare the next Save with what is stored now.
             current = await Vm.LoadSettingsAsync() ?? current;
         }
-        closeGitHub();
     }
 
     async void OnClaim(object sender, RoutedEventArgs e)
@@ -1106,8 +1107,9 @@ public sealed partial class MainWindow : Window
 
     // MARK: dialogs and pickers
 
-    Task<string?> PickFolderAsync(string title = "Choose a folder") =>
-        Task.FromResult(Win32FolderPicker.Pick(WindowNative.GetWindowHandle(this), title));
+    /// Null when canceled, or when a job started while the picker was open (it takes the notification area's clicks).
+    async Task<string?> PickFolderAsync(string title = "Choose a folder") =>
+        Win32FolderPicker.Pick(WindowNative.GetWindowHandle(this), title) is { } folder && await StillIdleAsync() ? folder : null;
 
     async Task<bool> ConfirmAsync(string title, string body, string primary)
     {
