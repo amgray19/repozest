@@ -3,7 +3,8 @@ import Testing
 @testable import RepoZestCore
 
 @Test func shareRemotesAreNotProbedUnasked() {
-    for url in [#"\\host\share\r.git"#, "//host/share/r.git", "file://host/share/r.git", "file:////host/share/r.git"] {
+    for url in [#"\\host\share\r.git"#, "//host/share/r.git", "file://host/share/r.git", "file:////host/share/r.git",
+                #"\??\UNC\host\share\r.git"#, "/??/UNC/host/share", "file:///??/UNC/host/share"] {
         #expect(Engine.isNetworkShare(url), "\(url)")
     }
     for url in ["https://example.com/a/b.git", "git@example.com:a/b.git", "ssh://git@example.com/a/b", "C:/repos/r.git", "file:///C:/repos/r.git", "../r.git"] {

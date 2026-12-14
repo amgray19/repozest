@@ -401,11 +401,9 @@ public struct Engine: Sendable {
     static func isNetworkShare(_ url: String) -> Bool {
         let file = url.lowercased().hasPrefix("file://")   // Git percent-decodes these, so a backslash may be hidden
         var s = (file ? url.removingPercentEncoding ?? url : url).replacingOccurrences(of: "\\", with: "/").lowercased()
-        if file {
-            s.removeFirst(7)
-            if !s.hasPrefix("/") { return true }   // a host name follows
-        }
-        return s.hasPrefix("//")
+        // Fails closed: of rooted paths only `file:///X:/` counts as local, so no share or device spelling has to be known.
+        if file { return s.dropFirst(7).range(of: "^/[a-z]:/", options: .regularExpression) == nil }
+        return s.hasPrefix("/")
     }
 
     /// Whether a check nobody asked for may contact this remote. Not a Windows file share: opening one sends the
