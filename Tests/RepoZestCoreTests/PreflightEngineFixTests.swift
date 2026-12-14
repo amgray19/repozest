@@ -107,6 +107,23 @@ private func theirCommit(_ f: Fixture) async throws -> String {
 }
 #endif
 
+@Test(arguments: [nil, "Sam Owner <sam@example.com> <s@example.com>\n"])
+func aFailedMailmapCommitIsUndoneAndTheRetryCommits(mine: String?) async throws {
+    let f = try await Fixture.make(); defer { f.cleanup() }
+    let path = "\(f.repo)/.mailmap"
+    if let mine { try write(mine, path) }
+    let status = try await out(["status", "--porcelain"], f.repo)
+    // A signing program that isn't there fails the commit on every platform.
+    _ = try await out(["config", "commit.gpgsign", "true"], f.repo)
+    _ = try await out(["config", "gpg.program", "\(f.tmp)/no-gpg"], f.repo)
+    await #expect(throws: Failure.self) { try await f.engine().writeMailmap(f.repo) }
+    #expect((try? String(contentsOfFile: path, encoding: .utf8)) == mine)
+    #expect(try await out(["status", "--porcelain"], f.repo) == status)
+    _ = try await out(["config", "commit.gpgsign", "false"], f.repo)
+    #expect(try await f.engine().writeMailmap(f.repo) > 0)
+    #expect(try await out(["status", "--porcelain", "--", ".mailmap"], f.repo) == "")
+}
+
 @Test func aBorrowingRepositoryIsNotBackedUp() async throws {
     let f = try await Fixture.make(); defer { f.cleanup() }
     try write("\(f.bare)/objects\n", "\(f.repo)/.git/objects/info/alternates")

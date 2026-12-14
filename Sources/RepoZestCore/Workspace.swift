@@ -157,9 +157,10 @@ public struct Workspace: @unchecked Sendable {
     /// `backups: false` is the CLI's --no-backup; true still honors the saved on/off setting.
     public func engine(for path: String, backups: Bool = true, log: @escaping Log) async -> (Engine, Profile) {
         let p = await profile(for: path), s = settings
-        var e = Engine(backupBase: backups && s.backupsEnabled ? s.backupFolder : nil, filterRepo: filterRepo,
+        var e = Engine(backupBase: s.backupFolder, filterRepo: filterRepo,
                        rules: p.rules(extraAI: (defaults.stringArray(forKey: "extraAIPatterns") ?? []) + ((defaults.object(forKey: "useRemoteAI") as? Bool ?? true) ? defaults.stringArray(forKey: "remoteAI") ?? [] : [])),
                        backupMode: BackupMode(rawValue: s.backupMode) ?? .archive, log: log)
+        e.writesBackups = backups && s.backupsEnabled
         e.keepBackups = s.keepBackups
         e.scope = repos.first { $0.path == path }?.scope ?? Scope()
         return (e, p)
@@ -404,7 +405,7 @@ public struct Workspace: @unchecked Sendable {
 
     /// A backup when backups are on, and always a local undo point, before history changes.
     func safetyCopy(_ r: String, _ e: Engine, _ events: CleanEvents) async throws {
-        if e.backupBase != nil {
+        if e.writesBackups, e.backupBase != nil {
             events.status("Backing up")
             let poll = events.bytes.map { report in
                 Task {

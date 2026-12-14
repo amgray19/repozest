@@ -107,6 +107,8 @@ public struct Scope: Codable, Sendable, Equatable {
 public struct Engine: Sendable {
     public var backupBase: String?
     public var scope = Scope()
+    /// False when backups are off: existing ones are still listed and restored, but no new one is written.
+    public var writesBackups = true
     /// Backups kept per repository; older ones are deleted after a new one checks out. Zero keeps all.
     public var keepBackups = 0
     public var filterRepo: String

@@ -436,13 +436,24 @@ extension Engine {
         let lines = try await mailmapLines(repo)
         guard !lines.isEmpty else { return 0 }
         // Bytes, not text: a mailmap that isn't UTF-8 keeps every line.
-        var data = FileManager.default.fileExists(atPath: path) ? try Data(contentsOf: URL(fileURLWithPath: path)) : Data()
+        let before = FileManager.default.fileExists(atPath: path) ? try Data(contentsOf: URL(fileURLWithPath: path)) : nil
+        let staged = try await git(repo, ["ls-files", "-s", "--", ".mailmap"])
+        var data = before ?? Data()
         if !data.isEmpty, data.last != 0x0A { data.append(0x0A) }
         data.append(contentsOf: ("# Added by RepoZest\n" + lines.joined(separator: "\n") + "\n").utf8)
         try Tool.exclusive { try data.write(to: URL(fileURLWithPath: path), options: .atomic) }
-        try await must("git", ["add", ".mailmap"], in: repo)
-        try await must("git", ["-c", "user.name=\(rules.identity.name)", "-c", "user.email=\(rules.identity.email)",
-                               "commit", "-q", "-m", "Credit commits with .mailmap", "--", ".mailmap"], in: repo)
+        do {
+            try await must("git", ["add", ".mailmap"], in: repo)
+            try await must("git", ["-c", "user.name=\(rules.identity.name)", "-c", "user.email=\(rules.identity.email)",
+                                   "commit", "-q", "-m", "Credit commits with .mailmap", "--", ".mailmap"], in: repo)
+        } catch {
+            // Left behind, the new lines would read as already credited on a retry and never be committed.
+            if let before { try Tool.exclusive { try before.write(to: URL(fileURLWithPath: path), options: .atomic) } }
+            else { try FileManager.default.removeItem(atPath: path) }
+            try await must("git", ["update-index", "--force-remove", ".mailmap"], in: repo)
+            if !staged.isEmpty { try await must("git", ["update-index", "--index-info"], in: repo, input: Data((staged + "\n").utf8)) }
+            throw error
+        }
         return lines.count
     }
 

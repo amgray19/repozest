@@ -561,7 +561,7 @@ public sealed partial class MainWindow : Window
     {
         var repo = Vm.SelectedRepo;
         if (repo is null) return;
-        if (await ConfirmAsync($"Strip large files from {repo.Name}?", "RepoZest backs it up first, then removes every file over 95 MB from its entire history and pushes again. Only the backup can bring those files back.", "Strip and Push"))
+        if (await ConfirmAsync($"Strip large files from {repo.Name}?", Vm.DescribeStripLarge(), "Strip and Push"))
             await Vm.StripLargeFilesAsync(repo);
     }
 

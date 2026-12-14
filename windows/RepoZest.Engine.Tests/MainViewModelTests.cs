@@ -282,6 +282,22 @@ public class MainViewModelTests
     }
 
     [Fact]
+    public async Task ConfirmationsPromiseNoBackupWhenBackupsAreOff()
+    {
+        var (vm, _) = Make();
+        await vm.InitializeAsync();
+        var zeta = vm.Repos.Single(r => r.Name == "zeta");
+        string[] Texts() => [vm.DescribeStripLarge(), vm.DescribeTakeRemote(), vm.DescribeCombine(zeta)];
+
+        vm.BackupsEnabled = true;
+        Assert.All(Texts(), t => Assert.DoesNotContain("Backups are off", t));
+        vm.BackupsEnabled = false;
+        Assert.All(Texts(), t => Assert.StartsWith("Backups are off, so only an undo point is saved first", t));
+        Assert.Contains("for 7 days", vm.DescribeStripLarge());
+        await vm.DisposeAsync();
+    }
+
+    [Fact]
     public async Task RunCleansEachRepositoryThatNeedsItAndReportsRefusals()
     {
         var (vm, fake) = Make(h =>

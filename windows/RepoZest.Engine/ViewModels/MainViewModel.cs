@@ -718,8 +718,17 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public string DescribeUndo(DateTimeOffset point) =>
         $"Every branch and tag goes back to where it was on {point.ToLocalTime():g}. This changes only this PC: if the clean was pushed, the remote keeps the cleaned history until you push again.";
 
-    public string DescribeCombine(RepoItemViewModel repo) =>
-        $"RepoZest will back up {repo.Name}, save an undo point, and combine the branches that changed both here and on the remote.";
+    public string DescribeCombine(RepoItemViewModel repo) => BackupsEnabled
+        ? $"RepoZest will back up {repo.Name}, save an undo point, and combine the branches that changed both here and on the remote."
+        : "Backups are off, so only an undo point is saved first (Undo Last Clean restores it). Then your commits that the remote lacks are replayed on top of the remote's, branch by branch, so neither side loses work. If the same lines changed in both places, that branch is put back as it was and you're told which files. Uncommitted changes are set aside and put back. Nothing is pushed.";
+
+    public string DescribeTakeRemote() => BackupsEnabled
+        ? "This copy is backed up first, then its branches are moved to the remote's cleaned history. The files stay the same."
+        : "Backups are off, so only an undo point is saved first (Undo Last Clean restores it). Then its branches are moved to the remote's cleaned history. The files stay the same.";
+
+    public string DescribeStripLarge() => BackupsEnabled
+        ? "RepoZest backs it up first, then removes every file over 95 MB from its entire history and pushes again. Only the backup can bring those files back."
+        : "Backups are off, so only an undo point is saved first. RepoZest then removes every file over 95 MB from its entire history and pushes again. Undo Last Clean can bring those files back for 7 days. After that they are gone.";
 
     public IReadOnlyList<RepoItemViewModel> RunTargets() => Repos.Where(r => r.Included).ToList();
 

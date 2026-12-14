@@ -31,7 +31,7 @@ public sealed partial class MainWindow
     async void OnUseRemote(object sender, RoutedEventArgs e)
     {
         if (Vm.SelectedRepo is not { } repo) return;
-        if (await ConfirmAsync($"Use the remote's version of {repo.Name}?", "This copy is backed up first, then its branches are moved to the remote's cleaned history. The files stay the same.", "Use Remote Version"))
+        if (await ConfirmAsync($"Use the remote's version of {repo.Name}?", Vm.DescribeTakeRemote(), "Use Remote Version"))
             await Vm.TakeRemoteAsync(repo);
     }
 

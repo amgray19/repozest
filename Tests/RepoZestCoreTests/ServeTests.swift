@@ -781,6 +781,27 @@ private func dirty(_ s: Session, _ action: String) async throws -> String {
     #expect(s.result(ran)["failed"] as? [String] == [], "\(ran)")
 }
 
+@Test func backupsTurnedOffStillListAndRestoreExistingOnes() async throws {
+    let s = try Session(try await Fixture.make()); defer { s.finish() }
+    await s.add()
+    let root = try await s.root()
+    try await s.ws.engine(for: root, log: { _ in }).0.backup(root)
+    try s.ws.setSettings(backupFolder: nil, backupsEnabled: false, backupMode: nil, keepBackups: nil)
+    let server = s.server
+    let safety = await s.ask(server, #"{"id":1,"method":"safety.get","params":{"path":"\#(s.f.repo)"}}"#)
+    let backups = s.result(safety)["backups"] as? [[String: Any]] ?? []
+    #expect(backups.count == 1, "\(safety)")
+    let inspected = await s.ask(server, #"{"id":2,"method":"inspect","params":{"path":"\#(s.f.repo)"}}"#)
+    #expect((s.result(inspected)["inspection"] as? [String: Any])?["latestBackup"] is String, "\(inspected)")
+    // A clean with backups off still writes none.
+    let cleaned = await s.ask(server, #"{"id":3,"method":"clean","params":{"path":"\#(s.f.repo)"}}"#)
+    #expect(s.error(cleaned) == nil, "\(cleaned)")
+    #expect(await s.ws.engine(for: root, log: { _ in }).0.backups(root).count == 1)
+    let folder = (backups.first?["path"] as? String ?? "").replacingOccurrences(of: "\\", with: "/")
+    let restored = await s.ask(server, #"{"id":4,"method":"restore","params":{"path":"\#(s.f.repo)","folder":"\#(folder)"}}"#)
+    #expect(s.error(restored) == nil, "\(restored)")
+}
+
 // MARK: not yours and older copies
 
 @Test func aWritableRemoteIsNotMarkedNotYoursAndOneCopyIsNeverOlder() async throws {
