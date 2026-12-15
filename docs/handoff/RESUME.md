@@ -30,6 +30,16 @@ Copy this to the top of "Blocks" and fill it in. Get the HEAD line from `git log
 
 ## Blocks
 
+## RESUME HERE (Windows gn 2026-12-14)
+- **Agent:** claude · claude-sonnet-5-5
+- **HEAD:** the commit holding this block · windows-handoff (pushed)
+- **In flight:** nothing
+- **Done this block:** fixed the two P2 bugs (commit hook ownership, `check-mailmap` options); release `windows-v1.0.1` published from 5994198, not marked latest; Windows download buttons live on leftwardlabs.com/repozest.
+- **Verified:** `checked:` 403 Swift and 109 .NET tests; core audit gate passes at 5994198; packaged 1.0.1 cleaned a throwaway repository from a fresh extraction; public download returns 200; live page has the buttons. `reported only:` none. Not tried on a PC without developer tools; Mac not built.
+- **Next move:** _needs you_: try the 1.0.1 zip on a second PC.
+- **Do not stage:** `dist/`
+- **Watch out:** never mark a Windows release latest. The website button links the tag, so bump it each release. An MSIX still takes its version from `Info.plist` (1.0); fix before any Store submission (backlog STORE-s1-001). The branch is not merged to main.
+
 ## RESUME HERE (Windows 2026-12-14, Windows 1.0 released)
 - **Agent:** claude · claude-sonnet-5-5
 - **HEAD:** the commit holding this block · windows-handoff (pushed)
